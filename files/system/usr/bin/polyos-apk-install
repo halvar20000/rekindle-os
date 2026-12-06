@@ -1,0 +1,33 @@
+#!/usr/bin/bash
+# Installiert eine APK-Datei in Waydroid (Doppelklick-Handler für .apk)
+set -uo pipefail
+APK="${1:-}"
+
+notify() { notify-send -a "PolyOS" -i waydroid "$1" "${2:-}" 2>/dev/null || echo "$1 $2"; }
+
+if [[ -z "$APK" || ! -f "$APK" ]]; then
+  notify "Keine APK-Datei angegeben"
+  exit 1
+fi
+
+if [[ ! -f /var/lib/waydroid/waydroid.cfg ]]; then
+  notify "Android ist noch nicht eingerichtet" "Im Terminal ausführen: ujust setup-android"
+  exit 1
+fi
+
+# Waydroid-Sitzung starten, falls nötig, und warten bis Android bereit ist
+if ! waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; then
+  notify "Starte Android …"
+  (waydroid session start >/dev/null 2>&1 &)
+  for _ in $(seq 1 60); do
+    waydroid status 2>/dev/null | grep -q "Session:.*RUNNING" && break
+    sleep 2
+  done
+fi
+
+if waydroid app install "$APK"; then
+  notify "App installiert" "$(basename "$APK") erscheint im Startmenü."
+else
+  notify "Installation fehlgeschlagen" "$(basename "$APK")"
+  exit 1
+fi

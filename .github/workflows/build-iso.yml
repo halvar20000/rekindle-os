@@ -1,0 +1,65 @@
+name: build-iso
+# Manuell starten: Actions → build-iso → "Run workflow"
+# Erzeugt ein Offline-Installations-ISO inkl. aller Flatpaks (Emulatoren, Bottles …).
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "Image-Variante"
+        type: choice
+        options: [polyos, polyos-nvidia]
+        default: polyos
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Speicherplatz freimachen
+        uses: ublue-os/remove-unwanted-software@v9
+
+      - uses: actions/checkout@v7
+
+      - name: Fedora-Version des Images ermitteln
+        id: meta
+        run: |
+          IMG="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ inputs.variant }}:latest"
+          VER=$(skopeo inspect "docker://${IMG}" | jq -r '.Labels["org.opencontainers.image.version"]' | cut -d. -f1)
+          [[ "$VER" =~ ^[0-9]+$ ]] || VER=$(skopeo inspect "docker://${IMG}" | jq -r '.Labels["ostree.linux"]' | grep -oP 'fc\K[0-9]+')
+          echo "Fedora ${VER}"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          # Flatpak-Liste aus recipes/common.yml übernehmen
+          mkdir -p build/flatpaks
+          grep -oP '^\s+- \K[a-zA-Z0-9_.-]+\.[a-zA-Z0-9_.-]+(?=\s+#|\s*$)' recipes/common.yml \
+            | grep -vE '\.(sh|yml)$' | sed 's#^#app/#; s#$#/x86_64/stable#' > build/flatpaks/flatpaks
+          cat build/flatpaks/flatpaks
+
+      - name: ISO bauen
+        id: iso
+        uses: jasonn3/build-container-installer@v1.5.0
+        with:
+          arch: x86_64
+          image_name: ${{ inputs.variant }}
+          image_repo: ${{ steps.meta.outputs.repo }}
+          image_tag: latest
+          version: ${{ steps.meta.outputs.version }}
+          variant: Kinoite
+          iso_name: ${{ inputs.variant }}.iso
+          flatpak_remote_refs_dir: build/flatpaks
+          enable_flatpak_dependencies: "false"
+          secure_boot_key_url: https://github.com/ublue-os/akmods/raw/main/certs/public_key.der
+          enrollment_password: universalblue
+
+      - name: ISO hochladen
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.variant }}-iso
+          path: |
+            ${{ steps.iso.outputs.iso_path }}/${{ steps.iso.outputs.iso_name }}
+            ${{ steps.iso.outputs.iso_path }}/${{ steps.iso.outputs.iso_name }}-CHECKSUM
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

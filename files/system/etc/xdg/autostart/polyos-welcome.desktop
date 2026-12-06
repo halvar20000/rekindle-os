@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PolyOS Willkommen
+Exec=polyos-welcome
+Icon=system-help
+Terminal=false
+X-KDE-autostart-phase=2
+OnlyShowIn=KDE;

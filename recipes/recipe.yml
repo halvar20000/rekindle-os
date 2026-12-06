@@ -1,0 +1,9 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+# AMD/Intel-Grafik  → ghcr.io/<github-user>/polyos
+name: polyos
+description: PolyOS – Gaming- und Kreativ-Linux mit Windows-, Android-, macOS- und Konsolen-Kompatibilität
+base-image: ghcr.io/ublue-os/bazzite
+image-version: stable
+modules:
+  - from-file: common.yml

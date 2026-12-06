@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Android-App installieren
+Name[en]=Install Android app
+Comment=APK-Datei in Waydroid installieren
+Exec=polyos-apk-install %f
+Icon=waydroid
+Terminal=false
+NoDisplay=true
+MimeType=application/vnd.android.package-archive;

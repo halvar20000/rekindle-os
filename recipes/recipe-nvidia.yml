@@ -1,0 +1,9 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+# NVIDIA-Grafik (RTX 16xx und neuer, Open-Kernel-Treiber) → ghcr.io/<github-user>/polyos-nvidia
+name: polyos-nvidia
+description: PolyOS (NVIDIA) – Gaming- und Kreativ-Linux mit Windows-, Android-, macOS- und Konsolen-Kompatibilität
+base-image: ghcr.io/ublue-os/bazzite-nvidia-open
+image-version: stable
+modules:
+  - from-file: common.yml

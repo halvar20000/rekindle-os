@@ -1,0 +1,34 @@
+#!/usr/bin/bash
+# Einmaliger Willkommens-Dialog beim ersten Login.
+MARKER="${XDG_CONFIG_HOME:-$HOME/.config}/polyos/welcome-done"
+[[ -f "$MARKER" && "${1:-}" != "--force" ]] && exit 0
+mkdir -p "$(dirname "$MARKER")"
+
+command -v kdialog >/dev/null || { touch "$MARKER"; exit 0; }
+
+kdialog --title "Willkommen bei PolyOS" --msgbox \
+"PolyOS ist eingerichtet:
+
+✔ Steam + Proton – Steam-Spiele laufen direkt
+✔ Windows-Apps – .exe doppelklicken (Bottles), Lutris, Heroic
+✔ ArtCraft-Suite – ArtCraft, PhotoCraft, LightCraft, VectorCraft,
+   DesignCraft, FilmCraft, EffectCraft, PdfCraft
+✔ Emulatoren – werden jetzt im Hintergrund installiert (Internet nötig)
+
+Noch ein Schritt (optional):
+• Android-Apps:  einmalig einrichten (~1 GB Download)
+• macOS-Apps:    experimentell über Darling"
+
+choice=$(kdialog --title "PolyOS" --checklist "Was soll jetzt eingerichtet werden?" \
+  android "Android-Apps (Waydroid)" on \
+  macos   "macOS-Apps (Darling, experimentell)" off 2>/dev/null) || { touch "$MARKER"; exit 0; }
+
+cmds=()
+[[ "$choice" == *android* ]] && cmds+=("ujust setup-android")
+[[ "$choice" == *macos*   ]] && cmds+=("ujust setup-macos")
+
+if (( ${#cmds[@]} )); then
+  script="$(printf '%s; ' "${cmds[@]}") echo; read -rp 'Enter zum Schließen …'"
+  konsole --hold -e bash -c "$script" &
+fi
+touch "$MARKER"
