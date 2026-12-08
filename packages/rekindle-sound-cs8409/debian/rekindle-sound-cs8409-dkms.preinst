@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+# Handinstallation aus testing/snd7.sh (davidjo install.cirrus.driver.sh, ohne DKMS) entfernen
+if [ "$1" = install ]; then
+    for k in /lib/modules/7.3.*; do
+        [ -d "$k" ] || continue
+        rm -f "$k"/updates/codecs/cirrus/snd-hda-codec-cs8409.ko*
+    done
+fi
+#DEBHELPER#

@@ -9,7 +9,7 @@ Homepage: https://github.com/halvar20000/rekindle-os
 Package: rekindle-mac-t1
 Architecture: all
 Depends: ${misc:Depends}, systemd, udev, kmod, libpam-runtime
-Recommends: rekindle-t1-touchid, fprintd, libpam-fprintd
+Recommends: rekindle-t1-touchid, fprintd, libpam-fprintd, rekindle-touchbar-t1, rekindle-sound-cs8409-dkms
 Description: Systemeinstellungen für MacBook Pro mit T1-Chip (2016/17)
  Ruhezustand (s2idle, NVMe ohne D3cold, WLAN-Treiber neu laden, Sperre),
  Touch ID per PAM (Anmeldung nur Passwort), sichtbares GRUB-Menü mit

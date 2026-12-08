@@ -13,8 +13,8 @@ Getestet auf MacBookPro13,2 mit Debian-Kernel 7.3.4 (trixie-backports) unter Cut
 | GRUB | Menü 5 s sichtbar (Cutefish versteckt es; Datei `zz-…`, damit sie nach `cutefish-installer.cfg` gelesen wird); `intel_iommu=off` (BCM43602 erzeugt sonst unter Kernel 7 DMAR-Fehler und Hänger) |
 | Xorg | Touch Bar (`appletbdrm`) nicht als zusätzlichen Monitor aufnehmen |
 
-Noch **nicht** im Paket (vorerst per Skript in `testing/`): Touch-Bar-Treiber und tiny-dfr (`tb7.sh`),
-Ton für Kernel ≥ 6.17 (`snd7.sh`). Touch ID selbst kommt aus `rekindle-t1-touchid`, `fprintd` und `libpam-fprintd`
+Empfiehlt (und zieht damit standardmäßig mit): `rekindle-touchbar-t1` (Touch Bar als Display) und
+`rekindle-sound-cs8409-dkms` (Ton unter Kernel 7.3). Touch ID selbst kommt aus `rekindle-t1-touchid`, `fprintd` und `libpam-fprintd`
 mit t1bridge-Patches.
 
 Bekannt: Aufklappen allein weckt den Mac nicht (auch nicht mit EC als Weckquelle getestet); ein Tastendruck weckt ihn, das Aufwachen selbst dauert dann ~2 s.

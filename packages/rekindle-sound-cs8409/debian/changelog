@@ -1,0 +1,6 @@
+rekindle-sound-cs8409 (0.1) unstable; urgency=medium
+
+  * Erste Version: Linux 7.3.4 sound/hda + davidjo/snd_hda_macbookpro 1931615,
+    als DKMS ohne Download beim Installieren. Getestet auf MacBookPro13,2.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 03:00:00 +0100

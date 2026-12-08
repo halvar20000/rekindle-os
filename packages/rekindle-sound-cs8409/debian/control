@@ -1,0 +1,16 @@
+Source: rekindle-sound-cs8409
+Section: kernel
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), dh-sequence-dkms
+Standards-Version: 4.7.0
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-sound-cs8409-dkms
+Architecture: all
+Depends: ${misc:Depends}
+Description: Ton für MacBook Pro 2016/17 (Cirrus CS8409 mit Apple-Patches, DKMS)
+ snd-hda-codec-cs8409 aus Linux 7.3.4 mit den Apple-Anpassungen von
+ davidjo/snd_hda_macbookpro (Lautsprecher, Kopfhörer, Mikrofon über den
+ CS8409/CS42L83). Baut nur für Kernel 7.3.x; für spätere Kernel muss das
+ Paket mit prepare-source.sh erneuert werden.

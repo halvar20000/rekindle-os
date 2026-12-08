@@ -1,3 +1,10 @@
+rekindle-mac-t1 (0.5) unstable; urgency=medium
+
+  * Empfiehlt rekindle-touchbar-t1 und rekindle-sound-cs8409-dkms: ein
+    "apt install rekindle-mac-t1" richtet den T1-Mac vollständig ein.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 03:10:00 +0100
+
 rekindle-mac-t1 (0.4) unstable; urgency=medium
 
   * postinst: systemctl daemon-reload, damit neue Schlaf-Dienste sofort

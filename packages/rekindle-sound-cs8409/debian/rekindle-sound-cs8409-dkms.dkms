@@ -1,0 +1,10 @@
+PACKAGE_NAME="rekindle-sound-cs8409"
+PACKAGE_VERSION="#MODULE_VERSION#"
+BUILT_MODULE_NAME[0]="snd-hda-codec-cs8409"
+BUILT_MODULE_LOCATION[0]="hda/codecs/cirrus"
+DEST_MODULE_LOCATION[0]="/updates"
+AUTOINSTALL="yes"
+MAKE[0]="make KDIR=${kernel_source_dir}"
+CLEAN="make KDIR=${kernel_source_dir} clean"
+# Quellen stammen aus Linux 7.3.4; andere Kernelreihen brauchen neue Quellen (prepare-source.sh)
+BUILD_EXCLUSIVE_KERNEL="^7\.3\."
