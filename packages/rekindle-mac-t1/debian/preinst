@@ -1,16 +1,19 @@
 #!/bin/sh
 set -e
 # Aufraeumen: Dateien aus den Testskripten (testing/*.sh), die das Paket jetzt mitbringt
-if [ "$1" = install ]; then
-    for u in rekindle-mac-sleep rekindle-lock-on-sleep; do
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    for u in rekindle-mac-sleep rekindle-lock-on-sleep rekindle-kbd-sleep; do
         if [ -f /etc/systemd/system/$u.service ]; then
             systemctl disable $u.service >/dev/null 2>&1 || true
             rm -f /etc/systemd/system/$u.service
         fi
     done
+fi
+# Nur bei Erstinstallation: hier liegen sonst die eigenen Conffiles des Pakets
+if [ "$1" = install ]; then
     rm -f /etc/systemd/sleep.conf.d/50-rekindle-mac.conf \
           /etc/udev/rules.d/60-rekindle-nvme-d3cold.rules \
-          /etc/default/grub.d/zz-rekindle.cfg /etc/default/grub.d/99-rekindle-mac.cfg \
+          /etc/default/grub.d/zz-rekindle.cfg \
           /etc/X11/xorg.conf.d/20-rekindle-touchbar.conf \
           /usr/local/lib/rekindle/mac-sleep \
           /usr/lib/systemd/system-sleep/rekindle-mac
