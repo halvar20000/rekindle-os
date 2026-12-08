@@ -1,0 +1,18 @@
+#!/bin/sh
+# Rekindle: Mac-Hardware vor/nach dem Ruhezustand. Jeder Schritt mit Zeitlimit, damit nie etwas blockiert.
+log() { echo "rekindle-mac $*" > /dev/kmsg; }
+case "$1" in
+  pre)
+    log "pre start"
+    timeout 5 umount -a -l -t cifs 2>/dev/null
+    # BCM43602-Firmware ueberlebt das Aufwachen nicht immer (Timeouts) -> Treiber neu laden
+    timeout 10 modprobe -r brcmfmac_wcc brcmfmac 2>/dev/null
+    log "pre ok"
+    ;;
+  post)
+    log "post start"
+    timeout 15 modprobe brcmfmac 2>/dev/null
+    log "post ok"
+    ;;
+esac
+exit 0

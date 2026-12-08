@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    # Touch ID: unser Profil statt des Debian-Profils (sonst doppelte Fingerabfrage)
+    pam-auth-update --package --disable fprintd 2>/dev/null || true
+    pam-auth-update --package
+    udevadm control --reload 2>/dev/null || true
+    udevadm trigger --subsystem-match=pci --action=change 2>/dev/null || true
+    for d in /sys/bus/pci/devices/*; do
+        [ "$(cat $d/vendor 2>/dev/null)" = 0x106b ] && [ "$(basename "$(readlink $d/driver 2>/dev/null)")" = nvme ] \
+            && echo 0 > $d/d3cold_allowed 2>/dev/null || true
+    done
+    for u in /sys/bus/usb/devices/*; do
+        [ "$(cat $u/idVendor 2>/dev/null)" = 05ac ] && [ "$(cat $u/idProduct 2>/dev/null)" = 8600 ] \
+            && echo disabled > $u/power/wakeup 2>/dev/null || true
+    done
+    command -v update-grub >/dev/null && update-grub 2>/dev/null || true
+fi
+#DEBHELPER#

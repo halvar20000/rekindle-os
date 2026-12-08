@@ -1,0 +1,6 @@
+rekindle-mac-t1 (0.1) unstable; urgency=medium
+
+  * Erste Version, getestet auf MacBookPro13,2 (Kernel 7.3.4): Ruhezustand,
+    Sperre vor dem Schlafen, Touch-ID-PAM-Profil, GRUB-Menü, Xorg-Touch-Bar.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 08 Dec 2026 23:59:00 +0100

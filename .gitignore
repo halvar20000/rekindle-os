@@ -22,3 +22,5 @@ testing/kernel-*/
 *.deb
 # Rohe Uploads (nicht ins Repo; enthält u. a. fremdes Bildmaterial)
 packages/rekindle-branding/wallpapers/neu/
+# Build-Logs
+testing/*.log

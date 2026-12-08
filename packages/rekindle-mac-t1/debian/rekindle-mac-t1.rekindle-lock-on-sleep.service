@@ -1,0 +1,12 @@
+[Unit]
+Description=Rekindle: Bildschirm vor dem Ruhezustand sperren
+Before=sleep.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/loginctl lock-sessions
+# dem Sperrbildschirm Zeit zum Zeichnen geben
+ExecStart=/usr/bin/sleep 1
+
+[Install]
+WantedBy=sleep.target

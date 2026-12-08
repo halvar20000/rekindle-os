@@ -1,0 +1,4 @@
+# Apple-NVMe (MacBookPro13,x/14,x) wacht aus D3cold nicht auf
+ACTION=="add|bind", SUBSYSTEM=="pci", DRIVER=="nvme", ATTR{vendor}=="0x106b", ATTR{d3cold_allowed}="0"
+# T1/iBridge (Touch Bar) soll den Mac nicht aufwecken; Tastatur, Trackpad, Deckel wecken weiter
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="05ac", ATTR{idProduct}=="8600", ATTR{power/wakeup}="disabled"

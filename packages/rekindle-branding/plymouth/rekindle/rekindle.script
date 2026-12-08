@@ -2,16 +2,22 @@
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
 
+# Nur den ersten Bildschirm (Head 0) verwenden: Window.GetWidth() ohne Index
+# kann auf Macs (Retina, zusätzliche Ausgänge) eine zu große Breite liefern.
+scr.w = Window.GetWidth(0);  scr.h = Window.GetHeight(0);
+scr.x = Window.GetX(0);      scr.y = Window.GetY(0);
+if (!scr.w) { scr.w = Window.GetWidth(); scr.h = Window.GetHeight(); scr.x = Window.GetX(); scr.y = Window.GetY(); }
+
 logo.image = Image("logo.png");
 logo.sprite = Sprite(logo.image);
-logo.x = Window.GetX() + Window.GetWidth() / 2 - logo.image.GetWidth() / 2;
-logo.y = Window.GetY() + Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 40;
+logo.x = scr.x + scr.w / 2 - logo.image.GetWidth() / 2;
+logo.y = scr.y + scr.h / 2 - logo.image.GetHeight() / 2 - 40;
 logo.sprite.SetPosition(logo.x, logo.y, 1);
 
 bar_w = 240; bar_h = 6;
 track.image = Image("track.png").Scale(bar_w, bar_h);
 track.sprite = Sprite(track.image);
-track.x = Window.GetX() + Window.GetWidth() / 2 - bar_w / 2;
+track.x = scr.x + scr.w / 2 - bar_w / 2;
 track.y = logo.y + logo.image.GetHeight() + 48;
 track.sprite.SetPosition(track.x, track.y, 1);
 
@@ -30,7 +36,7 @@ Plymouth.SetBootProgressFunction(progress_callback);
 fun display_password_callback(prompt, bullets) {
   msg.image = Image.Text(prompt + "  " + bullets * "•", 0.96, 0.96, 0.96);
   msg.sprite = Sprite(msg.image);
-  msg.sprite.SetPosition(Window.GetX() + Window.GetWidth() / 2 - msg.image.GetWidth() / 2, track.y + 40, 3);
+  msg.sprite.SetPosition(scr.x + scr.w / 2 - msg.image.GetWidth() / 2, track.y + 40, 3);
 }
 Plymouth.SetDisplayPasswordFunction(display_password_callback);
 fun display_normal_callback() { msg.sprite = NULL; }
