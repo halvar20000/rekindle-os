@@ -18,3 +18,7 @@ testing/*-13-2.txt
 testing/ibridge-*.txt
 # Kopierte Kernelquellen zur Analyse
 testing/kernel-*/
+# Gebaute Pakete
+*.deb
+# Rohe Uploads (nicht ins Repo; enthält u. a. fremdes Bildmaterial)
+packages/rekindle-branding/wallpapers/neu/

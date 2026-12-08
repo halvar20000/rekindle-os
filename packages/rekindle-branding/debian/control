@@ -1,0 +1,14 @@
+Source: rekindle-branding
+Section: misc
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-branding
+Architecture: all
+Depends: ${misc:Depends}, plymouth, plymouth-themes
+Description: Logo, Hintergrundbilder und Startbildschirm von Rekindle OS
+ Enthält das Rekindle-Logo (Einschalt-Ring mit Flamme), die Hintergrundbilder
+ „Glut“ in hell und dunkel sowie das Plymouth-Theme für den Systemstart.

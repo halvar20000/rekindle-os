@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Rekindle OS
+Description=Rekindle-Logo auf Schwarz mit Fortschrittsbalken in Glut-Orange
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/rekindle
+ScriptFile=/usr/share/plymouth/themes/rekindle/rekindle.script

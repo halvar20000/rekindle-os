@@ -1,0 +1,8 @@
+logo/rekindle-logo.svg usr/share/rekindle/logo/
+logo/rekindle-logo-dark.svg usr/share/rekindle/logo/
+logo/rekindle-icon.svg usr/share/rekindle/logo/
+logo/rekindle-symbolic.svg usr/share/icons/hicolor/symbolic/apps/
+wallpapers/*.png usr/share/backgrounds/rekindle/
+wallpapers/*.jpg usr/share/backgrounds/rekindle/
+wallpapers/*.svg usr/share/backgrounds/rekindle/
+plymouth/rekindle/* usr/share/plymouth/themes/rekindle/
