@@ -6,3 +6,4 @@ wallpapers/*.png usr/share/backgrounds/rekindle/
 wallpapers/*.jpg usr/share/backgrounds/rekindle/
 wallpapers/*.svg usr/share/backgrounds/rekindle/
 plymouth/rekindle/* usr/share/plymouth/themes/rekindle/
+grub/zz-rekindle-branding.cfg etc/default/grub.d/

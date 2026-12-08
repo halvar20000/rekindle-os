@@ -1,3 +1,9 @@
+rekindle-branding (0.4) unstable; urgency=medium
+
+  * GRUB-Einträge heißen "Rekindle OS" statt "Cutefish".
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 03:30:00 +0100
+
 rekindle-branding (0.3) unstable; urgency=medium
 
   * Startbildschirm: Zentrierung auf dem ersten Bildschirm (Retina-Macs).

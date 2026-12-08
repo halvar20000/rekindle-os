@@ -4,4 +4,7 @@ if [ "$1" = "configure" ] && command -v plymouth-set-default-theme >/dev/null; t
     plymouth-set-default-theme rekindle || true
     command -v update-initramfs >/dev/null && update-initramfs -u || true
 fi
+if [ "$1" = "configure" ] && command -v update-grub >/dev/null; then
+    update-grub 2>/dev/null || true
+fi
 #DEBHELPER#
