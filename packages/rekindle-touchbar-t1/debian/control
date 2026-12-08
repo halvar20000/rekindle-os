@@ -1,0 +1,24 @@
+Source: rekindle-touchbar-t1
+Section: kernel
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), dh-sequence-dkms
+Standards-Version: 4.7.0
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-touchbar-t1-dkms
+Architecture: all
+Depends: ${misc:Depends}
+Description: Touch-Bar-Treiber für MacBook Pro mit T1-Chip (DKMS)
+ appletbdrm (Anzeige) und hid-appletb-bl (Helligkeit) mit Unterstützung für
+ das T1-iBridge 05ac:8600. Nur für Kernel ab 7.3 (Debian trixie-backports);
+ ältere Kernel werden übersprungen.
+
+Package: rekindle-touchbar-t1
+Architecture: all
+Depends: ${misc:Depends}, rekindle-touchbar-t1-dkms (= ${source:Version}),
+ tiny-dfr (>= 0.3.5-2+rekindle1), python3, kmod, udev, systemd
+Description: Touch Bar als Display für MacBook Pro mit T1-Chip (2016/17)
+ Schaltet das T1-iBridge in den Display-Modus (USB-Konfiguration 2), bindet
+ Digitizer und Anzeige und startet tiny-dfr mit Medientasten als Standard
+ (F1-F12 mit fn). Benötigt Kernel ab 7.3.

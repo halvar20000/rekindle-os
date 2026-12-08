@@ -1,0 +1,13 @@
+[Unit]
+Description=Apple T1 Touch Bar einschalten (USB-Konfiguration 2, Treiber, Aktivierung)
+Documentation=https://github.com/halvar20000/rekindle-os
+ConditionPathExists=/sys/bus/usb/drivers/usb
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/rekindle/touchbar/touchbar-t1-setup
+RemainAfterExit=yes
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

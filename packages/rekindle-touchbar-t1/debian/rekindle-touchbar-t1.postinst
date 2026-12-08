@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+case "$1" in
+  configure|triggered)
+    # Touch Bar darf kein Sitz-Bildschirm werden (systemds 71-seat.rules mit Ausnahme spiegeln)
+    /usr/lib/rekindle/touchbar/touchbar-t1-gen-seat-rules || true
+    ;;
+esac
+#DEBHELPER#
+if [ "$1" = configure ]; then
+    systemctl daemon-reload 2>/dev/null || true
+fi
+exit 0

@@ -1,0 +1,11 @@
+PACKAGE_NAME="rekindle-touchbar-t1"
+PACKAGE_VERSION="#MODULE_VERSION#"
+BUILT_MODULE_NAME[0]="appletbdrm"
+DEST_MODULE_LOCATION[0]="/updates"
+BUILT_MODULE_NAME[1]="hid-appletb-bl"
+DEST_MODULE_LOCATION[1]="/updates"
+AUTOINSTALL="yes"
+MAKE[0]="make KDIR=${kernel_source_dir}"
+CLEAN="make KDIR=${kernel_source_dir} clean"
+# appletbdrm ist an die DRM-API von 7.3 angepasst; Touch Bar braucht ohnehin >= 6.15
+BUILD_EXCLUSIVE_KERNEL_MIN="7.3"

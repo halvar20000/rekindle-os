@@ -1,0 +1,6 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+override_dh_installsystemd:
+	dh_installsystemd -prekindle-touchbar-t1 --no-start --name=touchbar-t1

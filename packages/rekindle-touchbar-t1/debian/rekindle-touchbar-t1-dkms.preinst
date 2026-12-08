@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Handinstallation aus testing/tb7.sh (Seborider-DKMS appletbdrm-t1/1.0) entfernen
+if [ "$1" = install ] && command -v dkms >/dev/null; then
+    dkms remove appletbdrm-t1/1.0 --all >/dev/null 2>&1 || true
+    rm -rf /usr/src/appletbdrm-t1-1.0
+fi
+#DEBHELPER#

@@ -1,0 +1,7 @@
+rekindle-touchbar-t1 (0.1) unstable; urgency=medium
+
+  * Erste Version, getestet auf MacBookPro13,2 mit Kernel 7.3.4.
+    Basis: github.com/Seborider/mbp-t1-touchbar 3a00d8d; appletbdrm an die
+    DRM-API von 7.3 angepasst; tiny-dfr aus Debian mit T1-Patch.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 02:30:00 +0100

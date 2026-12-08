@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+# Handinstallation aus testing/tb7.sh (Seborider, /usr/local) entfernen
+if [ "$1" = install ]; then
+    for u in touchbar-t1 tiny-dfr touchbar-t1-appmap; do
+        if [ -f /etc/systemd/system/$u.service ]; then
+            systemctl disable $u.service >/dev/null 2>&1 || true
+            rm -f /etc/systemd/system/$u.service
+        fi
+    done
+    rm -f /usr/local/bin/tiny-dfr /usr/local/bin/tiny-dfr.bak \
+          /usr/local/bin/touchbar-t1-setup /usr/local/bin/touchbar-activate \
+          /usr/local/bin/touchbar-t1-appmap /usr/local/bin/touchbar-t1-gen-seat-rules \
+          /etc/pacman.d/hooks/95-touchbar-t1-seat-rules.hook \
+          /etc/modprobe.d/blacklist-apple-ib.conf /etc/modules-load.d/uinput.conf
+    # alte Konfiguration aufheben, Paket bringt die gleiche mit
+    [ -f /etc/tiny-dfr/config.toml ] && mv /etc/tiny-dfr/config.toml /etc/tiny-dfr/config.toml.vor-rekindle || true
+    [ -f /etc/tiny-dfr/layouts.toml ] && mv /etc/tiny-dfr/layouts.toml /etc/tiny-dfr/layouts.toml.vor-rekindle || true
+fi
+#DEBHELPER#
