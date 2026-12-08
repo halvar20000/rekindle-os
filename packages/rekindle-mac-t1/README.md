@@ -17,4 +17,4 @@ Noch **nicht** im Paket (vorerst per Skript in `testing/`): Touch-Bar-Treiber un
 Ton für Kernel ≥ 6.17 (`snd7.sh`). Touch ID selbst kommt aus `rekindle-t1-touchid`, `fprintd` und `libpam-fprintd`
 mit t1bridge-Patches.
 
-Bekannt: Aufwachen dauert rund 15 s; erst danach reagiert der Mac auf Tasten.
+Bekannt: Aufklappen allein weckt den Mac nicht (auch nicht mit EC als Weckquelle getestet); ein Tastendruck weckt ihn, das Aufwachen selbst dauert dann ~2 s.
