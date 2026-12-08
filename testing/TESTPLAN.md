@@ -13,7 +13,7 @@ ISOs auf den Stick kopieren:
 | System | Download | Größe |
 |---|---|---|
 | Cutefish 1.0 Nightly | `https://download.cutefish.org/iso/nightly/` → Dateiname steht in `LATEST-amd64` | 1,6 GB |
-| Fedora 45 KDE Live | `https://download.fedoraproject.org/pub/fedora/linux/releases/45/KDE/x86_64/iso/Fedora-KDE-Desktop-Live-45-1.4.x86_64.iso` | ~2,7 GB |
+| Fedora 45 KDE Live | `https://download.fedoraproject.org/pub/fedora/linux/releases/45/KDE/x86_64/iso/Fedora-KDE-Desktop-Live-45-1.4.x86_64.iso` | 3,5 GB |
 
 Zusätzlich **`mac-hw-check.sh`** auf den Stick kopieren (auf die große Ventoy-Partition).
 

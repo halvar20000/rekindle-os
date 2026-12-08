@@ -6,3 +6,10 @@ cosign.private
 
 # Hardware-Berichte (gerätespezifisch, nicht ins Repo)
 mac-hw-check-*.md
+
+# Heruntergeladene Test-ISOs
+testing/iso/
+
+# Gerätespezifische Mac-Firmware-Sicherungen (enthalten FDRData, privat!)
+APPLE-Sicherung*/
+**/EMBEDDEDOS/
