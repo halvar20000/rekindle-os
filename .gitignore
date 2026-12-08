@@ -13,3 +13,8 @@ testing/iso/
 # Gerätespezifische Mac-Firmware-Sicherungen (enthalten FDRData, privat!)
 APPLE-Sicherung*/
 **/EMBEDDEDOS/
+# Diagnose-Ausgaben von Testgeräten (können Seriennummern enthalten)
+testing/*-13-2.txt
+testing/ibridge-*.txt
+# Kopierte Kernelquellen zur Analyse
+testing/kernel-*/
