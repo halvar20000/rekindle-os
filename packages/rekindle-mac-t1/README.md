@@ -9,7 +9,7 @@ Getestet auf MacBookPro13,2 mit Debian-Kernel 7.3.4 (trixie-backports) unter Cut
 | Vor/nach dem Schlafen | `rekindle-mac-sleep.service`: CIFS-Freigaben aushängen (sonst scheitert das Einfrieren), WLAN-Treiber `brcmfmac` entladen/neu laden (BCM43602-Firmware überlebt das Aufwachen nicht immer) |
 | Sperre | `rekindle-lock-on-sleep.service`: Bildschirm vor dem Ruhezustand sperren |
 | Touch ID | PAM-Profil `rekindle-touchid`: Finger für sudo, Sperrbildschirm, Admin-Dialoge (10 s, dann Passwort); Anmeldebildschirm (`cutefish-dm`, `sddm`) nur Passwort, damit der Schlüsselbund entsperrt wird |
-| GRUB | Menü 5 s sichtbar (Cutefish versteckt es); `intel_iommu=off` (BCM43602 erzeugt sonst unter Kernel 7 DMAR-Fehler und Hänger) |
+| GRUB | Menü 5 s sichtbar (Cutefish versteckt es; Datei `zz-…`, damit sie nach `cutefish-installer.cfg` gelesen wird); `intel_iommu=off` (BCM43602 erzeugt sonst unter Kernel 7 DMAR-Fehler und Hänger) |
 | Xorg | Touch Bar (`appletbdrm`) nicht als zusätzlichen Monitor aufnehmen |
 
 Noch **nicht** im Paket (vorerst per Skript in `testing/`): Touch-Bar-Treiber und tiny-dfr (`tb7.sh`),

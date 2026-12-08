@@ -1,4 +1,4 @@
-files/grub/99-rekindle-mac.cfg etc/default/grub.d/
+files/grub/zz-rekindle-mac.cfg etc/default/grub.d/
 files/sleep/50-rekindle-mac.conf usr/lib/systemd/sleep.conf.d/
 files/udev/60-rekindle-mac.rules usr/lib/udev/rules.d/
 files/pam/rekindle-touchid usr/share/pam-configs/

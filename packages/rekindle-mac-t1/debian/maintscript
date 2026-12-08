@@ -1,0 +1,1 @@
+rm_conffile /etc/default/grub.d/99-rekindle-mac.cfg 0.2~

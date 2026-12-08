@@ -1,3 +1,10 @@
+rekindle-mac-t1 (0.2) unstable; urgency=medium
+
+  * GRUB: Datei heißt jetzt zz-rekindle-mac.cfg, damit sie nach
+    cutefish-installer.cfg gelesen wird (sonst bleibt das Menü versteckt).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 00:30:00 +0100
+
 rekindle-mac-t1 (0.1) unstable; urgency=medium
 
   * Erste Version, getestet auf MacBookPro13,2 (Kernel 7.3.4): Ruhezustand,
