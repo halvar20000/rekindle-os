@@ -1,5 +1,10 @@
 #!/bin/sh
 set -e
+if [ "$1" = remove ] || [ "$1" = purge ] || [ "$1" = abort-install ] || [ "$1" = disappear ]; then
+    for f in /usr/share/backgrounds/cutefishos/default.jpg /usr/share/cutefish-settings/images/logo.svg; do
+        dpkg-divert --package rekindle-branding --rename --divert "$f.cutefish" --remove "$f" >/dev/null
+    done
+fi
 if [ "$1" = remove ] || [ "$1" = purge ]; then
     command -v update-grub >/dev/null && update-grub 2>/dev/null || true
 fi

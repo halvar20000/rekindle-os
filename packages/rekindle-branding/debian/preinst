@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+# Cutefish-Standardhintergrund und Settings-Logo durch Rekindle ersetzen (Originale bleiben als .cutefish)
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    for f in /usr/share/backgrounds/cutefishos/default.jpg /usr/share/cutefish-settings/images/logo.svg; do
+        dpkg-divert --package rekindle-branding --rename --divert "$f.cutefish" --add "$f" >/dev/null
+    done
+fi
+#DEBHELPER#
