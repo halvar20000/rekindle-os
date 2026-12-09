@@ -10,7 +10,7 @@ Package: rekindle-desktop
 Architecture: all
 Depends: ${misc:Depends}, flatpak, plasma-discover, plasma-discover-backend-flatpak, bluez,
  cutefish-system-monitor, kinfocenter, plocate
-Recommends: open-quickshare, ulauncher
+Recommends: open-quickshare, ulauncher, artcraft-launcher
 Description: Rekindle OS: App Store, Teilen mit iPhone und Android, Systemwerkzeuge
  Richtet den Rekindle-Desktop ein:
   - Discover als App Store mit Flathub

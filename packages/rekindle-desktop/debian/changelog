@@ -1,3 +1,12 @@
+rekindle-desktop (0.8) unstable; urgency=medium
+
+  * Discover im Dock (neue Benutzer, /etc/skel/.config/cutefish/services.conf;
+    Cutefish-Standardliste plus org.kde.discover).
+  * Empfiehlt artcraft-launcher (ArtCraft Launcher: Craft-Apps auswählen,
+    installieren und aktualisieren).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 10 Dec 2026 13:00:00 +0100
+
 rekindle-desktop (0.7) unstable; urgency=medium
 
   * Neuer Dienst rekindle-flathub: trägt Flathub beim Start als Quelle ein.

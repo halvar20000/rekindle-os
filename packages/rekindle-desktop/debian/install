@@ -12,3 +12,4 @@ files/ulauncher/rekindle-files/search.py usr/share/ulauncher/extensions/rekindle
 files/systemd/rekindle-hourly.conf usr/lib/systemd/system/plocate-updatedb.timer.d/
 files/ulauncher-autostart usr/lib/rekindle/
 files/skel/.config/ulauncher/settings.json etc/skel/.config/ulauncher/
+files/skel/.config/cutefish/services.conf etc/skel/.config/cutefish/
