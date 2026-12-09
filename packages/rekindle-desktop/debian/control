@@ -8,11 +8,13 @@ Rules-Requires-Root: no
 
 Package: rekindle-desktop
 Architecture: all
-Depends: ${misc:Depends}, flatpak, plasma-discover, plasma-discover-backend-flatpak, bluez
+Depends: ${misc:Depends}, flatpak, plasma-discover, plasma-discover-backend-flatpak, bluez,
+ cutefish-system-monitor, kinfocenter
 Recommends: open-quickshare
-Description: Rekindle OS: App Store und Teilen mit iPhone und Android
+Description: Rekindle OS: App Store, Teilen mit iPhone und Android, Systemwerkzeuge
  Richtet den Rekindle-Desktop ein:
   - Discover als App Store mit Flathub
+  - Systemmonitor (Cutefish) und Systeminfo (KDE Info Center)
   - LocalSend (iPhone und Android) wird aus Flathub installiert und startet
     unsichtbar im Hintergrund
   - open-quickshare (Android Quick Share ohne App) startet automatisch, mit
