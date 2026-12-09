@@ -1,0 +1,20 @@
+#!/bin/sh
+# Rekindle (rekindle-mac-legacy): vor/nach dem Ruhezustand. Jeder Schritt mit Zeitlimit.
+log() { echo "rekindle-mac $*" > /dev/kmsg; }
+case "$1" in
+  pre)
+    log "pre start"
+    # Netzfreigaben blockieren sonst das Einfrieren der Prozesse
+    timeout 5 umount -a -l -t cifs 2>/dev/null
+    # BCM43602 (brcmfmac) kommt nach dem Aufwachen nicht immer zurück -> Treiber neu laden
+    timeout 10 modprobe -r brcmfmac_wcc brcmfmac 2>/dev/null
+    log "pre ok"
+    ;;
+  post)
+    log "post start"
+    timeout 15 modprobe brcmfmac 2>/dev/null
+    systemctl start --no-block rekindle-netmount.service 2>/dev/null
+    log "post ok"
+    ;;
+esac
+exit 0

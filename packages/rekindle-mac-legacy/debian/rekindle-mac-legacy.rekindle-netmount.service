@@ -1,0 +1,16 @@
+[Unit]
+Description=Rekindle: Netzfreigaben aus fstab einbinden, sobald das Netz (z. B. Tailscale) steht
+After=network-online.target tailscaled.service
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=40
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/rekindle/netmount
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

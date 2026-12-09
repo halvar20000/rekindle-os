@@ -1,0 +1,14 @@
+[Unit]
+Description=Rekindle: Netzfreigaben und WLAN vor/nach dem Ruhezustand
+Before=sleep.target
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutSec=20
+ExecStart=/usr/lib/rekindle/mac-sleep pre
+ExecStop=/usr/lib/rekindle/mac-sleep post
+
+[Install]
+WantedBy=sleep.target

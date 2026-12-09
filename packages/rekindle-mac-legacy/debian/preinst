@@ -4,4 +4,11 @@ set -e
 if [ "$1" = install ]; then
     rm -f /etc/default/grub.d/zz-rekindle-menu.cfg /etc/modprobe.d/rekindle-btusb.conf
 fi
+# Handangelegten Freigabe-Dienst durch rekindle-netmount ersetzen
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    if [ -f /etc/systemd/system/rekindle-share-mount.service ]; then
+        systemctl disable rekindle-share-mount.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/rekindle-share-mount.service
+    fi
+fi
 #DEBHELPER#

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rekindle: alle CIFS-Freigaben aus /etc/fstab (ohne noauto) einbinden. Fehlschlag -> systemd versucht es erneut.
+fail=0
+awk '$1 !~ /^#/ && $3 == "cifs" && $4 !~ /(^|,)noauto(,|$)/ {print $2}' /etc/fstab | while read -r mp; do
+    mountpoint -q "$mp" && continue
+    timeout 20 mount "$mp" || exit 1
+done || fail=1
+exit $fail
