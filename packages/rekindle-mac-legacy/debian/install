@@ -1,0 +1,2 @@
+files/rekindle-btusb.conf usr/lib/modprobe.d/
+files/zz-rekindle-legacy.cfg etc/default/grub.d/

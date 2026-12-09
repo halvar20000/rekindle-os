@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+# Handeinrichtung aus testing/setup-11-5.sh und testing/bt-fix.sh übernehmen
+if [ "$1" = install ]; then
+    rm -f /etc/default/grub.d/zz-rekindle-menu.cfg /etc/modprobe.d/rekindle-btusb.conf
+fi
+#DEBHELPER#

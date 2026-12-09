@@ -1,0 +1,6 @@
+rekindle-mac-legacy (0.1) unstable; urgency=medium
+
+  * Erste Version (getestet auf MacBookPro11,5): btusb enable_autosuspend=n,
+    sichtbares GRUB-Menü, alsa-utils.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 15:00:00 +0100

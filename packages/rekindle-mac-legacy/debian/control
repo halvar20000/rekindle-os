@@ -1,0 +1,16 @@
+Source: rekindle-mac-legacy
+Section: admin
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-mac-legacy
+Architecture: all
+Depends: ${misc:Depends}, alsa-utils
+Conflicts: rekindle-mac-t1
+Description: Anpassungen für Intel-Macs ohne T1/T2-Chip (etwa 2012-2015)
+ Bluetooth: USB-Energiesparen für den Broadcom-Chip aus (verhindert, dass er
+ beim Start hängt). GRUB-Startmenü sichtbar. Zieht alsa-utils nach (Ton).
+ Für Macs mit T1-Chip gibt es stattdessen rekindle-mac-t1.
