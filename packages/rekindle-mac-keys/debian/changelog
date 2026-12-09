@@ -1,3 +1,11 @@
+rekindle-mac-keys (0.4) unstable; urgency=medium
+
+  * ⌘⌥Esc öffnet den Systemmonitor (über org.cutefish.AppRuntime).
+  * Gemeinsamer Helfer /usr/lib/rekindle/as-user für Befehle in der Sitzung
+    der angemeldeten Person.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 10 Dec 2026 00:40:00 +0100
+
 rekindle-mac-keys (0.3) unstable; urgency=medium
 
   * ⌘Leertaste öffnet das Suchfenster (Ulauncher) wie Spotlight. keyd ruft

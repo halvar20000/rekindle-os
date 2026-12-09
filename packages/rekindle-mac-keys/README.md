@@ -9,6 +9,7 @@ Mac-Tastenkürzel mit der Cmd-Taste über [keyd](https://github.com/rvaiya/keyd)
 | ⌘A ⌘S ⌘F ⌘G ⌘T ⌘W ⌘N ⌘O ⌘P ⌘R ⌘L | Strg+… | |
 | ⌘Q | Alt+F4 | |
 | ⌘Leertaste | Suchfenster (Ulauncher) über `/usr/lib/rekindle/spotlight` | Cutefish erlaubt nur feste Systemaktionen als Kürzel; keyd ruft das Skript als root auf, es schickt `toggle-window` als angemeldete Person über deren Sitzungsbus |
+| ⌘⌥Esc | Systemmonitor über `/usr/lib/rekindle/force-quit` → `busctl --user call org.cutefish.AppRuntime … launchApplication` | wie „Programme sofort beenden“ |
 | ⌘Tab, ⌘⇧Tab | Alt+Tab (gehalten), Alt+Umschalt+Tab | Programmwechsel wie am Mac |
 | ⌘← ⌘→ / ⌘↑ ⌘↓ | Pos1 / Ende, Strg+Pos1 / Strg+Ende | |
 | ⌘⌫ | Umschalt+Pos1 (Zeilenanfang markieren) | |

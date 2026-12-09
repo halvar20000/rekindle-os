@@ -1,14 +1,4 @@
 #!/bin/sh
-# Rekindle: ⌘Leertaste -> Suchfenster (Ulauncher) der angemeldeten Person ein-/ausblenden.
-# Wird von keyd (als root) aufgerufen; ermittelt die aktive Sitzung an seat0 und
-# schickt die Aktion über deren D-Bus-Sitzungsbus, als diese Person.
+# Rekindle: ⌘Leertaste -> Suchfenster (Ulauncher) ein-/ausblenden.
 command -v gapplication >/dev/null 2>&1 || exit 0
-session=$(loginctl show-seat seat0 -p ActiveSession --value 2>/dev/null)
-[ -n "$session" ] || exit 0
-uid=$(loginctl show-session "$session" -p User --value 2>/dev/null)
-[ -n "$uid" ] && [ "$uid" -ge 1000 ] 2>/dev/null || exit 0
-user=$(id -nu "$uid" 2>/dev/null) || exit 0
-[ -S "/run/user/$uid/bus" ] || exit 0
-exec runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" \
-    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
-    timeout 5 gapplication action io.ulauncher.Ulauncher toggle-window
+exec /usr/lib/rekindle/as-user gapplication action io.ulauncher.Ulauncher toggle-window

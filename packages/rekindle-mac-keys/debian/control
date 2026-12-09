@@ -9,7 +9,7 @@ Homepage: https://github.com/halvar20000/rekindle-os
 Package: rekindle-mac-keys
 Architecture: all
 Depends: ${misc:Depends}, keyd, debconf, pkexec | policykit-1, libglib2.0-bin, systemd
-Recommends: ulauncher
+Recommends: ulauncher, cutefish-system-monitor
 Description: Mac-Tastenkürzel mit der Cmd-Taste (Cmd+C/V/X/Z/A/S/F/T/W/N/Q)
  Belegt die Cmd-Taste (Linux: Meta/Super) wie am Mac. Kopieren und Einfügen
  laufen über Strg+Einfg / Umschalt+Einfg und funktionieren daher auch im

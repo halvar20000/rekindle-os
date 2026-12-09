@@ -1,0 +1,7 @@
+#!/bin/sh
+# Rekindle: ⌘⌥Esc -> Systemmonitor öffnen (wie "Programme sofort beenden" am Mac).
+# Gestartet über die Cutefish-Laufzeit, damit es ein normales Programm im Dock ist.
+APP=/usr/share/applications/cutefish-system-monitor.desktop
+[ -f "$APP" ] || exit 0
+exec /usr/lib/rekindle/as-user busctl --user call org.cutefish.AppRuntime /AppRuntime \
+    org.cutefish.AppRuntime launchApplication sas "$APP" 0

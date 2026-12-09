@@ -1,0 +1,11 @@
+#!/bin/sh
+# Rekindle: Befehl als die an seat0 angemeldete Person ausführen, mit deren Sitzungsbus.
+# Aufruf durch keyd (root): /usr/lib/rekindle/as-user <befehl> [argumente...]
+session=$(loginctl show-seat seat0 -p ActiveSession --value 2>/dev/null)
+[ -n "$session" ] || exit 0
+uid=$(loginctl show-session "$session" -p User --value 2>/dev/null)
+[ -n "$uid" ] && [ "$uid" -ge 1000 ] 2>/dev/null || exit 0
+user=$(id -nu "$uid" 2>/dev/null) || exit 0
+[ -S "/run/user/$uid/bus" ] || exit 0
+exec runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" timeout 10 "$@"
