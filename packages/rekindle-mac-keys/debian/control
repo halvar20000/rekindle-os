@@ -1,0 +1,17 @@
+Source: rekindle-mac-keys
+Section: utils
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-mac-keys
+Architecture: all
+Depends: ${misc:Depends}, keyd, debconf, pkexec | policykit-1
+Description: Mac-Tastenkürzel mit der Cmd-Taste (Cmd+C/V/X/Z/A/S/F/T/W/N/Q)
+ Belegt die Cmd-Taste (Linux: Meta/Super) wie am Mac. Kopieren und Einfügen
+ laufen über Strg+Einfg / Umschalt+Einfg und funktionieren daher auch im
+ Terminal, wo Strg+C weiter "Abbrechen" bleibt. Andere Cmd-Kombinationen
+ (Kürzel der Oberfläche) bleiben unverändert. Auswahl Mac/PC per debconf bei
+ der Installation (vorbelegbar), später mit "rekindle-keys mac|pc".

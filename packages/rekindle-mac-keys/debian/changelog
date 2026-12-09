@@ -1,0 +1,6 @@
+rekindle-mac-keys (0.1) unstable; urgency=medium
+
+  * Erste Version: keyd-Belegung für Mac-Kürzel, Werkzeug rekindle-keys,
+    debconf-Frage Mac/PC (Standard: Mac).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 14:00:00 +0100

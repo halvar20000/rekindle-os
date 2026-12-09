@@ -1,0 +1,10 @@
+Template: rekindle-mac-keys/mode
+Type: select
+Choices: mac, pc
+Default: mac
+Description: Tastenkürzel
+ mac: Kopieren, Einfügen usw. mit der Cmd-Taste (Cmd+C, Cmd+V, ...) wie am Mac.
+ .
+ pc: wie unter Windows/Linux üblich mit Strg (Strg+C, Strg+V, ...).
+ .
+ Später änderbar mit "rekindle-keys mac" bzw. "rekindle-keys pc".

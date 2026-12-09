@@ -1,0 +1,22 @@
+#!/bin/sh
+# Rekindle: Tastenkürzel umschalten.  rekindle-keys mac | pc | status
+set -e
+CONF=/etc/keyd/rekindle-mac.conf
+case "$1" in
+mac)
+    [ "$(id -u)" = 0 ] || exec pkexec "$0" "$@"
+    mkdir -p /etc/keyd
+    cp /usr/share/rekindle/keyd/mac.conf "$CONF"
+    systemctl enable keyd >/dev/null 2>&1 || true
+    systemctl restart keyd 2>/dev/null || true
+    echo "Mac-Kürzel (Cmd) eingeschaltet." ;;
+pc)
+    [ "$(id -u)" = 0 ] || exec pkexec "$0" "$@"
+    rm -f "$CONF"
+    systemctl restart keyd 2>/dev/null || true
+    echo "PC-Kürzel (Strg) eingeschaltet." ;;
+status)
+    [ -f "$CONF" ] && echo mac || echo pc ;;
+*)
+    echo "Aufruf: rekindle-keys mac|pc|status" >&2; exit 1 ;;
+esac
