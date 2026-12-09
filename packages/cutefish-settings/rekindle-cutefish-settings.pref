@@ -1,0 +1,6 @@
+# Rekindle: eigene Fassung von cutefish-settings behalten (About zeigt "Rekindle OS").
+# Fassungen aus dem Cutefish-Archiv bekommen Priorität 50 (< 100 = installierte Fassung),
+# ersetzen sie also nicht, bis Rekindle eine neue Fassung baut (build.sh).
+Package: cutefish-settings
+Pin: origin download.cutefish.org
+Pin-Priority: 50

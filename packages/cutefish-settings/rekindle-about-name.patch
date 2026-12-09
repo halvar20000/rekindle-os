@@ -1,0 +1,54 @@
+Description: About-Seite zeigt den Systemnamen aus os-release (Rekindle OS)
+Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Forwarded: no
+---
+--- a/src/pages/about/aboutinfo.cpp
++++ b/src/pages/about/aboutinfo.cpp
+@@ -60,6 +60,12 @@
+     return {};
+ }
+ 
++std::string productName()
++{
++    std::string name = osRelease("NAME");
++    return name.empty() ? std::string("Cutefish") : name;
++}
++
+ bool isCutefishSystem()
+ {
+     return osRelease("ID") == "cutefish";
+
+--- a/src/pages/about/aboutinfo.h
++++ b/src/pages/about/aboutinfo.h
+@@ -13,6 +13,8 @@
+ 
+ // The os-release PRETTY_NAME.
+ std::string prettyProductName();
++// The os-release NAME, "Cutefish" when unset (Rekindle OS).
++std::string productName();
+ // Whether os-release names the system Cutefish.
+ bool isCutefishSystem();
+ // Vendor and model family from the firmware tables, or the device tree
+
+--- a/src/pages/about/aboutpage.cpp
++++ b/src/pages/about/aboutpage.cpp
+@@ -45,14 +45,15 @@
+         Picture* logo = brand->addChild<Picture>(dataPath("images/logo.svg"));
+         logo->setLayoutHints({.preferredWidth = 140, .preferredHeight = 72,
+                               .horizontalAlignment = Alignment::Center, .verticalAlignment = Alignment::Start});
+-        Label* name = brand->addChild<Label>("Cutefish");
++        const bool cutefish = about::isCutefishSystem();
++        Label* name = brand->addChild<Label>(cutefish ? std::string("Cutefish") : about::productName());
+         name->setFontSize(metrics::points(22));
+         name->setWeight(700);
+-        name->setColor(Color::rgb(0x3385FF));
++        name->setColor(Color::rgb(cutefish ? 0x3385FF : 0xEA580C));
+         name->setLayoutHints({.horizontalAlignment = Alignment::Center, .verticalAlignment = Alignment::Start});
+-        if (!about::isCutefishSystem()) {
++        if (!cutefish) {
+             SecondaryLabel* runningOn = brand->addChild<SecondaryLabel>(
+-                    format(tr("Running on {system}"), {{"system", about::prettyProductName()}}));
++                    format(tr("{system} · based on Cutefish"), {{"system", about::prettyProductName()}}));
+             runningOn->setName("about:running-on");
+             runningOn->setLayoutHints({.horizontalAlignment = Alignment::Center, .verticalAlignment = Alignment::Start});
+         }
