@@ -1,0 +1,19 @@
+Description: Fn-Taste auch über keyd erkennen
+ Rekindle schaltet die Mac-Tastenkürzel mit keyd. keyd greift die Tastatur exklusiv und
+ gibt Fn auf seiner virtuellen Tastatur als Code 254 (KEYD_FN) aus, nicht als KEY_FN (464).
+ Ohne diesen Patch sieht tiny-dfr die Fn-Taste dann nie, und F1-F12 erscheinen nicht.
+Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Forwarded: no
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -691,7 +691,9 @@
+                     }
+                 }
+                 Event::Keyboard(KeyboardEvent::Key(key)) => {
+-                    if key.key() == Key::Fn as u32 {
++                    // 254 = KEYD_FN: Fn von keyds virtueller Tastatur
++                    const KEYD_FN: u32 = 254;
++                    if key.key() == Key::Fn as u32 || key.key() == KEYD_FN {
+                         let new_layer = match key.key_state() {
+                             KeyState::Pressed => 1,
+                             KeyState::Released => 0,
