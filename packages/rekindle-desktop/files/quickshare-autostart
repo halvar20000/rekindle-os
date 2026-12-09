@@ -1,9 +1,14 @@
 #!/bin/sh
-# Rekindle: open-quickshare beim Anmelden starten, auch bevor die App ihren eigenen
-# Autostart-Eintrag angelegt hat. Hat der Benutzer den Autostart in der App abgeschaltet,
-# bleibt sie aus. Die App selbst lässt nur eine Instanz zu.
-SETTINGS="${XDG_DATA_HOME:-$HOME/.local/share}/com.github.ignotusbucius.openquickshare/.settings.json"
-if [ -f "$SETTINGS" ] && grep -q -E '"autostart"[[:space:]]*:[[:space:]]*false' "$SETTINGS"; then
+# Rekindle: open-quickshare beim Anmelden unsichtbar im Hintergrund starten.
+# Beim ersten Mal legt es die Einstellungen mit "minimiert starten" an (sonst öffnet die App
+# ein großes Fenster). Hat der Benutzer den Autostart in der App abgeschaltet, bleibt sie aus.
+# Die App selbst lässt nur eine Instanz zu.
+DIR="${XDG_DATA_HOME:-$HOME/.local/share}/com.github.ignotusbucius.openquickshare"
+SETTINGS="$DIR/.settings.json"
+if [ ! -f "$SETTINGS" ]; then
+    mkdir -p "$DIR"
+    printf '{\n  "autostart": true,\n  "startminimized": true\n}\n' > "$SETTINGS"
+elif grep -q -E '"autostart"[[:space:]]*:[[:space:]]*false' "$SETTINGS"; then
     exit 0
 fi
 export PACKET_BLE_ADVERT="${PACKET_BLE_ADVERT:-header}"

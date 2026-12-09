@@ -1,5 +1,7 @@
 rekindle-desktop (0.5) unstable; urgency=medium
 
+  * open-quickshare startet unsichtbar: beim ersten Start werden die
+    Einstellungen mit "startminimized" angelegt (vorher großes Fenster).
   * rekindle-flatpak-apps: läuft nicht im Live-System, wartet still im
     Hintergrund auf das Netz statt beim Start mit "Failed" abzubrechen.
 
