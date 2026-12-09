@@ -1,0 +1,11 @@
+#!/bin/sh
+# Rekindle: Ulauncher beim Anmelden im Hintergrund starten.
+# Ulauncher hält es für den ersten Start, solange ~/.config/ulauncher fehlt, und will dann
+# selbst ein Tastenkürzel anlegen ("Cannot create global shortcut" unter Cutefish).
+# ⌘Leertaste kommt bei Rekindle aus rekindle-mac-keys, daher den Ordner vorher anlegen.
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/ulauncher"
+if [ ! -d "$CONF" ]; then
+    mkdir -p "$CONF"
+    printf '{}\n' > "$CONF/settings.json"
+fi
+exec ulauncher start

@@ -10,3 +10,5 @@ files/ulauncher/rekindle-files/manifest.json usr/share/ulauncher/extensions/reki
 files/ulauncher/rekindle-files/main.py usr/share/ulauncher/extensions/rekindle-files/
 files/ulauncher/rekindle-files/search.py usr/share/ulauncher/extensions/rekindle-files/
 files/systemd/rekindle-hourly.conf usr/lib/systemd/system/plocate-updatedb.timer.d/
+files/ulauncher-autostart usr/lib/rekindle/
+files/skel/.config/ulauncher/settings.json etc/skel/.config/ulauncher/

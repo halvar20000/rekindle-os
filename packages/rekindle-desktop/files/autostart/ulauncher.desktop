@@ -2,6 +2,6 @@
 Type=Application
 Name=Ulauncher
 Comment=Search window (⌘Space) running in the background
-Exec=ulauncher start
+Exec=/usr/lib/rekindle/ulauncher-autostart
 TryExec=ulauncher
 X-GNOME-Autostart-enabled=true
