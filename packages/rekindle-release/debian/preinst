@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    if ! dpkg-divert --list /etc/os-release | grep -q rekindle-release; then
+        dpkg-divert --package rekindle-release --rename \
+            --divert /etc/os-release.vor-rekindle --add /etc/os-release
+        # /etc/os-release darf keinen Moment fehlen (base-files ist Essential)
+        cp -L /etc/os-release.vor-rekindle /etc/os-release
+    fi
+fi
+#DEBHELPER#

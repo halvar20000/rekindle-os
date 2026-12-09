@@ -1,0 +1,7 @@
+PRETTY_NAME="Rekindle OS 0.1"
+NAME="Rekindle OS"
+VERSION_ID="0.1"
+VERSION="0.1 (trixie)"
+VERSION_CODENAME=trixie
+ID=rekindle
+ID_LIKE="cutefish debian"

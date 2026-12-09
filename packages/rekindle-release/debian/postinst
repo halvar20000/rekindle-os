@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    # eigene Datei statt Symlink auf /usr/lib/os-release (Debian/Cutefish)
+    cp /usr/share/rekindle-release/os-release /etc/os-release.rekindle-tmp
+    mv -f /etc/os-release.rekindle-tmp /etc/os-release
+    command -v update-grub >/dev/null && update-grub 2>/dev/null || true
+fi
+#DEBHELPER#

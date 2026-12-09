@@ -1,0 +1,5 @@
+rekindle-release (0.1) unstable; urgency=medium
+
+  * Erste Version: NAME="Rekindle OS", ID=rekindle, ID_LIKE="cutefish debian".
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 04:00:00 +0100
