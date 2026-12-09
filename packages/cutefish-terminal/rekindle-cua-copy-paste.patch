@@ -1,0 +1,28 @@
+Description: Ctrl+Insert / Shift+Insert / Shift+Delete kopieren und einfügen (Mac-Kürzel von rekindle-mac-keys)
+Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Forwarded: no
+---
+--- a/lib/terminalviewinput.cpp
++++ b/lib/terminalviewinput.cpp
+@@ -94,6 +94,21 @@
+ {
+     if ((event.key == XKB_KEY_Control_L || event.key == XKB_KEY_Control_R) && isHovered())
+         updateLinkHover(m_lastPointer, m_lastModifiers | ui::ControlModifier);
++    // Rekindle: the classic CUA keys, which the Mac Cmd+C/V/X mapping of
++    // rekindle-mac-keys sends: Ctrl+Insert copies, Shift+Insert pastes,
++    // Shift+Delete copies too (nothing to cut in a terminal).
++    if (event.key == XKB_KEY_Insert && event.modifiers == ui::ControlModifier) {
++        copyClipboard();
++        return true;
++    }
++    if (event.key == XKB_KEY_Insert && event.modifiers == ui::ShiftModifier) {
++        pasteClipboard();
++        return true;
++    }
++    if (event.key == XKB_KEY_Delete && event.modifiers == ui::ShiftModifier) {
++        copyClipboard();
++        return true;
++    }
+     if (onShortcut && onShortcut(event))
+         return true;
+     if (handleScrollKey(event))
