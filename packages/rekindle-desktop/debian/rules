@@ -4,3 +4,4 @@
 
 override_dh_installsystemd:
 	dh_installsystemd --no-start --name=rekindle-flatpak-apps
+	dh_installsystemd --no-start --name=rekindle-flathub

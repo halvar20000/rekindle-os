@@ -1,0 +1,12 @@
+[Unit]
+Description=Rekindle: Flathub als App-Quelle für Discover eintragen
+# Braucht kein Netz (Eintrag aus lokaler Datei). Wichtig vor allem im Live-System:
+# Dort kann der Eintrag beim Bau nicht angelegt werden, und flatpak-apps läuft nicht.
+ConditionPathExists=/usr/share/rekindle-desktop/flathub.flatpakrepo
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/flatpak remote-add --system --if-not-exists flathub /usr/share/rekindle-desktop/flathub.flatpakrepo
+
+[Install]
+WantedBy=multi-user.target

@@ -1,3 +1,10 @@
+rekindle-desktop (0.7) unstable; urgency=medium
+
+  * Neuer Dienst rekindle-flathub: trägt Flathub beim Start als Quelle ein.
+    Im Live-System fehlte Flathub in Discover (beim ISO-Bau nicht möglich).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 10 Dec 2026 12:00:00 +0100
+
 rekindle-desktop (0.6) unstable; urgency=medium
 
   * Ulauncher: Einstellungsordner vor dem ersten Start anlegen (/etc/skel und
