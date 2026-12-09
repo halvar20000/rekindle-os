@@ -1,0 +1,6 @@
+rekindle-hwsetup (0.1) unstable; urgency=medium
+
+  * Erste Version: erkennt T1-MacBook-Pros, ältere Intel-Macs, T2-Macs und
+    die FaceTime-HD-Kamera; stellt die Tastenkürzel auf Mac oder PC.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 10 Dec 2026 01:40:00 +0100

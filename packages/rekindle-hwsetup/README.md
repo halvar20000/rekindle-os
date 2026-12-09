@@ -1,0 +1,13 @@
+# rekindle-hwsetup
+
+Läuft einmal nach der Installation (`rekindle-hwsetup.service`, nicht im Live-System, wiederholt sich alle 5 min bis Netz da ist) und richtet die Hardware-Unterstützung passend zum Modell ein.
+
+| Modell (DMI `product_name`) | Pakete |
+|---|---|
+| MacBookPro13,1–3 / 14,1–3 (T1) | Kernel aus `trixie-backports`, `rekindle-mac-t1`, `rekindle-touchbar-t1`, `rekindle-sound-cs8409-dkms` |
+| T2-Macs (MacBookPro15/16, MacBookAir8/9, Macmini8, iMac20, iMacPro1, MacPro7) | noch nichts (nur Log) |
+| andere Intel-Macs | `rekindle-mac-legacy` |
+| FaceTime HD (PCIe `14e4:1570`) | `rekindle-facetimehd-dkms`, `rekindle-facetimehd-firmware` |
+| kein Apple-Gerät | `rekindle-keys pc` |
+
+`sudo rekindle-hwsetup --plan` zeigt, was erkannt würde; `--force` führt es erneut aus. Log: `/var/log/rekindle-hwsetup.log`. Danach meldet eine Benachrichtigung, dass ein Neustart nötig ist.

@@ -1,0 +1,17 @@
+[Unit]
+Description=Rekindle: Mac-Modell erkennen und Hardware-Unterstützung einrichten
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/rekindle/hwsetup.done
+ConditionKernelCommandLine=!boot=live
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/rekindle-hwsetup
+Restart=on-failure
+RestartSec=300
+TimeoutStartSec=60min
+
+[Install]
+WantedBy=multi-user.target

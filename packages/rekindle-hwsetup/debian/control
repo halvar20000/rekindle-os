@@ -1,0 +1,19 @@
+Source: rekindle-hwsetup
+Section: admin
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: rekindle-hwsetup
+Architecture: all
+Depends: ${misc:Depends}, systemd, pciutils
+Description: Rekindle OS: Mac-Modell erkennen und passende Pakete einrichten
+ Läuft einmal nach der Installation (nicht im Live-System), erkennt das
+ Mac-Modell und installiert die passende Hardware-Unterstützung:
+  - MacBook Pro mit T1 (2016/2017): Kernel aus trixie-backports und
+    rekindle-mac-t1 (Touch Bar, Ton, Touch ID)
+  - ältere Intel-Macs: rekindle-mac-legacy
+  - FaceTime-HD-Kamera (PCIe 14e4:1570): rekindle-facetimehd
+ Auf Rechnern, die keine Macs sind, werden die Tastenkürzel auf PC gestellt.

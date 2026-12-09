@@ -1,0 +1,81 @@
+#!/bin/sh
+# Rekindle: Mac-Modell erkennen und passende Hardware-Pakete installieren.
+#   rekindle-hwsetup          einmalig (vom Dienst nach der Installation)
+#   rekindle-hwsetup --plan   nur anzeigen, was installiert würde
+#   rekindle-hwsetup --force  erneut ausführen
+set -u
+DONE=/var/lib/rekindle/hwsetup.done
+LOG=/var/log/rekindle-hwsetup.log
+vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)
+product=$(cat /sys/class/dmi/id/product_name 2>/dev/null)
+pkgs=""
+backports=no
+keys=pc
+note=""
+
+case "$vendor" in
+  Apple*)
+    keys=mac
+    case "$product" in
+      MacBookPro13,[123]|MacBookPro14,[123])
+        backports=yes
+        pkgs="$pkgs rekindle-mac-t1 rekindle-touchbar-t1 rekindle-sound-cs8409-dkms"
+        note="MacBook Pro mit T1: Kernel 7 aus trixie-backports, Touch Bar, Ton" ;;
+      MacBookPro15,*|MacBookPro16,*|MacBookAir8,*|MacBookAir9,*|Macmini8,*|iMac20,*|iMacPro1,*|MacPro7,*)
+        note="Mac mit T2-Chip ($product): noch keine Rekindle-Unterstützung" ;;
+      *)
+        pkgs="$pkgs rekindle-mac-legacy"
+        note="Intel-Mac ohne T1/T2 ($product)" ;;
+    esac
+    if lspci -n 2>/dev/null | grep -q "14e4:1570"; then
+        pkgs="$pkgs rekindle-facetimehd-dkms rekindle-facetimehd-firmware"
+        note="$note, FaceTime-HD-Kamera"
+    fi ;;
+  *) note="kein Mac ($vendor $product): nur PC-Tastenkürzel" ;;
+esac
+
+if [ "${1:-}" = "--plan" ]; then
+    echo "Modell:      $vendor $product"
+    echo "Erkannt:     $note"
+    echo "Tastatur:    $keys"
+    echo "Backports:   $backports"
+    echo "Pakete:     ${pkgs:- (keine)}"
+    exit 0
+fi
+[ "$(id -u)" -eq 0 ] || { echo "Bitte mit sudo aufrufen." >&2; exit 1; }
+[ "${1:-}" = "--force" ] || [ ! -e "$DONE" ] || exit 0
+exec >>"$LOG" 2>&1
+echo "=== $(date -Is) rekindle-hwsetup: $note"
+
+command -v rekindle-keys >/dev/null && rekindle-keys "$keys" || true
+
+export DEBIAN_FRONTEND=noninteractive
+APT="apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+if [ "$backports" = yes ]; then
+    cat > /etc/apt/sources.list.d/rekindle-backports.sources <<EOT
+# Rekindle (rekindle-hwsetup): Kernel 7 für MacBook Pro mit T1
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie-backports
+Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOT
+fi
+apt-get update -q || exit 1
+if [ "$backports" = yes ]; then
+    $APT -t trixie-backports install linux-image-amd64 linux-headers-amd64 || exit 1
+else
+    $APT install linux-headers-amd64 || true
+fi
+if [ -n "$pkgs" ]; then
+    # shellcheck disable=SC2086
+    $APT install $pkgs || exit 1
+fi
+mkdir -p "$(dirname "$DONE")"
+echo "$note" > "$DONE"
+echo "=== fertig"
+if [ -n "$pkgs" ] && [ -x /usr/lib/rekindle/as-user ]; then
+    /usr/lib/rekindle/as-user notify-send -i computer "Rekindle OS" \
+        "Die Unterstützung für diesen Mac ist eingerichtet. Bitte einmal neu starten." 2>/dev/null || true
+fi
+exit 0
