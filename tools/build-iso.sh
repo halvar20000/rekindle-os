@@ -44,6 +44,12 @@ chroot root /bin/sh -c "echo 'rekindle-mac-keys rekindle-mac-keys/mode select ma
 chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q $(echo $PKGS)" \
     > "$W/chroot-apt.log" 2>&1 || { tail -30 "$W/chroot-apt.log"; exit 1; }
 grep -E "^(Setting up|E:|W:)" "$W/chroot-apt.log" | grep -E "rekindle|ulauncher|quickshare|E:" || true
+log "Cutefish auf den eingefrorenen Stand bringen (nur Cutefish-Pakete, Kernel bleibt)"
+CF=$(chroot root dpkg-query -W -f '${Package}\n' 'cutefish-*' 'xdg-desktop-portal-cutefish' 2>/dev/null | tr '\n' ' ')
+chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -y -q --only-upgrade $CF" \
+    >> "$W/chroot-apt.log" 2>&1 || { tail -30 "$W/chroot-apt.log"; exit 1; }
+chroot root apt-cache policy cutefish-core | sed -n '2,3p'
+
 chroot root apt-get clean
 rm -f root/usr/sbin/policy-rc.d root/etc/resolv.conf root/etc/resolv.conf.rekindle
 mv root/etc/resolv.conf.orig root/etc/resolv.conf 2>/dev/null || true

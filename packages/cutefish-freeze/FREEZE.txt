@@ -1,0 +1,27 @@
+# Eingefrorener Cutefish-Stand für Rekindle OS
+# Quelle: https://download.cutefish.org/debian trixie-nightly, eingefroren am 2026-12-09 (InRelease-Datum: Tue, 08 Dec 2026 06:36:37 +0000)
+# Selbst gebaut (nicht übernommen): cutefish-settings cutefish-terminal cutefish-installer
+cutefish-calculator 1.0~git20261206162642.b54e62e-1+ci20261208060012
+cutefish-calendar 1.0~git20261206162651.dfc7a35-1+ci20261208060012
+cutefish-clock 1.0~git20261206162704.03bb56f-1+ci20261208060012
+cutefish-compositor 1.0~git20261207133336.bcbb039-1+ci20261208060012
+cutefish-computer-use 1.0~git20261114043322.785bf14-1+ci20261206084517
+cutefish-core 1.0~git20261206162724.e2787e2-1+ci20261208060012
+cutefish-desktop 1.0+git20261206084407.2a0515e+ci20261206084517
+cutefish-disk-utility 1.0~git20261206162900.259750f-1+ci20261208060012
+cutefish-dm 1.0~git20261206162817.204e49f-1+ci20261208060012
+cutefish-filemanager 1.0~git20261207120608.4f5554f-1+ci20261208060012
+cutefish-framework 1.0~git20261206162827.0378ba3-1+ci20261208060012
+cutefish-ghostty-vt-dev 1.0.1-1+ci20261206084517
+cutefish-icon-theme 1.0~git20261207031358.e8cd78d-1+ci20261208060012
+cutefish-plymouth-theme 1.0~git20261114134211.d7f6543-1+ci20261206084517
+cutefish-preview 1.0~git20261206162908.8751ac1-1+ci20261208060012
+cutefish-qt-plugins 1.0~git20261101125043.8d79992-1+ci20261206084517
+cutefish-release 1.0+git20261206084407.2a0515e+ci20261206084517
+cutefish-system-monitor 1.0~git20261206163146.5a46d5b-1+ci20261208060012
+cutefish-text-editor 1.0~git20261206163425.04e60f3-1+ci20261208060012
+cutefish-toolkit 1.0~git20261207072229.3889473-1+ci20261208060012
+cutefish-video-player 1.0~git20261206163544.a9a8b31-1+ci20261208060012
+cutefish-wallpapers 1.0~git20261113042320.d0e37fb-1+ci20261206084517
+cutefish-webkit 2.54.2~git20261207111508.8094ce5-1+ci20261207214855
+xdg-desktop-portal-cutefish 1.0~git20261130051624.ae7c5f9-1+ci20261208060012

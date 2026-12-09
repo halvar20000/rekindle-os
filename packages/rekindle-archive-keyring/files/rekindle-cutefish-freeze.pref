@@ -1,0 +1,6 @@
+# Rekindle: Cutefish ist eingefroren. Rekindle übernimmt einen geprüften Stand der
+# Cutefish-Nightly in das eigene Archiv (packages/cutefish-freeze/FREEZE.txt im Repo).
+# Pakete direkt aus den Cutefish-Quellen (debian und reef) werden nie installiert.
+Package: *
+Pin: origin download.cutefish.org
+Pin-Priority: -1

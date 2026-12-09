@@ -9,6 +9,8 @@ Rules-Requires-Root: no
 Package: rekindle-archive-keyring
 Architecture: all
 Depends: ${misc:Depends}
-Description: Rekindle OS: Signierschlüssel des Paketarchivs
+Description: Rekindle OS: Signierschlüssel und apt-Einstellungen des Paketarchivs
  Öffentlicher Schlüssel, mit dem das Rekindle-Paketarchiv signiert ist,
- und das Werkzeug rekindle-apt-source, das die Paketquelle einträgt.
+ das Werkzeug rekindle-apt-source, das die Paketquelle einträgt, und die
+ Sperre für die Cutefish-Nightly (Cutefish kommt eingefroren aus dem
+ Rekindle-Archiv).

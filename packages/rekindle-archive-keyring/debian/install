@@ -1,2 +1,3 @@
 files/rekindle-archive-keyring.gpg usr/share/keyrings/
 files/rekindle-apt-source usr/sbin/
+files/rekindle-cutefish-freeze.pref etc/apt/preferences.d/
