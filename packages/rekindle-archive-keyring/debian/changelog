@@ -1,0 +1,8 @@
+rekindle-archive-keyring (2026.12.1) unstable; urgency=medium
+
+  * Erster Signierschlüssel des Rekindle-Archivs (ed25519, gültig bis
+    Dezember 2029), Fingerabdruck
+    1BDC 86A0 65CA 78DE 9366  F379 1C9B BEFC BFF6 D0A7.
+  * rekindle-apt-source trägt die Paketquelle ein.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 10 Dec 2026 01:00:00 +0100

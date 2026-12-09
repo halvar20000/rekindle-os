@@ -1,0 +1,9 @@
+Origin: Rekindle OS
+Label: Rekindle OS
+Suite: stable
+Codename: trixie
+Version: 0.1
+Architectures: amd64
+Components: main
+Description: Rekindle OS - macOS-artige Distribution für alte Intel-Macs
+SignWith: 1BDC86A065CA78DE9366F3791C9BBEFCBFF6D0A7

@@ -1,0 +1,14 @@
+Source: rekindle-archive-keyring
+Section: misc
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: rekindle-archive-keyring
+Architecture: all
+Depends: ${misc:Depends}
+Description: Rekindle OS: Signierschlüssel des Paketarchivs
+ Öffentlicher Schlüssel, mit dem das Rekindle-Paketarchiv signiert ist,
+ und das Werkzeug rekindle-apt-source, das die Paketquelle einträgt.

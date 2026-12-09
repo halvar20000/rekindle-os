@@ -1,0 +1,21 @@
+#!/bin/sh
+# Rekindle: Paketquelle des Rekindle-Archivs eintragen.
+#   rekindle-apt-source <URI>     z. B. file:/mnt/server/Projects/rekindle-apt
+#   rekindle-apt-source --remove
+set -e
+F=/etc/apt/sources.list.d/rekindle.sources
+[ "$(id -u)" -eq 0 ] || { echo "Bitte mit sudo aufrufen." >&2; exit 1; }
+case "$1" in
+  ""|-h|--help) echo "Aufruf: rekindle-apt-source <URI> | --remove"; exit 0 ;;
+  --remove) rm -f "$F"; echo "Rekindle-Paketquelle entfernt."; exit 0 ;;
+esac
+cat > "$F" <<EOT
+# Rekindle OS Paketarchiv (eingetragen mit rekindle-apt-source)
+Types: deb
+URIs: $1
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/rekindle-archive-keyring.gpg
+EOT
+echo "Rekindle-Paketquelle eingetragen: $1"
+echo "Jetzt: sudo apt update"
