@@ -8,7 +8,7 @@ Logo, Hintergrundbilder und Startbildschirm von Rekindle OS. Eigene Gestaltung, 
 | `logo/rekindle-logo-dark.svg` | Hauptlogo B2 für dunkle Flächen |
 | `logo/rekindle-icon.svg` | App-Symbol (abgerundetes Quadrat) |
 | `logo/rekindle-symbolic.svg` | Einfarbig (B4) für Menüleiste und kleine Größen |
-| `wallpapers/glut-welle-2-5120x2880.jpg` | **Standard-Hintergrund** „Glut-Welle“ (orange Seidenwellen auf Kohle) |
+| `wallpapers/bergsee-boot-3-5120x2880.jpg` | **Standard-Hintergrund** „Bergsee mit Boot“ (Sonnenuntergang) |
 | `wallpapers/glut-welle-*`, `sternenwelle`, `pastell-*` | abstrakte Motive |
 | `wallpapers/nebelsee-*`, `lichtsee-*`, `bergsee-boot-*`, `sonnenaufgang` | Landschaften |
 | `wallpapers/alt/` | frühere Gemini-Motive (nicht mehr installiert) |
