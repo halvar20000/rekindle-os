@@ -1,3 +1,11 @@
+rekindle-mac-keys (0.3) unstable; urgency=medium
+
+  * ⌘Leertaste öffnet das Suchfenster (Ulauncher) wie Spotlight. keyd ruft
+    /usr/lib/rekindle/spotlight auf, das die Aktion über den Sitzungsbus der
+    angemeldeten Person schickt (Cutefish kennt keine eigenen Befehls-Kürzel).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 23:10:00 +0100
+
 rekindle-mac-keys (0.2) unstable; urgency=medium
 
   * ⌘Tab / ⌘⇧Tab wechseln die Programme (Alt+Tab-Umschalter bleibt offen,

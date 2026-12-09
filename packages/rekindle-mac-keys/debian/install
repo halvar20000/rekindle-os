@@ -1,2 +1,3 @@
 files/mac.conf usr/share/rekindle/keyd/
 files/rekindle-keys usr/bin/
+files/spotlight usr/lib/rekindle/
