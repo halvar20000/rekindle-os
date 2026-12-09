@@ -21,7 +21,7 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -q alsa-utils cifs-utils flatp
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && echo "Flathub eingerichtet"
 
 step "Rekindle-Pakete: Systemname, Logo/Startbildschirm, GRUB-Name"
-DEBIAN_FRONTEND=noninteractive apt-get install -y -q $D/pkg/rekindle-release_0.1_all.deb $D/pkg/rekindle-branding_0.5_all.deb \
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q $D/pkg/rekindle-release_0.1_all.deb $D/pkg/rekindle-branding_0.6_all.deb \
     || echo "!! Rekindle-Pakete fehlgeschlagen"
 
 step "GRUB-Menü sichtbar (5 s)"
