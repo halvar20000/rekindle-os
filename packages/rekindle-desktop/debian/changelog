@@ -1,3 +1,10 @@
+rekindle-desktop (0.5) unstable; urgency=medium
+
+  * rekindle-flatpak-apps: läuft nicht im Live-System, wartet still im
+    Hintergrund auf das Netz statt beim Start mit "Failed" abzubrechen.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 10 Dec 2026 09:00:00 +0100
+
 rekindle-desktop (0.4) unstable; urgency=medium
 
   * Suche: Ulauncher-Autostart und eigene Erweiterung "rekindle-files"

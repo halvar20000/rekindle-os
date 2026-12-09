@@ -2,15 +2,15 @@
 Description=Rekindle: vorgesehene Flatpak-Apps aus Flathub installieren
 Wants=network-online.target
 After=network-online.target
-StartLimitIntervalSec=0
+# Im Live-System sinnlos (alles landet im RAM)
+ConditionKernelCommandLine=!boot=live
 
 [Service]
-Type=oneshot
+# Läuft im Hintergrund und wartet selbst auf das Netz; hält den Start nicht auf
+Type=exec
 ExecStart=/usr/lib/rekindle/flatpak-apps
-Restart=on-failure
-RestartSec=120
-TimeoutStartSec=30min
 Nice=10
+IOSchedulingClass=idle
 
 [Install]
 WantedBy=multi-user.target

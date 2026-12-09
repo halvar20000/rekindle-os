@@ -1,12 +1,20 @@
 #!/bin/sh
-# Rekindle: vorgesehene Flatpak-Apps aus Flathub installieren, sobald Netz da ist.
-# Läuft als systemd-Dienst und wiederholt sich bei Fehlern (kein Netz, Hotel-WLAN-Anmeldung).
+# Rekindle: vorgesehene Flatpak-Apps aus Flathub installieren.
+# Läuft im Hintergrund und versucht es still weiter, bis Netz da ist und alles installiert ist
+# (kein Netz, Hotel-WLAN mit Anmeldeseite): kein "Failed" beim Start.
 LIST=/usr/share/rekindle-desktop/flatpak-apps.list
-flatpak remote-add --system --if-not-exists flathub /usr/share/rekindle-desktop/flathub.flatpakrepo || exit 1
-rc=0
-for app in $(grep -v -E '^\s*(#|$)' "$LIST"); do
-    flatpak info --system "$app" >/dev/null 2>&1 && continue
-    echo "rekindle-desktop: installiere $app"
-    flatpak install --system -y --noninteractive flathub "$app" || rc=1
+REPO=/usr/share/rekindle-desktop/flathub.flatpakrepo
+wait=60
+while :; do
+    rc=0
+    flatpak remote-add --system --if-not-exists flathub "$REPO" || rc=1
+    for app in $(grep -v -E '^\s*(#|$)' "$LIST"); do
+        flatpak info --system "$app" >/dev/null 2>&1 && continue
+        echo "rekindle-desktop: installiere $app"
+        flatpak install --system -y --noninteractive flathub "$app" || rc=1
+    done
+    [ "$rc" -eq 0 ] && exit 0
+    echo "rekindle-desktop: noch nicht möglich (kein Netz?), neuer Versuch in ${wait}s"
+    sleep "$wait"
+    [ "$wait" -lt 1800 ] && wait=$((wait * 2))
 done
-exit $rc
