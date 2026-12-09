@@ -1,0 +1,19 @@
+Source: rekindle-desktop
+Section: misc
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: rekindle-desktop
+Architecture: all
+Depends: ${misc:Depends}, flatpak, plasma-discover, plasma-discover-backend-flatpak, bluez
+Recommends: open-quickshare
+Description: Rekindle OS: App Store und Teilen mit iPhone und Android
+ Richtet den Rekindle-Desktop ein:
+  - Discover als App Store mit Flathub
+  - LocalSend (iPhone und Android) wird aus Flathub installiert und startet
+    unsichtbar im Hintergrund
+  - open-quickshare (Android Quick Share ohne App) startet automatisch, mit
+    PACKET_BLE_ADVERT=header für Bluetooth-4.0-Chips älterer Macs

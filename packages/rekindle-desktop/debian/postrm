@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    if [ -f /etc/environment ] && grep -q '^# rekindle-desktop: Quick Share' /etc/environment; then
+        sed -i '/^# rekindle-desktop: Quick Share/{N;/\nPACKET_BLE_ADVERT=header$/d}' /etc/environment
+    fi
+fi
+#DEBHELPER#
+exit 0

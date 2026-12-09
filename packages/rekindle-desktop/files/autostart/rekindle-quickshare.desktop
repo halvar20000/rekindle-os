@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=open-quickshare
+Comment=Android Quick Share empfangen
+Exec=/usr/lib/rekindle/quickshare-autostart
+TryExec=rquickshare
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,16 @@
+[Unit]
+Description=Rekindle: vorgesehene Flatpak-Apps aus Flathub installieren
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/rekindle/flatpak-apps
+Restart=on-failure
+RestartSec=120
+TimeoutStartSec=30min
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

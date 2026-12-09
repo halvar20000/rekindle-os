@@ -1,0 +1,16 @@
+# rekindle-desktop
+
+Grundausstattung des Rekindle-Desktops.
+
+| Was | Wie |
+|---|---|
+| App Store | Discover + Flatpak-Backend; Flathub wird als System-Remote eingetragen (`flathub.flatpakrepo`, ohne Netz) |
+| LocalSend (iPhone + Android, App auf dem Telefon nötig) | `rekindle-flatpak-apps.service` installiert alle IDs aus `flatpak-apps.list` aus Flathub, sobald Netz da ist, mit Wiederholung alle 2 min; Autostart `/etc/xdg/autostart/localsend.desktop` mit `--hidden` |
+| Android Quick Share ohne App | `Recommends: open-quickshare` (Release-deb von github.com/ignotusbucius/open-quickshare, GPL-3); Autostart `/etc/xdg/autostart/rekindle-quickshare.desktop` → `quickshare-autostart` (startet nicht, wenn der Autostart in der App abgeschaltet ist; die App lässt nur eine Instanz zu, ihr eigener Eintrag stört also nicht) |
+| Bluetooth-4.0-Workaround | `PACKET_BLE_ADVERT=header` in `/etc/environment` (postinst, mit Markierung; postrm entfernt nur die eigene Zeile). Grund: Ohne erweitertes BLE-Advertising (BCM20702 u. a.) schlägt die 60-Byte-Anzeige fehl, die Kopfanzeige verweist trotzdem darauf und das Telefon holt die Daten nie per GATT ab. Gemeldet als open-quickshare Issue #25 |
+
+Hinweise:
+- Cutefish liest `~/.config/autostart` vor `/etc/xdg/autostart`; ein gleichnamiger Benutzer-Eintrag ersetzt den des Systems.
+- Die LocalSend-Option „Beim Start öffnen“ wirkt unter Cutefish nicht (kein Background-Portal), daher der Systemeintrag.
+- Packet (Flathub) funktioniert mit Samsung-Telefonen auf diesen Macs nicht (nur WLAN-Weg, kein BLE-Signal) und ist bewusst nicht dabei.
+- Im Hotel-/Gäste-WLAN (Client-Isolation) weicht open-quickshare auf den Hotspot des Telefons aus (NetworkManager-Verbindung `packet-js-join`), danach wird das vorige WLAN wiederhergestellt.

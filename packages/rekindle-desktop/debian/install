@@ -1,0 +1,6 @@
+files/flathub.flatpakrepo usr/share/rekindle-desktop/
+files/flatpak-apps.list usr/share/rekindle-desktop/
+files/flatpak-apps usr/lib/rekindle/
+files/autostart/localsend.desktop etc/xdg/autostart/
+files/autostart/rekindle-quickshare.desktop etc/xdg/autostart/
+files/quickshare-autostart usr/lib/rekindle/

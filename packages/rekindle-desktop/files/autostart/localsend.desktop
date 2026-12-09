@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=LocalSend
+Comment=Dateien mit iPhone und Android teilen (im Hintergrund)
+Exec=flatpak run org.localsend.localsend_app --hidden
+TryExec=flatpak
+X-GNOME-Autostart-enabled=true

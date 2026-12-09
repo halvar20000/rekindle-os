@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+MARK="# rekindle-desktop: Quick Share auf Bluetooth-4.0-Chips (open-quickshare Issue #25)"
+if [ "$1" = configure ]; then
+    flatpak remote-add --system --if-not-exists flathub /usr/share/rekindle-desktop/flathub.flatpakrepo || true
+    # Gilt für den Start aus dem Launchpad und für den Autostart-Eintrag, den die App selbst anlegt
+    touch /etc/environment
+    if ! grep -q '^PACKET_BLE_ADVERT=' /etc/environment; then
+        printf '%s\nPACKET_BLE_ADVERT=header\n' "$MARK" >> /etc/environment
+    fi
+fi
+#DEBHELPER#
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl start --no-block rekindle-flatpak-apps.service || true
+fi
+exit 0

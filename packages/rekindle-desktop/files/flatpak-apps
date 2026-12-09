@@ -1,0 +1,12 @@
+#!/bin/sh
+# Rekindle: vorgesehene Flatpak-Apps aus Flathub installieren, sobald Netz da ist.
+# Läuft als systemd-Dienst und wiederholt sich bei Fehlern (kein Netz, Hotel-WLAN-Anmeldung).
+LIST=/usr/share/rekindle-desktop/flatpak-apps.list
+flatpak remote-add --system --if-not-exists flathub /usr/share/rekindle-desktop/flathub.flatpakrepo || exit 1
+rc=0
+for app in $(grep -v -E '^\s*(#|$)' "$LIST"); do
+    flatpak info --system "$app" >/dev/null 2>&1 && continue
+    echo "rekindle-desktop: installiere $app"
+    flatpak install --system -y --noninteractive flathub "$app" || rc=1
+done
+exit $rc
