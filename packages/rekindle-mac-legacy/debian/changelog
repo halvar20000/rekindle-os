@@ -1,3 +1,10 @@
+rekindle-mac-legacy (0.3) unstable; urgency=medium
+
+  * Tastaturbeleuchtung im Ruhezustand aus, danach wieder auf den alten Wert
+    (rekindle-kbd-sleep.service, wie bei rekindle-mac-t1).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 16:30:00 +0100
+
 rekindle-mac-legacy (0.2) unstable; urgency=medium
 
   * Ruhezustand: Netzfreigaben vor dem Schlafen trennen, WLAN-Treiber

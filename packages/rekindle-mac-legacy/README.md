@@ -9,6 +9,7 @@ Anpassungen für Intel-Macs ohne T1/T2 (getestet: MacBookPro11,5, Mid 2015).
 | `alsa-utils` | Abhängigkeit | Ton (CS4208) |
 | Ruhezustand | `rekindle-mac-sleep.service` → `/usr/lib/rekindle/mac-sleep` | CIFS-Freigaben trennen (sonst „Freezing … failed“ bzw. Hänger), brcmfmac entladen/laden (BCM43602 kommt sonst nicht zurück) |
 | Freigaben nach Start/Aufwachen | `rekindle-netmount.service` → `/usr/lib/rekindle/netmount` | bindet CIFS-Einträge aus fstab ein, wiederholt alle 10 s bis zu 10 min (Tailscale braucht nach dem Start einige Sekunden) |
+| Tastaturlicht im Ruhezustand aus | `rekindle-kbd-sleep.service` | bleibt sonst im Ruhezustand an; Wert wird gemerkt und danach wiederhergestellt |
 | Sperre beim Einschlafen | `rekindle-lock-on-sleep.service` | wie bei rekindle-mac-t1 |
 
 Hängt Bluetooth trotzdem einmal: Mac ganz ausschalten (nicht Neustart), 10 s warten; notfalls SMC-Reset.

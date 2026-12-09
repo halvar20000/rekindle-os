@@ -1,0 +1,14 @@
+[Unit]
+Description=Rekindle: Tastaturlicht im Ruhezustand aus
+Before=sleep.target
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutSec=5
+ExecStart=/bin/sh -c 'L=$(ls /sys/class/leds/*kbd_backlight/brightness | head -1); cat "$L" > /run/rekindle-kbd; echo "rekindle-kbd pre war=$(cat /run/rekindle-kbd)" > /dev/kmsg; echo 0 > "$L"; echo "rekindle-kbd aus" > /dev/kmsg'
+ExecStop=/bin/sh -c 'L=$(ls /sys/class/leds/*kbd_backlight/brightness | head -1); [ -f /run/rekindle-kbd ] && cat /run/rekindle-kbd > "$L"; echo "rekindle-kbd wieder an" > /dev/kmsg'
+
+[Install]
+WantedBy=sleep.target
