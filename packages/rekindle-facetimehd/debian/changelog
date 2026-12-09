@@ -1,0 +1,6 @@
+rekindle-facetimehd (0.1) unstable; urgency=medium
+
+  * Erste Version: facetimehd 4159eef als DKMS, Firmware-Installer
+    (facetimehd-firmware 961774d, Firmware 5.60.0 + Sensor-Kalibrierung).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 17:00:00 +0100

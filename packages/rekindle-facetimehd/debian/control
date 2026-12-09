@@ -1,0 +1,25 @@
+Source: rekindle-facetimehd
+Section: kernel
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), dh-sequence-dkms
+Standards-Version: 4.7.0
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-facetimehd-dkms
+Architecture: all
+Depends: ${misc:Depends}, linux-headers-amd64 | linux-headers-generic, rekindle-facetimehd-firmware
+Description: Treiber für die FaceTime-HD-Kamera (PCIe) der Macs 2013-2015 (DKMS)
+ facetimehd von github.com/patjak/facetimehd (GPL-2.0), Stand 4159eef.
+ Für Macs mit der PCIe-Kamera 14e4:1570 (z. B. MacBook Pro 2013-2015,
+ MacBook Air 2013-2017, iMac 2013-2015).
+
+Package: rekindle-facetimehd-firmware
+Architecture: all
+Depends: ${misc:Depends}, curl, xz-utils, ca-certificates
+Description: Lädt die Firmware der FaceTime-HD-Kamera von Apple (Installer)
+ Die Firmware gehört Apple und darf nicht weitergegeben werden. Dieses Paket
+ lädt sie bei der Installation direkt von Apples Update-Server (nur die
+ nötigen rund 18 MB aus dem macOS-10.12.6-Update), prüft alle Teile per
+ SHA-256 und legt sie nach /usr/lib/firmware/facetimehd. Skript von
+ github.com/patjak/facetimehd-firmware (GPL-2.0), Stand 961774d.

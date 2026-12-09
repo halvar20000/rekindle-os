@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    if [ -f /usr/lib/firmware/facetimehd/firmware.bin ]; then
+        echo "FaceTime-HD-Firmware ist schon vorhanden."
+    elif ! bash /usr/lib/rekindle/facetimehd-firmware-install.sh; then
+        echo "WARNUNG: Firmware-Download von Apple fehlgeschlagen (Internet?)." >&2
+        echo "Später nachholen mit: sudo dpkg-reconfigure rekindle-facetimehd-firmware" >&2
+    fi
+fi
+#DEBHELPER#

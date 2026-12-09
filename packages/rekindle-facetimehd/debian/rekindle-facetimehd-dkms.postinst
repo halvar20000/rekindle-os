@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+#DEBHELPER#
+if [ "$1" = configure ]; then
+    # Modul gleich laden, wenn es für den laufenden Kernel gebaut wurde
+    modprobe -r bdc_pci 2>/dev/null || true
+    modprobe facetimehd 2>/dev/null || echo "Hinweis: facetimehd wird nach einem Neustart geladen (oder Kernel-Header für $(uname -r) fehlen)."
+fi
