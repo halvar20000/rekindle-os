@@ -4,7 +4,7 @@
 # Voraussetzungen: xorriso, squashfs-tools, Netz (Pakete aus Debian/Cutefish),
 # fertiges Rekindle-Archiv (tools/apt-publish.sh) unter ../rekindle-apt.
 set -euo pipefail
-SRC=$1; W=$2; OUT=$3
+SRC=$(realpath "$1"); W=$(realpath -m "$2"); OUT=$(realpath -m "$3")
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 ARCHIVE=${ARCHIVE:-$(dirname "$REPO")/rekindle-apt}
 VERSION=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' "$REPO/packages/rekindle-release/files/os-release" 2>/dev/null || echo 0.1)
@@ -24,7 +24,8 @@ unsquashfs -q -no-progress -d root tree/live/filesystem.squashfs
 
 log "Rekindle-Archiv einbetten (/var/lib/rekindle-apt)"
 rm -rf root/var/lib/rekindle-apt; cp -a "$ARCHIVE" root/var/lib/rekindle-apt
-dpkg --root=root -i "$(ls "$ARCHIVE"/pool/main/r/rekindle-archive-keyring/*.deb | tail -1)" >/dev/null
+cp "$(ls "$ARCHIVE"/pool/main/r/rekindle-archive-keyring/*.deb | tail -1)" root/tmp/keyring.deb
+chroot root dpkg -i /tmp/keyring.deb >/dev/null; rm -f root/tmp/keyring.deb
 cat > root/etc/apt/sources.list.d/rekindle.sources <<EOT
 # Rekindle OS Paketarchiv (im System eingebettet; mit rekindle-apt-source änderbar)
 Types: deb
