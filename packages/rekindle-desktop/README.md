@@ -4,7 +4,7 @@ Grundausstattung des Rekindle-Desktops.
 
 | Was | Wie |
 |---|---|
-| Taskmanager / Systeminfo | `cutefish-system-monitor` (wie die Aktivitätsanzeige) und `kinfocenter` (wie der Systembericht); auf dem 11,5 getestet |
+| Taskmanager / Systeminfo | `cutefish-system-monitor` (wie die Aktivitätsanzeige) und `kinfocenter` (wie der Systembericht); auf dem 11,5 getestet. kinfocenter erscheint als „System Information“ (`rekindle-systeminfo.desktop`), weil der KDE-Eintrag `OnlyShowIn=KDE` hat |
 | App Store | Discover + Flatpak-Backend; Flathub wird als System-Remote eingetragen (`flathub.flatpakrepo`, ohne Netz) |
 | LocalSend (iPhone + Android, App auf dem Telefon nötig) | `rekindle-flatpak-apps.service` installiert alle IDs aus `flatpak-apps.list` aus Flathub, sobald Netz da ist, mit Wiederholung alle 2 min; Autostart `/etc/xdg/autostart/localsend.desktop` mit `--hidden` |
 | Android Quick Share ohne App | `Recommends: open-quickshare` (Release-deb von github.com/ignotusbucius/open-quickshare, GPL-3); Autostart `/etc/xdg/autostart/rekindle-quickshare.desktop` → `quickshare-autostart` (startet nicht, wenn der Autostart in der App abgeschaltet ist; die App lässt nur eine Instanz zu, ihr eigener Eintrag stört also nicht) |

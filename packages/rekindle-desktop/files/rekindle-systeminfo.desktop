@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=System Information
+Name[de]=Systeminformationen
+Name[fr]=Informations système
+Comment=Hardware and system overview (KDE Info Center)
+Comment[de]=Übersicht über Hardware und System (KDE Infozentrum)
+Comment[fr]=Aperçu du matériel et du système (KDE Info Center)
+Exec=kinfocenter
+TryExec=kinfocenter
+Icon=hwinfo
+Categories=Qt;System;
+Keywords=system;hardware;info;cpu;memory;
