@@ -8,6 +8,7 @@ Mac-Tastenkürzel mit der Cmd-Taste über [keyd](https://github.com/rvaiya/keyd)
 | ⌘Z, ⌘⇧Z | Strg+Z, Strg+Umschalt+Z | |
 | ⌘A ⌘S ⌘F ⌘G ⌘T ⌘W ⌘N ⌘O ⌘P ⌘R ⌘L | Strg+… | |
 | ⌘Q | Alt+F4 | |
+| ⌘Tab, ⌘⇧Tab | Alt+Tab (gehalten), Alt+Umschalt+Tab | Programmwechsel wie am Mac |
 | ⌘← ⌘→ / ⌘↑ ⌘↓ | Pos1 / Ende, Strg+Pos1 / Strg+Ende | |
 | ⌘⌫ | Umschalt+Pos1 (Zeilenanfang markieren) | |
 
