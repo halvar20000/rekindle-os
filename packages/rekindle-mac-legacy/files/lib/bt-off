@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rekindle: Bluetooth-Controller sauber ausschalten und btusb entladen (vor Ruhezustand, Neustart, Ausschalten).
+# Der BCM20702 der Macs 2013-2015 hängt sonst beim nächsten Start: "BCM: Reset failed (-110)".
+timeout 3 bluetoothctl power off >/dev/null 2>&1
+timeout 3 hciconfig hci0 down >/dev/null 2>&1
+timeout 5 modprobe -r btusb 2>/dev/null
+echo "rekindle-mac bt-off" > /dev/kmsg 2>/dev/null
+exit 0

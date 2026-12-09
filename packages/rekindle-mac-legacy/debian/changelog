@@ -1,3 +1,11 @@
+rekindle-mac-legacy (0.4) unstable; urgency=medium
+
+  * Bluetooth: Controller vor Ruhezustand, Neustart und Ausschalten sauber
+    abschalten und btusb entladen (rekindle-bt-shutdown.service, bt-off);
+    der BCM20702 hing sonst beim nächsten Start ("Reset failed (-110)").
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Wed, 09 Dec 2026 18:30:00 +0100
+
 rekindle-mac-legacy (0.3) unstable; urgency=medium
 
   * Tastaturbeleuchtung im Ruhezustand aus, danach wieder auf den alten Wert

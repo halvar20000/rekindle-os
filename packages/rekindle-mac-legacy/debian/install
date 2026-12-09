@@ -2,3 +2,4 @@ files/rekindle-btusb.conf usr/lib/modprobe.d/
 files/zz-rekindle-legacy.cfg etc/default/grub.d/
 files/lib/mac-sleep usr/lib/rekindle/
 files/lib/netmount usr/lib/rekindle/
+files/lib/bt-off usr/lib/rekindle/
