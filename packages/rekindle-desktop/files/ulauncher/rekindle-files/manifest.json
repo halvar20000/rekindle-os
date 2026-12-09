@@ -1,0 +1,24 @@
+{
+  "api_version": "3",
+  "authors": "Rekindle OS",
+  "name": "Files",
+  "icon": "system-search",
+  "instructions": "Type the keyword (default: f) followed by part of a file or folder name. Uses the plocate index, which is refreshed regularly.",
+  "triggers": {
+    "files": {
+      "name": "Search files",
+      "description": "Find files and folders in your home and on external drives",
+      "default_keyword": "f",
+      "icon": "system-search"
+    }
+  },
+  "preferences": {
+    "max_results": {
+      "name": "Maximum results",
+      "type": "number",
+      "default_value": 12,
+      "min": 3,
+      "max": 50
+    }
+  }
+}

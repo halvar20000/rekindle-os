@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Ulauncher
+Comment=Search window (⌘Space) running in the background
+Exec=ulauncher start
+TryExec=ulauncher
+X-GNOME-Autostart-enabled=true

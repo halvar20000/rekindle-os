@@ -1,3 +1,11 @@
+rekindle-desktop (0.4) unstable; urgency=medium
+
+  * Suche: Ulauncher-Autostart und eigene Erweiterung "rekindle-files"
+    (Dateisuche mit plocate, Schlüsselwort f; Öffnen / Im Ordner zeigen).
+  * plocate-Index stündlich statt täglich.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 10 Dec 2026 00:10:00 +0100
+
 rekindle-desktop (0.3) unstable; urgency=medium
 
   * Launchpad-Eintrag "System Information" für kinfocenter (dessen eigener
