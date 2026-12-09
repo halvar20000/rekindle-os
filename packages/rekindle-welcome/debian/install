@@ -1,0 +1,3 @@
+files/rekindle-welcome usr/bin/
+files/rekindle-welcome.desktop usr/share/applications/
+files/org.rekindle.keys.policy usr/share/polkit-1/actions/

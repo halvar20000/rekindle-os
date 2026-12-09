@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Rekindle Welcome
+Exec=rekindle-welcome --autostart
+TryExec=rekindle-welcome
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

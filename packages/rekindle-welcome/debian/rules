@@ -1,0 +1,6 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+execute_after_dh_install:
+	install -D -m 644 files/rekindle-welcome-autostart.desktop debian/rekindle-welcome/etc/xdg/autostart/rekindle-welcome.desktop

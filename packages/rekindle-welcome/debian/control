@@ -1,0 +1,17 @@
+Source: rekindle-welcome
+Section: misc
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: rekindle-welcome
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-4.0, flatpak, rekindle-mac-keys, policykit-1 | polkitd
+Recommends: rekindle-branding, artcraft-launcher
+Description: Rekindle OS: Willkommensfenster
+ Zeigt sich einmal nach der ersten Anmeldung (nicht im Live-System) und
+ jederzeit unter Apps → Willkommen: Tastenkürzel wie am Mac oder wie unter
+ Windows, optionale Apps aus Flathub mit einem Klick, ArtCraft Launcher für
+ die Craft-Apps und die wichtigsten Tastenkürzel.

@@ -10,7 +10,7 @@ ARCHIVE=${ARCHIVE:-$(dirname "$REPO")/rekindle-apt}
 VERSION=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' "$REPO/packages/rekindle-release/files/os-release" 2>/dev/null || echo 0.1)
 STAMP=$(date +%Y%m%d)
 PKGS="rekindle-archive-keyring rekindle-release rekindle-branding rekindle-desktop rekindle-mac-keys
-      rekindle-hwsetup cutefish-settings cutefish-terminal cutefish-installer open-quickshare ulauncher plocate libnotify-bin artcraft-launcher"
+      rekindle-hwsetup cutefish-settings cutefish-terminal cutefish-installer open-quickshare ulauncher plocate libnotify-bin artcraft-launcher rekindle-welcome"
 log() { echo "== $*"; }
 
 mkdir -p "$W"; cd "$W"

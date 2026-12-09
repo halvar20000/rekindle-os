@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome
+Name[de]=Willkommen
+Comment=Get started with Rekindle OS
+Comment[de]=Erste Schritte mit Rekindle OS
+Exec=rekindle-welcome
+Icon=/usr/share/rekindle/logo/rekindle-icon.svg
+Terminal=false
+Categories=System;
+Keywords=welcome;setup;tour;rekindle;
+Keywords[de]=Willkommen;Einrichtung;Tour;Rekindle;

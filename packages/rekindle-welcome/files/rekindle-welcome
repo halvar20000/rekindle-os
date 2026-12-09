@@ -1,0 +1,428 @@
+#!/usr/bin/python3 -I
+# Rekindle OS – Willkommen. Läuft einmal nach der ersten Anmeldung, danach über Apps → Willkommen.
+# GPL-3.0-or-later
+import locale
+import os
+import subprocess
+import sys
+import threading
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+CONF_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "rekindle")
+DONE = os.path.join(CONF_DIR, "welcome-done")
+LOGO = "/usr/share/rekindle/logo/rekindle-logo.svg"
+LOGO_DARK = "/usr/share/rekindle/logo/rekindle-logo-dark.svg"
+CRAFT = "/usr/share/applications/ai.storyteller.artcraft-launcher.desktop"
+
+EXTRAS = [  # (Flatpak-ID, Symbol, Name-Schlüssel, Text-Schlüssel)
+    ("org.mozilla.firefox", "firefox", "Firefox", "x_firefox"),
+    ("org.mozilla.Thunderbird", "thunderbird", "Thunderbird", "x_thunderbird"),
+    ("org.libreoffice.LibreOffice", "libreoffice-startcenter", "LibreOffice", "x_libreoffice"),
+    ("org.videolan.VLC", "vlc", "VLC", "x_vlc"),
+    ("com.valvesoftware.Steam", "steam", "Steam", "x_steam"),
+    ("com.usebottles.bottles", "wine", "Bottles", "x_bottles"),
+    ("org.libretro.RetroArch", "applications-games", "RetroArch", "x_retroarch"),
+]
+
+TEXT = {
+    "en": {
+        "title": "Welcome",
+        "hello": "Welcome to Rekindle OS",
+        "hello_sub": "Your Mac gets a second life. A few quick choices and you're ready.",
+        "start": "Get Started", "next": "Continue", "back": "Back", "done": "Start Using Rekindle",
+        "keys": "Keyboard Shortcuts",
+        "keys_sub": "Copy, paste and friends: which key do you want to use?",
+        "mac": "Like a Mac", "mac_sub": "⌘C  ⌘V  ⌘Tab  ⌘Space",
+        "pc": "Like Windows", "pc_sub": "Ctrl+C  Ctrl+V  Alt+Tab",
+        "keys_note": "You can change this later in the Terminal: rekindle-keys mac or rekindle-keys pc",
+        "apps": "Apps",
+        "apps_sub": "Rekindle comes with the essentials. Add more with one click, or anytime later in Discover.",
+        "craft": "Craft Apps", "craft_sub": "Photo, video, writing, slides, spreadsheets and more – fast and free. Pick the ones you like in the ArtCraft Launcher.",
+        "craft_open": "Open Launcher",
+        "install": "Install Selected", "installing": "Installing…", "installed": "Installed",
+        "failed": "Failed – try again later in Discover", "queued": "Waiting…",
+        "x_firefox": "Web browser", "x_thunderbird": "Email and calendar",
+        "x_libreoffice": "Office, compatible with Word and Excel", "x_vlc": "Plays every video",
+        "x_steam": "Games", "x_bottles": "Run Windows programs", "x_retroarch": "Classic console games",
+        "tips": "Good to Know",
+        "t_search": "Search", "t_search_sub": "Apps, files and more",
+        "t_switch": "Switch apps", "t_switch_sub": "Hold ⌘, press Tab repeatedly",
+        "t_switch_pc": "Hold Alt, press Tab repeatedly",
+        "t_quit": "Force quit", "t_quit_sub": "Opens the System Monitor",
+        "t_discover": "Discover", "t_discover_sub": "The app store, right in the Dock",
+        "t_share": "Share with your phone", "t_share_sub": "Quick Share (Android) and LocalSend (iPhone) are always ready",
+        "t_launchpad": "Apps", "t_launchpad_sub": "Click Apps on the left of the Dock",
+        "ready": "All Set",
+        "ready_sub": "Enjoy Rekindle OS. You can open this window again anytime: Apps → Welcome.",
+    },
+    "de": {
+        "title": "Willkommen",
+        "hello": "Willkommen bei Rekindle OS",
+        "hello_sub": "Dein Mac bekommt ein zweites Leben. Ein paar kurze Fragen, dann kann es losgehen.",
+        "start": "Los geht's", "next": "Weiter", "back": "Zurück", "done": "Rekindle verwenden",
+        "keys": "Tastenkürzel",
+        "keys_sub": "Kopieren, Einfügen und Co.: Mit welcher Taste möchtest du arbeiten?",
+        "mac": "Wie am Mac", "mac_sub": "⌘C  ⌘V  ⌘Tab  ⌘Leertaste",
+        "pc": "Wie unter Windows", "pc_sub": "Strg+C  Strg+V  Alt+Tab",
+        "keys_note": "Später im Terminal änderbar: rekindle-keys mac oder rekindle-keys pc",
+        "apps": "Apps",
+        "apps_sub": "Das Wichtigste ist schon da. Mehr gibt es mit einem Klick, jederzeit auch später in Discover.",
+        "craft": "Craft-Apps", "craft_sub": "Foto, Video, Text, Präsentationen, Tabellen und mehr – schnell und kostenlos. Im ArtCraft Launcher wählst du aus, was du brauchst.",
+        "craft_open": "Launcher öffnen",
+        "install": "Auswahl installieren", "installing": "Wird installiert …", "installed": "Installiert",
+        "failed": "Fehlgeschlagen – später in Discover erneut versuchen", "queued": "Wartet …",
+        "x_firefox": "Webbrowser", "x_thunderbird": "E-Mail und Kalender",
+        "x_libreoffice": "Office, kompatibel mit Word und Excel", "x_vlc": "Spielt jedes Video ab",
+        "x_steam": "Spiele", "x_bottles": "Windows-Programme ausführen", "x_retroarch": "Klassische Konsolenspiele",
+        "tips": "Gut zu wissen",
+        "t_search": "Suchen", "t_search_sub": "Apps, Dateien und mehr",
+        "t_switch": "Apps wechseln", "t_switch_sub": "⌘ halten, mehrmals Tab drücken",
+        "t_switch_pc": "Alt halten, mehrmals Tab drücken",
+        "t_quit": "Sofort beenden", "t_quit_sub": "Öffnet die Systemüberwachung",
+        "t_discover": "Discover", "t_discover_sub": "Der App Store, direkt im Dock",
+        "t_share": "Mit dem Handy teilen", "t_share_sub": "Quick Share (Android) und LocalSend (iPhone) sind immer bereit",
+        "t_launchpad": "Apps", "t_launchpad_sub": "Links im Dock auf „Apps“ klicken",
+        "ready": "Alles bereit",
+        "ready_sub": "Viel Freude mit Rekindle OS. Dieses Fenster findest du jederzeit wieder unter Apps → Willkommen.",
+    },
+}
+
+
+def lang():
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        v = os.environ.get(var, "")
+        if v:
+            return "de" if v.startswith("de") else "en"
+    return "de" if (locale.getlocale()[0] or "").startswith("de") else "en"
+
+
+T = TEXT[lang()]
+
+CSS = b"""
+window.rekindle { background: #FAF8F5; color: #1C1917; }
+window.rekindle.dark { background: #1C1917; color: #F5F5F4; }
+.hero { font-size: 28pt; font-weight: 700; }
+.subtitle { font-size: 13pt; opacity: 0.72; }
+.note { font-size: 10pt; opacity: 0.6; }
+.choice { padding: 22px; border-radius: 16px; border: 2px solid alpha(currentColor, 0.12); background: alpha(currentColor, 0.03); }
+.choice:checked { border-color: #EA580C; background: alpha(#EA580C, 0.08); }
+.choice-title { font-size: 15pt; font-weight: 700; }
+.choice-keys { font-size: 13pt; font-family: monospace; opacity: 0.75; }
+.card { padding: 14px 16px; border-radius: 14px; background: alpha(currentColor, 0.05); }
+.card-title { font-weight: 700; font-size: 12pt; }
+.keycap { font-family: monospace; font-weight: 700; padding: 4px 9px; border-radius: 7px; border: 1px solid alpha(currentColor, 0.25); background: alpha(currentColor, 0.06); }
+.dot { min-width: 8px; min-height: 8px; border-radius: 4px; background: alpha(currentColor, 0.2); }
+.dot.active { background: #EA580C; }
+button.primary { background: #EA580C; color: white; font-weight: 700; padding: 8px 22px; border-radius: 10px; }
+button.primary:disabled { opacity: 0.5; }
+.status-ok { color: #16A34A; }
+.status-err { color: #DC2626; }
+"""
+
+
+def label(text, *classes, wrap=True, xalign=0.0):
+    w = Gtk.Label(label=text, xalign=xalign, wrap=wrap)
+    w.set_wrap_mode(2)  # WORD_CHAR
+    for c in classes:
+        w.add_css_class(c)
+    return w
+
+
+def keys_status():
+    try:
+        return subprocess.run(["rekindle-keys", "status"], capture_output=True, text=True, timeout=5).stdout.strip() or "mac"
+    except (OSError, subprocess.SubprocessError):
+        return "mac"
+
+
+def flatpak_installed(app):
+    return subprocess.run(["flatpak", "info", app], capture_output=True).returncode == 0
+
+
+class Welcome(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=T["title"])
+        self.add_css_class("rekindle")
+        if Gtk.Settings.get_default().get_property("gtk-application-prefer-dark-theme"):
+            self.add_css_class("dark")
+        self.set_default_size(860, 620)
+        self.keys_initial = keys_status()
+        self.keys_choice = self.keys_initial
+        self.installing = False
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.set_child(root)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vexpand=True)
+        root.append(self.stack)
+        self.pages = [self.page_hello(), self.page_keys(), self.page_apps(), self.page_tips(), self.page_ready()]
+        for i, p in enumerate(self.pages):
+            self.stack.add_named(p, str(i))
+
+        bar = Gtk.CenterBox(margin_start=28, margin_end=28, margin_bottom=22, margin_top=8)
+        root.append(bar)
+        self.back = Gtk.Button(label=T["back"])
+        self.back.connect("clicked", lambda *_: self.go(self.index - 1))
+        bar.set_start_widget(self.back)
+        dots = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        self.dots = []
+        for _ in self.pages:
+            d = Gtk.Box()
+            d.add_css_class("dot")
+            dots.append(d)
+            self.dots.append(d)
+        bar.set_center_widget(dots)
+        self.next = Gtk.Button()
+        self.next.add_css_class("primary")
+        self.next.connect("clicked", self.on_next)
+        bar.set_end_widget(self.next)
+        self.index = 0
+        self.go(0)
+        self.connect("close-request", self.on_close)
+
+    # --- Seiten -------------------------------------------------------------
+    def page(self, title=None, subtitle=None):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_start=56, margin_end=56, margin_top=40)
+        if title:
+            box.append(label(title, "hero"))
+        if subtitle:
+            box.append(label(subtitle, "subtitle"))
+        return box
+
+    def page_hello(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, margin_start=56, margin_end=56)
+        dark = Gtk.Settings.get_default().get_property("gtk-application-prefer-dark-theme")
+        logo = LOGO_DARK if dark and os.path.exists(LOGO_DARK) else LOGO
+        if os.path.exists(logo):
+            box.append(Gtk.Image(file=logo, pixel_size=140))
+        box.append(label(T["hello"], "hero", xalign=0.5))
+        box.append(label(T["hello_sub"], "subtitle", xalign=0.5))
+        return box
+
+    def page_keys(self):
+        box = self.page(T["keys"], T["keys_sub"])
+        row = Gtk.Box(spacing=18, homogeneous=True, margin_top=18)
+        box.append(row)
+        group = None
+        for mode in ("mac", "pc"):
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            inner.append(Gtk.Image(icon_name="input-keyboard", pixel_size=56, halign=Gtk.Align.START))
+            inner.append(label(T[mode], "choice-title"))
+            inner.append(label(T[mode + "_sub"], "choice-keys"))
+            b = Gtk.ToggleButton(child=inner)
+            b.add_css_class("choice")
+            if group:
+                b.set_group(group)
+            group = group or b
+            b.set_active(mode == self.keys_choice)
+            b.connect("toggled", lambda btn, m=mode: btn.get_active() and setattr(self, "keys_choice", m))
+            row.append(b)
+        box.append(label(T["keys_note"], "note", wrap=True))
+        return box
+
+    def page_apps(self):
+        box = self.page(T["apps"], T["apps_sub"])
+        if os.path.exists(CRAFT):
+            card = Gtk.Box(spacing=14, margin_top=6)
+            card.add_css_class("card")
+            card.append(Gtk.Image(icon_name="ai.storyteller.artcraft-launcher", pixel_size=48))
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+            txt.append(label(T["craft"], "card-title"))
+            txt.append(label(T["craft_sub"]))
+            card.append(txt)
+            b = Gtk.Button(label=T["craft_open"], valign=Gtk.Align.CENTER)
+            b.connect("clicked", lambda *_: self.launch("artcraft-launcher"))
+            card.append(b)
+            box.append(card)
+        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, min_children_per_line=2,
+                           column_spacing=10, row_spacing=10, homogeneous=True, margin_top=6)
+        box.append(grid)
+        self.extras = []
+        for app_id, icon, name, key in EXTRAS:
+            row = Gtk.Box(spacing=12)
+            row.add_css_class("card")
+            check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+            row.append(check)
+            row.append(Gtk.Image(icon_name=icon, pixel_size=32))
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            txt.append(label(name, "card-title"))
+            status = label(T[key], "note")
+            txt.append(status)
+            row.append(txt)
+            check.connect("toggled", lambda *_: self.update_install_button())
+            grid.append(row)
+            self.extras.append({"id": app_id, "check": check, "status": status, "text": T[key]})
+        self.install_btn = Gtk.Button(label=T["install"], halign=Gtk.Align.END, sensitive=False)
+        self.install_btn.connect("clicked", self.on_install)
+        box.append(self.install_btn)
+        threading.Thread(target=self.check_installed, daemon=True).start()
+        return box
+
+    def page_tips(self):
+        self.tips_box = self.page(T["tips"])
+        self.tips_grid = None
+        return self.tips_box
+
+    def build_tips(self):
+        if self.tips_grid:
+            self.tips_box.remove(self.tips_grid)
+        mac = self.keys_choice == "mac"
+        tips = []
+        if mac:
+            tips.append(("system-search", T["t_search"], T["t_search_sub"], ["⌘", "Space" if lang() == "en" else "Leertaste"]))
+        tips.append(("preferences-system-windows", T["t_switch"], T["t_switch_sub"] if mac else T["t_switch_pc"], ["⌘", "Tab"] if mac else ["Alt", "Tab"]))
+        if mac:
+            tips.append(("process-stop", T["t_quit"], T["t_quit_sub"], ["⌘", "⌥", "Esc"]))
+        tips.append(("system-software-install", T["t_discover"], T["t_discover_sub"], []))
+        tips.append(("view-app-grid-symbolic", T["t_launchpad"], T["t_launchpad_sub"], []))
+        tips.append(("phone", T["t_share"], T["t_share_sub"], []))
+        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, min_children_per_line=2,
+                           column_spacing=12, row_spacing=12, homogeneous=True, margin_top=10)
+        for icon, title, sub, keys in tips:
+            card = Gtk.Box(spacing=14)
+            card.add_css_class("card")
+            card.append(Gtk.Image(icon_name=icon, pixel_size=40, valign=Gtk.Align.START))
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
+            txt.append(label(title, "card-title"))
+            txt.append(label(sub, "note"))
+            if keys:
+                kb = Gtk.Box(spacing=6, margin_top=4)
+                for k in keys:
+                    kb.append(label(k, "keycap", wrap=False))
+                txt.append(kb)
+            card.append(txt)
+            grid.append(card)
+        self.tips_grid = grid
+        self.tips_box.append(grid)
+
+    def page_ready(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, margin_start=56, margin_end=56)
+        box.append(Gtk.Image(icon_name="emblem-ok-symbolic", pixel_size=96))
+        box.append(label(T["ready"], "hero", xalign=0.5))
+        box.append(label(T["ready_sub"], "subtitle", xalign=0.5))
+        return box
+
+    # --- Ablauf -------------------------------------------------------------
+    def go(self, i):
+        if self.pages[i] is self.tips_box:
+            self.build_tips()
+        self.index = i
+        self.stack.set_visible_child_name(str(i))
+        for n, d in enumerate(self.dots):
+            (d.add_css_class if n == i else d.remove_css_class)("active")
+        self.back.set_visible(0 < i < len(self.pages) - 1)
+        last = i == len(self.pages) - 1
+        self.next.set_label(T["start"] if i == 0 else T["done"] if last else T["next"])
+
+    def on_next(self, *_):
+        if self.index == 1 and self.keys_choice != self.keys_initial:
+            self.next.set_sensitive(False)
+            threading.Thread(target=self.apply_keys, daemon=True).start()
+            return
+        if self.index == len(self.pages) - 1:
+            self.close()
+            return
+        self.go(self.index + 1)
+
+    def apply_keys(self):
+        ok = subprocess.run(["rekindle-keys", self.keys_choice], capture_output=True).returncode == 0
+        GLib.idle_add(self.keys_applied, ok)
+
+    def keys_applied(self, ok):
+        self.next.set_sensitive(True)
+        if ok:
+            self.keys_initial = self.keys_choice
+            self.go(self.index + 1)
+        else:  # Passwort abgebrochen: Auswahl zurücksetzen
+            self.keys_choice = keys_status()
+        return False
+
+    def check_installed(self):
+        for e in self.extras:
+            if flatpak_installed(e["id"]):
+                GLib.idle_add(self.mark_installed, e)
+
+    def mark_installed(self, e):
+        e["check"].set_active(True)
+        e["check"].set_sensitive(False)
+        e["status"].set_label("✓ " + T["installed"])
+        e["status"].add_css_class("status-ok")
+        self.update_install_button()
+        return False
+
+    def selected(self):
+        return [e for e in self.extras if e["check"].get_active() and e["check"].get_sensitive()]
+
+    def update_install_button(self):
+        self.install_btn.set_sensitive(bool(self.selected()) and not self.installing)
+
+    def on_install(self, *_):
+        todo = self.selected()
+        self.installing = True
+        self.update_install_button()
+        for e in todo:
+            e["check"].set_sensitive(False)
+            e["status"].set_label(T["queued"])
+        threading.Thread(target=self.install, args=(todo,), daemon=True).start()
+
+    def install(self, todo):
+        for e in todo:
+            GLib.idle_add(e["status"].set_label, T["installing"])
+            r = subprocess.run(["flatpak", "install", "--system", "-y", "--noninteractive", "flathub", e["id"]],
+                               capture_output=True)
+            GLib.idle_add(self.install_done, e, r.returncode == 0)
+        self.installing = False
+        GLib.idle_add(self.update_install_button)
+
+    def install_done(self, e, ok):
+        if ok:
+            self.mark_installed(e)
+        else:
+            e["status"].set_label(T["failed"])
+            e["status"].add_css_class("status-err")
+            e["check"].set_sensitive(True)
+        return False
+
+    def launch(self, cmd):
+        try:
+            subprocess.Popen([cmd], start_new_session=True)
+        except OSError:
+            pass
+
+    def on_close(self, *_):
+        os.makedirs(CONF_DIR, exist_ok=True)
+        with open(DONE, "w") as f:
+            f.write("1\n")
+        return False
+
+
+def main():
+    autostart = "--autostart" in sys.argv
+    if autostart:
+        if os.path.exists(DONE):
+            return 0
+        try:
+            if "boot=live" in open("/proc/cmdline").read().split():
+                return 0
+        except OSError:
+            pass
+    app = Gtk.Application(application_id="org.rekindle.Welcome")
+
+    def activate(a):
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = a.get_active_window() or Welcome(a)
+        if os.environ.get("REKINDLE_WELCOME_PAGE"):
+            win.go(int(os.environ["REKINDLE_WELCOME_PAGE"]))
+        win.present()
+
+    app.connect("activate", activate)
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
