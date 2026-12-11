@@ -1,0 +1,548 @@
+#!/usr/bin/python3 -I
+# Rekindle OS – Touch ID: Fingerabdrücke anlernen, testen und löschen (über fprintd).
+# GPL-3.0-or-later
+import locale
+import os
+import sys
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+BUS = "net.reactivated.Fprint"
+ICON = "/usr/share/rekindle/fingerprint/rekindle-fingerprint.svg"
+NO_TIMEOUT = 0x7FFFFFFF  # Polkit-Abfrage und Finger auflegen dürfen dauern
+
+FINGERS = ["right-index-finger", "right-thumb", "right-middle-finger", "right-ring-finger", "right-little-finger",
+           "left-index-finger", "left-thumb", "left-middle-finger", "left-ring-finger", "left-little-finger"]
+
+TEXT = {
+    "en": {
+        "title": "Touch ID",
+        "sub": "Use your fingerprint instead of your password to unlock the screen, for sudo and in admin dialogs. "
+               "After a restart, the first login still asks for your password.",
+        "enrolled": "Your Fingerprints", "none": "No fingerprints yet.",
+        "add": "Add Fingerprint", "test": "Test", "delete": "Remove", "cancel": "Cancel", "done": "Done",
+        "pick": "Which finger?",
+        "start": "Start",
+        "place": "Place your finger on the Touch ID button.",
+        "preparing": "Setting up Touch ID … keep your finger ready.",
+        "lift": "Lift your finger and place it again. Vary the position slightly.",
+        "retry": "Not recognised – place your finger again.",
+        "short": "Too short – keep your finger on the button a little longer.",
+        "center": "Place your finger in the middle of the button.",
+        "remove": "Lift your finger and try again.",
+        "completed": "Fingerprint added.",
+        "duplicate": "This finger is already registered.",
+        "full": "The sensor's memory is full. Remove a fingerprint first.",
+        "failed": "That didn't work. Please try again.",
+        "disconnected": "The sensor was disconnected.",
+        "test_place": "Touch the button with a registered finger.",
+        "match": "Recognised.", "nomatch": "Not recognised.",
+        "nodevice": "No fingerprint sensor found.",
+        "nodevice_sub": "On MacBooks with Touch ID the sensor is set up automatically. "
+                        "If it is missing, run in the Terminal: sudo rekindle-hwsetup --force",
+        "busy": "The sensor is busy (for example by the lock screen). Try again in a moment.",
+        "denied": "Not authorised.",
+        "error": "Error: {}",
+        "ask_delete": "Remove “{}”?",
+        "right-index-finger": "Right index finger", "right-thumb": "Right thumb",
+        "right-middle-finger": "Right middle finger", "right-ring-finger": "Right ring finger",
+        "right-little-finger": "Right little finger",
+        "left-index-finger": "Left index finger", "left-thumb": "Left thumb",
+        "left-middle-finger": "Left middle finger", "left-ring-finger": "Left ring finger",
+        "left-little-finger": "Left little finger",
+    },
+    "de": {
+        "title": "Touch ID",
+        "sub": "Mit dem Finger statt mit dem Passwort: Bildschirm entsperren, sudo und Admin-Dialoge. "
+               "Nach einem Neustart fragt die erste Anmeldung weiterhin nach dem Passwort.",
+        "enrolled": "Deine Fingerabdrücke", "none": "Noch keine Fingerabdrücke.",
+        "add": "Fingerabdruck hinzufügen", "test": "Testen", "delete": "Entfernen", "cancel": "Abbrechen",
+        "done": "Fertig",
+        "pick": "Welcher Finger?",
+        "start": "Starten",
+        "place": "Leg den Finger auf den Touch-ID-Knopf.",
+        "preparing": "Touch ID wird eingerichtet … halte den Finger bereit.",
+        "lift": "Heb den Finger an und leg ihn wieder auf. Ändere die Lage dabei ein wenig.",
+        "retry": "Nicht erkannt – leg den Finger noch einmal auf.",
+        "short": "Zu kurz – lass den Finger etwas länger liegen.",
+        "center": "Leg den Finger mittig auf den Knopf.",
+        "remove": "Heb den Finger an und versuch es noch einmal.",
+        "completed": "Fingerabdruck hinzugefügt.",
+        "duplicate": "Dieser Finger ist schon gespeichert.",
+        "full": "Der Speicher des Sensors ist voll. Entferne zuerst einen Fingerabdruck.",
+        "failed": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
+        "disconnected": "Die Verbindung zum Sensor ist abgebrochen.",
+        "test_place": "Berühre den Knopf mit einem gespeicherten Finger.",
+        "match": "Erkannt.", "nomatch": "Nicht erkannt.",
+        "nodevice": "Kein Fingerabdrucksensor gefunden.",
+        "nodevice_sub": "Bei MacBooks mit Touch ID wird der Sensor automatisch eingerichtet. "
+                        "Fehlt er, im Terminal ausführen: sudo rekindle-hwsetup --force",
+        "busy": "Der Sensor ist gerade belegt (zum Beispiel vom Sperrbildschirm). Gleich noch einmal versuchen.",
+        "denied": "Nicht berechtigt.",
+        "error": "Fehler: {}",
+        "ask_delete": "„{}“ entfernen?",
+        "right-index-finger": "Rechter Zeigefinger", "right-thumb": "Rechter Daumen",
+        "right-middle-finger": "Rechter Mittelfinger", "right-ring-finger": "Rechter Ringfinger",
+        "right-little-finger": "Rechter kleiner Finger",
+        "left-index-finger": "Linker Zeigefinger", "left-thumb": "Linker Daumen",
+        "left-middle-finger": "Linker Mittelfinger", "left-ring-finger": "Linker Ringfinger",
+        "left-little-finger": "Linker kleiner Finger",
+    },
+}
+
+
+def lang():
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        v = os.environ.get(var, "")
+        if v:
+            return "de" if v.startswith("de") else "en"
+    return "de" if (locale.getlocale()[0] or "").startswith("de") else "en"
+
+
+T = TEXT[lang()]
+
+ENROLL_MSG = {
+    "enroll-stage-passed": "lift", "enroll-retry-scan": "retry", "enroll-swipe-too-short": "short",
+    "enroll-finger-not-centered": "center", "enroll-remove-and-retry": "remove", "enroll-completed": "completed",
+    "enroll-duplicate": "duplicate", "enroll-data-full": "full", "enroll-failed": "failed",
+    "enroll-disconnected": "disconnected", "enroll-unknown-error": "failed",
+}
+
+CSS = b"""
+window.rekindle { background: #FAF8F5; color: #1C1917; }
+window.rekindle.dark { background: #1C1917; color: #F5F5F4; }
+.hero { font-size: 24pt; font-weight: 700; }
+.subtitle { font-size: 11pt; opacity: 0.72; }
+.section { font-weight: 700; font-size: 12pt; margin-top: 8px; }
+.note { font-size: 10pt; opacity: 0.6; }
+.card { padding: 10px 14px; border-radius: 12px; background: alpha(currentColor, 0.05); }
+.card-title { font-weight: 700; }
+.prompt { font-size: 14pt; font-weight: 600; }
+button.primary { background: #EA580C; color: white; font-weight: 700; padding: 8px 20px; border-radius: 10px; }
+button.primary:disabled { opacity: 0.5; }
+button.danger { color: #DC2626; }
+progressbar trough { min-height: 10px; border-radius: 5px; }
+progressbar progress { min-height: 10px; border-radius: 5px; background: #EA580C; }
+.status-ok { color: #16A34A; font-weight: 700; }
+.status-err { color: #DC2626; }
+"""
+
+
+def label(text, *classes, xalign=0.0):
+    w = Gtk.Label(label=text, xalign=xalign, wrap=True)
+    w.set_wrap_mode(2)
+    if xalign == 0.5:
+        w.set_justify(Gtk.Justification.CENTER)
+    for c in classes:
+        w.add_css_class(c)
+    return w
+
+
+def err_text(e):
+    name = Gio.DBusError.get_remote_error(e) or ""
+    if name.endswith("AlreadyInUse"):
+        return T["busy"]
+    if name.endswith("PermissionDenied"):
+        return T["denied"]
+    msg = Gio.DBusError.strip_remote_error(e) if Gio.DBusError.is_remote_error(e) else e.message
+    return T["error"].format(msg)
+
+
+class Device:
+    """Dünne Hülle um net.reactivated.Fprint.Device (asynchron, damit Polkit-Dialoge die Oberfläche nicht blockieren)."""
+
+    def __init__(self, path):
+        self.proxy = Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.NONE, None,
+                                                    BUS, path, BUS + ".Device", None)
+
+    def prop(self, name, default=None):
+        v = self.proxy.get_cached_property(name)
+        return v.unpack() if v is not None else default
+
+    def call(self, method, args=None, done=None, timeout=NO_TIMEOUT):
+        def cb(proxy, res, _):
+            try:
+                r = proxy.call_finish(res)
+                done and done(r.unpack() if r is not None else (), None)
+            except GLib.Error as e:
+                done and done(None, e)
+        self.proxy.call(method, args, Gio.DBusCallFlags.NONE, timeout, None, cb, None)
+
+
+def find_device():
+    try:
+        mgr = Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SYSTEM, Gio.DBusProxyFlags.NONE, None,
+                                             BUS, "/net/reactivated/Fprint/Manager", BUS + ".Manager", None)
+        path = mgr.call_sync("GetDefaultDevice", None, Gio.DBusCallFlags.NONE, 15000, None).unpack()[0]
+        return Device(path)
+    except GLib.Error:
+        return None
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=T["title"])
+        self.add_css_class("rekindle")
+        if Gtk.Settings.get_default().get_property("gtk-application-prefer-dark-theme"):
+            self.add_css_class("dark")
+        self.set_default_size(560, 600)
+        self.dev = find_device()
+        self.enrolled = []
+        self.claimed = False
+        self.handler = None
+        self.stage = 0
+
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.set_child(self.stack)
+        if not self.dev:
+            self.stack.add_named(self.page_nodevice(), "nodevice")
+            return
+        self.stack.add_named(self.page_list(), "list")
+        self.stack.add_named(self.page_pick(), "pick")
+        self.stack.add_named(self.page_scan(), "scan")
+        self.connect("close-request", self.on_close)
+        self.refresh()
+
+    # --- Seiten -------------------------------------------------------------
+    def frame(self):
+        return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+                       margin_start=36, margin_end=36, margin_top=30, margin_bottom=26)
+
+    def header(self, box):
+        top = Gtk.Box(spacing=16)
+        if os.path.exists(ICON):
+            top.append(Gtk.Image(file=ICON, pixel_size=64, valign=Gtk.Align.START))
+        txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
+        txt.append(label(T["title"], "hero"))
+        txt.append(label(T["sub"], "subtitle"))
+        top.append(txt)
+        box.append(top)
+
+    def page_nodevice(self):
+        box = self.frame()
+        self.header(box)
+        box.append(label(T["nodevice"], "section"))
+        box.append(label(T["nodevice_sub"], "note"))
+        return box
+
+    def page_list(self):
+        box = self.frame()
+        self.header(box)
+        box.append(label(T["enrolled"], "section"))
+        self.list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        scroll = Gtk.ScrolledWindow(child=self.list_box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        box.append(scroll)
+        self.list_status = label("", "note")
+        box.append(self.list_status)
+        bar = Gtk.Box(spacing=10, halign=Gtk.Align.END)
+        self.test_btn = Gtk.Button(label=T["test"])
+        self.test_btn.connect("clicked", self.on_test)
+        bar.append(self.test_btn)
+        self.add_btn = Gtk.Button(label=T["add"])
+        self.add_btn.add_css_class("primary")
+        self.add_btn.connect("clicked", self.on_add)
+        bar.append(self.add_btn)
+        box.append(bar)
+        return box
+
+    def page_pick(self):
+        box = self.frame()
+        box.append(label(T["pick"], "hero"))
+        self.pick_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, vexpand=True)
+        box.append(Gtk.ScrolledWindow(child=self.pick_box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
+        bar = Gtk.Box(spacing=10, halign=Gtk.Align.END)
+        b = Gtk.Button(label=T["cancel"])
+        b.connect("clicked", lambda *_: self.stack.set_visible_child_name("list"))
+        bar.append(b)
+        self.start_btn = Gtk.Button(label=T["start"])
+        self.start_btn.add_css_class("primary")
+        self.start_btn.connect("clicked", self.on_start_enroll)
+        bar.append(self.start_btn)
+        box.append(bar)
+        return box
+
+    def page_scan(self):
+        box = self.frame()
+        self.scan_title = label("", "hero", xalign=0.5)
+        box.append(self.scan_title)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, vexpand=True, valign=Gtk.Align.CENTER)
+        if os.path.exists(ICON):
+            inner.append(Gtk.Image(file=ICON, pixel_size=128))
+        self.progress = Gtk.ProgressBar(margin_start=40, margin_end=40)
+        inner.append(self.progress)
+        self.prompt = label("", "prompt", xalign=0.5)
+        inner.append(self.prompt)
+        self.scan_note = label("", "note", xalign=0.5)
+        inner.append(self.scan_note)
+        box.append(inner)
+        bar = Gtk.Box(spacing=10, halign=Gtk.Align.END)
+        self.scan_btn = Gtk.Button(label=T["cancel"])
+        self.scan_btn.connect("clicked", self.on_scan_button)
+        bar.append(self.scan_btn)
+        box.append(bar)
+        return box
+
+    # --- Liste --------------------------------------------------------------
+    def refresh(self):
+        self.dev.call("ListEnrolledFingers", GLib.Variant("(s)", ("",)), self.got_list, timeout=15000)
+
+    def got_list(self, res, err):
+        if err and not (Gio.DBusError.get_remote_error(err) or "").endswith("NoEnrolledPrints"):
+            self.list_status.set_label(err_text(err))
+            fingers = []
+        else:
+            fingers = list(res[0]) if res else []
+        self.enrolled = [f for f in FINGERS if f in fingers] + [f for f in fingers if f not in FINGERS]
+        child = self.list_box.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            self.list_box.remove(child)
+            child = nxt
+        if not self.enrolled:
+            self.list_box.append(label(T["none"], "note"))
+        for f in self.enrolled:
+            row = Gtk.Box(spacing=12)
+            row.add_css_class("card")
+            if os.path.exists(ICON):
+                row.append(Gtk.Image(file=ICON, pixel_size=28))
+            row.append(label(T.get(f, f), "card-title"))
+            row.get_last_child().set_hexpand(True)
+            b = Gtk.Button(label=T["delete"])
+            b.add_css_class("danger")
+            b.connect("clicked", self.on_delete, f)
+            row.append(b)
+            self.list_box.append(row)
+        self.test_btn.set_sensitive(bool(self.enrolled))
+        self.add_btn.set_sensitive(len(self.enrolled) < len(FINGERS))
+
+    def set_busy(self, busy):
+        self.add_btn.set_sensitive(not busy and len(self.enrolled) < len(FINGERS))
+        self.test_btn.set_sensitive(not busy and bool(self.enrolled))
+
+    # --- Gerät belegen ------------------------------------------------------
+    def claim(self, then):
+        def done(_, err):
+            if err:
+                self.set_busy(False)
+                self.show_error(err)
+                return
+            self.claimed = True
+            then()
+        self.dev.call("Claim", GLib.Variant("(s)", ("",)), done)
+
+    def release(self):
+        if self.handler:
+            self.dev.proxy.disconnect(self.handler)
+            self.handler = None
+        if self.claimed:
+            self.claimed = False
+            self.dev.call("Release", None, None, timeout=5000)
+
+    def show_error(self, err):
+        msg = err_text(err)
+        if self.stack.get_visible_child_name() == "scan":
+            self.prompt.set_label(msg)
+            self.prompt.add_css_class("status-err")
+            self.scan_btn.set_label(T["done"])
+        else:
+            self.list_status.set_label(msg)
+
+    # --- Löschen ------------------------------------------------------------
+    def on_delete(self, _btn, finger):
+        dlg = Gtk.AlertDialog(message=T["ask_delete"].format(T.get(finger, finger)),
+                              buttons=[T["cancel"], T["delete"]], cancel_button=0, default_button=0)
+        dlg.choose(self, None, self.delete_answer, finger)
+
+    def delete_answer(self, dlg, res, finger):
+        try:
+            if dlg.choose_finish(res) != 1:
+                return
+        except GLib.Error:
+            return
+        self.list_status.set_label("")
+        self.set_busy(True)
+
+        def deleted(_, err):
+            if err and (Gio.DBusError.get_remote_error(err) or "").endswith("UnknownMethod") and len(self.enrolled) == 1:
+                self.dev.call("DeleteEnrolledFingers2", None, deleted)  # ältere fprintd: nur alle auf einmal
+                return
+            self.release()
+            self.set_busy(False)
+            if err:
+                self.show_error(err)
+            self.refresh()
+        self.claim(lambda: self.dev.call("DeleteEnrolledFinger", GLib.Variant("(s)", (finger,)), deleted))
+
+    # --- Anlernen -----------------------------------------------------------
+    def on_add(self, *_):
+        child = self.pick_box.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            self.pick_box.remove(child)
+            child = nxt
+        group = None
+        self.pick = None
+        for f in FINGERS:
+            if f in self.enrolled:
+                continue
+            r = Gtk.CheckButton(label=T[f])
+            if group:
+                r.set_group(group)
+            else:
+                group = r
+                r.set_active(True)
+                self.pick = f
+            r.connect("toggled", lambda b, f=f: b.get_active() and setattr(self, "pick", f))
+            self.pick_box.append(r)
+        self.list_status.set_label("")
+        self.stack.set_visible_child_name("pick")
+
+    def scan_page(self, title, prompt):
+        self.scan_title.set_label(title)
+        self.prompt.set_label(prompt)
+        self.prompt.remove_css_class("status-err")
+        self.prompt.remove_css_class("status-ok")
+        self.scan_note.set_label("")
+        self.progress.set_fraction(0)
+        self.scan_btn.set_label(T["cancel"])
+        self.scan_btn.set_sensitive(True)
+        self.stack.set_visible_child_name("scan")
+
+    def on_start_enroll(self, *_):
+        finger = self.pick
+        self.stage = 0
+        self.stages = self.dev.prop("num-enroll-stages", -1) or -1
+        self.mode = "enroll"
+        self.finger = finger
+        self.retried = False
+        self.scan_page(T[finger], T["place"])
+
+        def started(_, err):
+            if err:
+                self.show_error(err)
+                self.release()
+        self.claim(lambda: (self.listen(), self.dev.call("EnrollStart", GLib.Variant("(s)", (finger,)), started)))
+
+    def listen(self):
+        self.handler = self.dev.proxy.connect("g-signal", self.on_signal)
+
+    def on_signal(self, _proxy, _sender, signal, params):
+        result, done = params.unpack()[:2]
+        if signal == "EnrollStatus" and self.mode == "enroll":
+            self.enroll_status(result, done)
+        elif signal == "VerifyStatus" and self.mode == "verify":
+            self.verify_status(result, done)
+
+    def enroll_status(self, result, done):
+        key = ENROLL_MSG.get(result, "failed")
+        if result == "enroll-stage-passed":
+            self.stage += 1
+            if self.stages > 0:
+                self.progress.set_fraction(min(self.stage / self.stages, 0.95))
+                self.scan_note.set_label(f"{self.stage} / {self.stages}")
+            else:
+                self.progress.set_fraction(min(0.1 * self.stage, 0.9))
+        # T1: Beim allerersten Anlernen legt der Chip seinen Schlüsselbund an; der erste Versuch
+        # scheitert dabei oft sofort ("prepare device keybag failed"), der zweite klappt.
+        # Darum einmal still wiederholen, wenn noch kein Finger angenommen wurde.
+        if done and result in ("enroll-unknown-error", "enroll-failed") and self.stage == 0 and not self.retried:
+            self.retried = True
+            self.prompt.set_label(T["preparing"])
+
+            def again(*_):
+                GLib.timeout_add(1500, lambda: (self.dev.call(
+                    "EnrollStart", GLib.Variant("(s)", (self.finger,)),
+                    lambda _r, err: err and (self.show_error(err), self.release())), False)[1])
+            self.dev.call("EnrollStop", None, again, timeout=5000)
+            return
+        self.prompt.set_label(T[key])
+        self.prompt.remove_css_class("status-err")
+        if done:
+            ok = result == "enroll-completed"
+            if ok:
+                self.progress.set_fraction(1.0)
+            self.prompt.add_css_class("status-ok" if ok else "status-err")
+            self.scan_btn.set_label(T["done"])
+            self.dev.call("EnrollStop", None, lambda *_: self.release(), timeout=5000)
+            self.mode = "done"
+
+    # --- Testen -------------------------------------------------------------
+    def on_test(self, *_):
+        self.mode = "verify"
+        self.scan_page(T["test"], T["test_place"])
+        self.progress.set_visible(False)
+
+        def started(_, err):
+            if err:
+                self.show_error(err)
+                self.release()
+        self.claim(lambda: (self.listen(), self.dev.call("VerifyStart", GLib.Variant("(s)", ("any",)), started)))
+
+    def verify_status(self, result, done):
+        if result == "verify-match":
+            self.prompt.set_label("✓ " + T["match"])
+            self.prompt.add_css_class("status-ok")
+            self.prompt.remove_css_class("status-err")
+        elif result == "verify-no-match":
+            self.prompt.set_label(T["nomatch"])
+            self.prompt.add_css_class("status-err")
+        elif result in ("verify-retry-scan", "verify-swipe-too-short", "verify-finger-not-centered",
+                        "verify-remove-and-retry"):
+            self.prompt.set_label(T["retry"])
+        else:
+            self.prompt.set_label(T["failed"])
+            self.prompt.add_css_class("status-err")
+        if done:
+            self.scan_btn.set_label(T["done"])
+            self.dev.call("VerifyStop", None, lambda *_: self.release(), timeout=5000)
+            self.mode = "done"
+
+    # --- Abbrechen / Fertig -------------------------------------------------
+    def on_scan_button(self, *_):
+        mode = getattr(self, "mode", "done")
+        self.mode = "done"
+        if mode == "enroll":
+            self.dev.call("EnrollStop", None, lambda *_: self.release(), timeout=5000)
+        elif mode == "verify":
+            self.dev.call("VerifyStop", None, lambda *_: self.release(), timeout=5000)
+        else:
+            self.release()
+        self.progress.set_visible(True)
+        self.stack.set_visible_child_name("list")
+        self.refresh()
+
+    def on_close(self, *_):
+        mode = getattr(self, "mode", "done")
+        if mode in ("enroll", "verify"):
+            try:
+                self.dev.proxy.call_sync(mode.capitalize() + "Stop", None, Gio.DBusCallFlags.NONE, 3000, None)
+            except GLib.Error:
+                pass
+        if self.claimed:
+            try:
+                self.dev.proxy.call_sync("Release", None, Gio.DBusCallFlags.NONE, 3000, None)
+            except GLib.Error:
+                pass
+        return False
+
+
+def main():
+    app = Gtk.Application(application_id="org.rekindle.Fingerprint")
+
+    def activate(a):
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = a.get_active_window() or Window(a)
+        win.present()
+
+    app.connect("activate", activate)
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

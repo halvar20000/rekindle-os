@@ -1,3 +1,26 @@
+rekindle-mac-t1 (0.8) unstable; urgency=medium
+
+  * WLAN (BCM43602, brcmfmac): roamoff=1 feature_disable=0x82000. Im
+    Mesh-Netz scheiterte die Verbindung sonst oft (Assoc-Reject 16,
+    Handshake-Timeout 15, Wechsel zwischen Zugangspunkten); auf dem 13,2
+    verbindet er jetzt im ersten Anlauf.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 15:00:00 +0100
+
+rekindle-mac-t1 (0.7) unstable; urgency=medium
+
+  * rekindle-t1-import.service: Apple-Gerätedaten für Touch ID beim Start
+    einmalig importieren, solange /var/lib/t1bridge/machine-data leer ist.
+    Ohne Import bricht jedes Anlernen sofort ab.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 14:30:00 +0100
+
+rekindle-mac-t1 (0.6) unstable; urgency=medium
+
+  * Empfiehlt rekindle-fingerprint: Touch ID grafisch einrichten.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 10 Dec 2026 18:00:00 +0100
+
 rekindle-mac-t1 (0.5) unstable; urgency=medium
 
   * Empfiehlt rekindle-touchbar-t1 und rekindle-sound-cs8409-dkms: ein

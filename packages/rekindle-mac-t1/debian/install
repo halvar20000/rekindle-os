@@ -4,3 +4,4 @@ files/udev/60-rekindle-mac.rules usr/lib/udev/rules.d/
 files/pam/rekindle-touchid usr/share/pam-configs/
 files/xorg/20-rekindle-touchbar.conf etc/X11/xorg.conf.d/
 files/lib/mac-sleep usr/lib/rekindle/
+files/modprobe/rekindle-brcmfmac.conf etc/modprobe.d/

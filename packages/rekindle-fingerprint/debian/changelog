@@ -1,0 +1,12 @@
+rekindle-fingerprint (0.2) unstable; urgency=medium
+
+  * Erstes Anlernen am T1: scheitert der Versuch sofort (Chip legt gerade
+    seinen Schlüsselbund an), wird einmal still wiederholt.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 14:30:00 +0100
+
+rekindle-fingerprint (0.1) unstable; urgency=medium
+
+  * Erste Fassung: Finger anlernen (mit Fortschritt), testen, einzeln löschen.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 10 Dec 2026 18:00:00 +0100

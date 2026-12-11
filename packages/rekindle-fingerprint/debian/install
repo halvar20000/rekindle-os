@@ -1,0 +1,3 @@
+files/rekindle-fingerprint usr/bin/
+files/rekindle-fingerprint.desktop usr/share/applications/
+files/rekindle-fingerprint.svg usr/share/rekindle/fingerprint/

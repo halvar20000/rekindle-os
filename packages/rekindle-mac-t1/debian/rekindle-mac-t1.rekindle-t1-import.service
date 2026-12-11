@@ -1,0 +1,20 @@
+[Unit]
+Description=Rekindle: Apple-Gerätedaten für Touch ID (T1) einmalig importieren
+# Ohne diese Daten bricht jedes Anlernen sofort ab (auf dem 13,2 nach Neuinstallation gesehen).
+ConditionPathExists=/usr/lib/systemd/system/t1bridge-import.service
+ConditionDirectoryNotEmpty=!/var/lib/t1bridge/machine-data
+ConditionKernelCommandLine=!boot=live
+After=systemd-tmpfiles-setup.service systemd-udev-trigger.service
+StartLimitIntervalSec=1h
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+# iBridge braucht nach dem Start einen Moment, bis die USB-Konfiguration gewählt ist
+ExecStartPre=/usr/bin/sleep 15
+ExecStart=/usr/bin/systemctl start t1bridge-import.service
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

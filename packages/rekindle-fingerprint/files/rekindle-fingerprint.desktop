@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Touch ID
+Comment=Add and remove fingerprints
+Comment[de]=Fingerabdrücke hinzufügen und entfernen
+Exec=rekindle-fingerprint
+Icon=/usr/share/rekindle/fingerprint/rekindle-fingerprint.svg
+Terminal=false
+Categories=Settings;System;
+Keywords=fingerprint;touch id;fprintd;login;
+Keywords[de]=Fingerabdruck;Touch ID;Finger;Anmeldung;

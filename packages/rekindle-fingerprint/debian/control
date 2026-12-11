@@ -1,0 +1,15 @@
+Source: rekindle-fingerprint
+Section: admin
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-fingerprint
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-4.0, fprintd
+Description: Rekindle OS: Touch ID – Fingerabdrücke grafisch verwalten
+ Kleine App zum Anlernen, Testen und Löschen von Fingerabdrücken über
+ fprintd (Touch ID beim T1-Mac oder jeder andere unterstützte Sensor).
