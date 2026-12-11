@@ -38,6 +38,8 @@ Getestet auf MacBookPro11,5 (15" 2015) und MacBookPro13,2 (13" 2016, Touch Bar/T
 Hardware-Bestandsaufnahme mit [`testing/mac-hw-check.sh`](testing/mac-hw-check.sh)
 (nur lesend, Bericht ohne Seriennummer).
 
+Installation auf dem Mac (macOS behalten, Touch-ID-Daten schützen): [`docs/installation-mac.md`](docs/installation-mac.md).
+
 Rekindle OS ist in Entwicklung; es gibt noch kein öffentliches ISO.
 
 ## Altbestand

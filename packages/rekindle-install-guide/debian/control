@@ -1,0 +1,18 @@
+Source: rekindle-install-guide
+Section: admin
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-install-guide
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-4.0, cutefish-installer, util-linux, fdisk, polkitd | policykit-1, pkexec | policykit-1
+Description: Rekindle OS: Prüfung vor der Installation auf dem Mac, EFI/APPLE-Schutz
+ Vor dem Installer: erkennt Mac-Modell (T1/T2), macOS und den Apple-Ordner
+ EFI/APPLE und zeigt den passenden Weg (neben macOS installieren, Apple-Daten
+ gesichert, oder macOS über die Internet-Wiederherstellung zurückholen).
+ Im Live-System sichert ein Dienst EFI/APPLE der internen Festplatte und
+ spielt ihn nach der Installation zurück, auch nach "Festplatte löschen".

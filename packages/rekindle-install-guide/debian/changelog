@@ -1,0 +1,14 @@
+rekindle-install-guide (0.2) unstable; urgency=medium
+
+  * Autostart über /etc/skel statt dpkg-divert der Konfigurationsdatei
+    (dpkg fragte sonst beim ISO-Bau nach).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 17:30:00 +0100
+
+rekindle-install-guide (0.1) unstable; urgency=medium
+
+  * Erste Fassung: Prüfung vor dem Installer (macOS behalten / Apple-Daten
+    gesichert / Apple-Daten fehlen), EFI/APPLE-Sicherung im Live-System mit
+    Rückspielen nach der Installation.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 17:00:00 +0100

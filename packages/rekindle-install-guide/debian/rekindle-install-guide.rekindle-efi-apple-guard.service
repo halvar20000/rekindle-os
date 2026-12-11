@@ -1,0 +1,16 @@
+[Unit]
+Description=Rekindle: EFI/APPLE der internen Festplatte sichern und nach der Installation zurückspielen
+ConditionKernelCommandLine=boot=live
+ConditionPathExists=/sys/firmware/efi
+After=local-fs.target systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/rekindle/efi-apple-guard start
+# Beim Herunterfahren/Neustart (auch über "Jetzt neu starten" im Installer) zurückspielen
+ExecStop=/usr/lib/rekindle/efi-apple-guard restore
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

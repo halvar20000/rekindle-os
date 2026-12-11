@@ -1,0 +1,90 @@
+#!/bin/sh
+# Rekindle: Im Live-System den Apple-Ordner EFI/APPLE der internen Festplatte erkennen, sichern
+# und nach der Installation zurückspielen. Auf T1-Macs liegen dort die Gerätedaten für Touch ID
+# (EMBEDDEDOS/FDRData); "Festplatte löschen und installieren" würde sie sonst vernichten.
+#   efi-apple-guard start     Mac und Festplatte prüfen, Status schreiben, EFI/APPLE sichern
+#   efi-apple-guard restore   EFI/APPLE in jede EFI-Partition der Quell-Festplatte zurückspielen,
+#                             in der er fehlt (beim Herunterfahren und nach dem Installer)
+# GPL-3.0-or-later
+set -u
+R=/run/rekindle
+B=$R/efi-apple
+SRC=$R/efi-apple.disk
+STATUS=$R/install-status.json
+MNT=$R/esp
+ESP=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+APFS=7c3457ef-0000-11aa-aa11-00306543ecac
+HFS=48465300-0000-11aa-aa11-00306543ecac
+
+log() { echo "efi-apple-guard: $*"; }
+
+chip() {
+    case "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" in Apple*) ;; *) echo none; return ;; esac
+    case "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" in
+        MacBookPro13,[123]|MacBookPro14,[123]) echo t1 ;;
+        MacBookPro15,*|MacBookPro16,*|MacBookAir8,*|MacBookAir9,*|Macmini8,*|iMac20,*|iMacPro1,*|MacPro7,*) echo t2 ;;
+        *) echo none ;;
+    esac
+}
+
+# Interne Festplatten: nicht wechselbar und nicht der Live-Stick
+internal_disks() {
+    live=$(lsblk -n -o PKNAME "$(findmnt -n -o SOURCE /run/live/medium 2>/dev/null)" 2>/dev/null | head -1)
+    lsblk -d -n -o NAME,TYPE,RM | awk -v live="$live" '$2=="disk" && $3=="0" && $1!=live {print $1}'
+}
+
+parts_of_type() {  # Festplatte, GUID
+    lsblk -n -l -o PATH,PARTTYPE "/dev/$1" 2>/dev/null | awk -v t="$2" 'tolower($2)==t {print $1}'
+}
+
+free_bytes() {
+    sfdisk -F "/dev/$1" 2>/dev/null | sed -n '1s/.*, \([0-9]*\) bytes.*/\1/p'
+}
+
+start() {
+    mkdir -p "$R" "$MNT"; chmod 755 "$R"
+    c=$(chip); disk=""; esp=""; macos=false; apple=false; fdr=false; free=0
+    for d in $(internal_disks); do
+        e=$(parts_of_type "$d" "$ESP" | head -1)
+        [ -n "$e" ] || continue
+        disk=$d; esp=$e
+        { [ -n "$(parts_of_type "$d" "$APFS")" ] || [ -n "$(parts_of_type "$d" "$HFS")" ]; } && macos=true
+        free=$(free_bytes "$d"); free=${free:-0}
+        if mount -o ro -t vfat "$e" "$MNT" 2>/dev/null; then
+            if [ -d "$MNT/EFI/APPLE" ]; then
+                apple=true
+                [ -e "$MNT/EFI/APPLE/EMBEDDEDOS/FDRData" ] && fdr=true
+                if [ ! -d "$B" ]; then
+                    (umask 077; mkdir -p "$B") && cp -a "$MNT/EFI/APPLE/." "$B/" && echo "$d" > "$SRC" \
+                        && log "EFI/APPLE von $e gesichert ($(du -sh "$B" | cut -f1))"
+                fi
+            fi
+            umount "$MNT"
+        fi
+        break
+    done
+    [ -d "$B" ] && chmod 700 "$B"
+    printf '{"vendor": "%s", "model": "%s", "chip": "%s", "disk": "%s", "esp": "%s", "macos": %s, "efi_apple": %s, "fdrdata": %s, "backup": %s, "free_bytes": %s}\n' \
+        "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" \
+        "$c" "$disk" "$esp" "$macos" "$apple" "$fdr" "$([ -f "$SRC" ] && echo true || echo false)" "$free" > "$STATUS.tmp"
+    mv "$STATUS.tmp" "$STATUS"; chmod 644 "$STATUS"
+}
+
+restore() {
+    [ -d "$B" ] && [ -f "$SRC" ] || exit 0
+    d=$(cat "$SRC"); mkdir -p "$MNT"
+    for e in $(parts_of_type "$d" "$ESP"); do
+        mount -t vfat "$e" "$MNT" 2>/dev/null || continue
+        if [ ! -d "$MNT/EFI/APPLE" ]; then
+            mkdir -p "$MNT/EFI/APPLE" && cp -a "$B/." "$MNT/EFI/APPLE/" && sync \
+                && log "EFI/APPLE nach $e zurückgespielt"
+        fi
+        umount "$MNT"
+    done
+}
+
+case "${1:-}" in
+    start) start ;;
+    restore) restore ;;
+    *) echo "Aufruf: $0 start|restore" >&2; exit 2 ;;
+esac

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+# Startmenü-Eintrag des Installers umleiten: "Rekindle OS installieren" startet zuerst die Prüfung.
+# Den Autostart im Live-System ersetzt ein gleichnamiger Eintrag in /etc/skel/.config/autostart
+# (Benutzer-Einträge haben Vorrang; die /etc-Datei ist eine Konfigurationsdatei und wird nicht umgeleitet).
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    for f in /usr/share/applications/cutefish-installer.desktop; do
+        dpkg-divert --package rekindle-install-guide --add --rename --divert "$f.cutefish" "$f"
+    done
+fi
+#DEBHELPER#
+exit 0

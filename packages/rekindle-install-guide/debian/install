@@ -1,0 +1,4 @@
+files/rekindle-install usr/bin/
+files/efi-apple-guard usr/lib/rekindle/
+files/efi-apple-restore usr/lib/rekindle/
+files/org.rekindle.install.policy usr/share/polkit-1/actions/

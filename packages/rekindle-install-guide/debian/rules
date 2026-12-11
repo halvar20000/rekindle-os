@@ -1,0 +1,10 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+override_dh_installsystemd:
+	dh_installsystemd --no-start --name=rekindle-efi-apple-guard
+
+execute_after_dh_install:
+	install -D -m 644 files/cutefish-installer.desktop debian/rekindle-install-guide/usr/share/applications/cutefish-installer.desktop
+	install -D -m 644 files/cutefish-installer-autostart.desktop debian/rekindle-install-guide/etc/skel/.config/autostart/cutefish-installer.desktop

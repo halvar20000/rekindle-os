@@ -1,0 +1,320 @@
+#!/usr/bin/python3 -I
+# Rekindle OS – vor dem Installer: Mac erkennen, macOS und EFI/APPLE prüfen, passenden Weg zeigen.
+# Den Befund liefert rekindle-efi-apple-guard.service (/run/rekindle/install-status.json).
+# GPL-3.0-or-later
+import json
+import locale
+import os
+import subprocess
+import sys
+import threading
+import time
+
+INSTALLER = "cutefish-installer"
+STATUS = "/run/rekindle/install-status.json"
+LOGO = "/usr/share/rekindle/logo/rekindle-icon.svg"
+DOCS = "https://github.com/halvar20000/rekindle-os/blob/main/docs/installation-mac.md"
+MIN_FREE = 30 * 1024**3
+
+TEXT = {
+    "en": {
+        "title": "Install Rekindle OS",
+        "continue": "Continue to Installer", "quit": "Not Now", "docs": "Full Guide (Web)",
+        "erase_anyway": "Erase Disk Anyway",
+        "install_anyway": "Install Without Touch ID",
+        # Mac ohne T1/T2
+        "plain_h": "Ready to install on your Mac",
+        "plain_t": "This Mac does not need macOS for Rekindle OS. You can erase the whole disk, or keep "
+                   "macOS next to Rekindle: shrink it first in macOS (Disk Utility → Partition), then choose "
+                   "“Partition Manually” in the installer.",
+        # macOS vorhanden
+        "keep_h": "Recommended: keep macOS",
+        "keep_t": "This {model} has a {chip} chip. Keep macOS next to Rekindle OS: you need it for firmware "
+                  "updates of your Mac{t2}. Rekindle never touches the Apple files on the EFI partition.",
+        "keep_t2": ", and Rekindle takes the Wi-Fi and Bluetooth firmware from it",
+        "free_ok": "There is already {size} of free space for Rekindle OS. In the installer:",
+        "then_manual": "Then, in the installer:",
+        "free_no": "Make room first (at least 30 GB) – it only works in macOS, not from Linux:",
+        "shrink": [
+            "Remove the Rekindle USB stick and restart: macOS starts.",
+            "Open Disk Utility → View → Show All Devices, select the internal disk (top entry).",
+            "Click “Partition”, then “+”. Give the new partition at least 30 GB, format “MS-DOS (FAT)”, "
+            "name REKINDLE, click Apply.",
+            "Insert the stick, restart holding ⌥ (Option) and choose “EFI Boot”.",
+            "Open “Install Rekindle OS” again.",
+        ],
+        "manual": [
+            "Choose “Partition Manually”.",
+            "Select the partition REKINDLE (or “Free space”) → Use as “/ (system)”, file system ext4, "
+            "“Format this partition” on.",
+            "Select the small EFI partition (about 200–300 MB) → Use as “/boot/efi (EFI system)”, "
+            "“Format this partition” OFF.",
+            "Leave all macOS partitions as they are.",
+        ],
+        "erase_note": "If you erase the disk anyway, macOS is gone. Rekindle has saved the Apple folder "
+                      "and puts it back after the installation, so Touch ID keeps working.",
+        "t2_note": "T2 Macs are not supported by Rekindle OS yet. Please keep macOS.",
+        # nur EFI/APPLE
+        "saved_h": "Apple data saved",
+        "saved_t": "macOS is no longer on this {model}, but the Apple folder on the EFI partition is still "
+                   "there{fdr}. Rekindle has saved it and puts it back after the installation – even if you "
+                   "erase the whole disk.",
+        "saved_fdr": " – including the device data Touch ID needs",
+        "saved_tip": "Tip: without macOS your Mac gets no more firmware updates. You can reinstall macOS "
+                     "anytime with Internet Recovery (⌘⌥R at startup).",
+        # nichts mehr da
+        "gone_h": "Apple data missing",
+        "gone_t": "The disk of this {model} has been erased: macOS and the Apple folder on the EFI partition "
+                  "are gone. Without them, Touch ID {t2}cannot work.",
+        "gone_t2": "and Wi-Fi ",
+        "gone_fix": "To get them back, reinstall macOS first – it works even with an empty disk:",
+        "recovery": [
+            "Remove the Rekindle USB stick. Connect to Wi-Fi or Ethernet when asked.",
+            "Turn the Mac on holding ⌘ ⌥ R until a globe appears (Internet Recovery).",
+            "Disk Utility → erase the internal disk (APFS), then “Reinstall macOS”.",
+            "Finish the macOS setup, then make room for Rekindle (see the guide) and start the stick again.",
+        ],
+    },
+    "de": {
+        "title": "Rekindle OS installieren",
+        "continue": "Weiter zum Installer", "quit": "Jetzt nicht", "docs": "Ganze Anleitung (Web)",
+        "erase_anyway": "Trotzdem alles löschen",
+        "install_anyway": "Ohne Touch ID installieren",
+        "plain_h": "Bereit für die Installation",
+        "plain_t": "Dieser Mac braucht macOS für Rekindle OS nicht. Du kannst die ganze Festplatte löschen "
+                   "oder macOS behalten: vorher in macOS verkleinern (Festplattendienstprogramm → "
+                   "Partitionieren), dann im Installer „Manuell partitionieren“ wählen.",
+        "keep_h": "Empfohlen: macOS behalten",
+        "keep_t": "Dieses {model} hat einen {chip}-Chip. Behalte macOS neben Rekindle OS: Firmware-Updates "
+                  "für deinen Mac gibt es nur darüber{t2}. Rekindle lässt die Apple-Dateien auf der "
+                  "EFI-Partition immer in Ruhe.",
+        "keep_t2": ", und Rekindle holt sich daraus die WLAN- und Bluetooth-Firmware",
+        "free_ok": "Es sind schon {size} frei für Rekindle OS. Im Installer:",
+        "then_manual": "Danach im Installer:",
+        "free_no": "Zuerst Platz schaffen (mindestens 30 GB) – das geht nur in macOS, nicht unter Linux:",
+        "shrink": [
+            "Rekindle-Stick abziehen und neu starten: macOS startet.",
+            "Festplattendienstprogramm öffnen → Darstellung → Alle Geräte einblenden, oben die interne "
+            "Festplatte wählen.",
+            "„Partitionieren“, dann „+“. Neue Partition mit mindestens 30 GB, Format „MS-DOS (FAT)“, "
+            "Name REKINDLE, „Anwenden“.",
+            "Stick einstecken, mit gedrückter ⌥-Taste (Wahltaste) starten und „EFI Boot“ wählen.",
+            "„Rekindle OS installieren“ wieder öffnen.",
+        ],
+        "manual": [
+            "„Manuell partitionieren“ wählen.",
+            "Partition REKINDLE (oder „Freier Speicher“) → Verwenden als „/ (System)“, Dateisystem ext4, "
+            "„Diese Partition formatieren“ an.",
+            "Kleine EFI-Partition (etwa 200–300 MB) → Verwenden als „/boot/efi (EFI-System)“, "
+            "„Diese Partition formatieren“ AUS.",
+            "Alle macOS-Partitionen so lassen, wie sie sind.",
+        ],
+        "erase_note": "Löschst du trotzdem die ganze Festplatte, ist macOS weg. Rekindle hat den Apple-Ordner "
+                      "gesichert und spielt ihn nach der Installation zurück, Touch ID funktioniert also weiter.",
+        "t2_note": "T2-Macs unterstützt Rekindle OS noch nicht. Bitte behalte macOS.",
+        "saved_h": "Apple-Daten gesichert",
+        "saved_t": "Auf diesem {model} ist kein macOS mehr, aber der Apple-Ordner auf der EFI-Partition ist "
+                   "noch da{fdr}. Rekindle hat ihn gesichert und spielt ihn nach der Installation zurück – "
+                   "auch wenn du die ganze Festplatte löschst.",
+        "saved_fdr": ", samt den Gerätedaten für Touch ID",
+        "saved_tip": "Tipp: Ohne macOS bekommt dein Mac keine Firmware-Updates mehr. macOS lässt sich "
+                     "jederzeit über die Internet-Wiederherstellung (⌘⌥R beim Start) neu installieren.",
+        "gone_h": "Apple-Daten fehlen",
+        "gone_t": "Die Festplatte dieses {model} wurde gelöscht: macOS und der Apple-Ordner auf der "
+                  "EFI-Partition sind weg. Ohne sie funktioniert Touch ID {t2}nicht.",
+        "gone_t2": "und WLAN ",
+        "gone_fix": "Zurück bekommst du sie, indem du zuerst macOS neu installierst – das geht auch bei "
+                    "leerer Festplatte:",
+        "recovery": [
+            "Rekindle-Stick abziehen. Bei Nachfrage mit WLAN oder Kabel verbinden.",
+            "Mac mit gedrückten Tasten ⌘ ⌥ R einschalten, bis ein Globus erscheint "
+            "(Internet-Wiederherstellung).",
+            "Festplattendienstprogramm → interne Festplatte löschen (APFS), dann „macOS erneut installieren“.",
+            "macOS einrichten, dann Platz für Rekindle schaffen (siehe Anleitung) und den Stick wieder starten.",
+        ],
+    },
+}
+
+
+def lang():
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        v = os.environ.get(var, "")
+        if v:
+            return "de" if v.startswith("de") else "en"
+    return "de" if (locale.getlocale()[0] or "").startswith("de") else "en"
+
+
+T = TEXT[lang()]
+
+
+def read_status(wait=15.0):
+    end = time.monotonic() + wait
+    while True:
+        try:
+            with open(STATUS) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            if time.monotonic() > end:
+                return None
+            time.sleep(0.5)
+
+
+def run_installer(args):
+    """Installer starten, warten, danach EFI/APPLE zurückspielen (falls nötig; sonst tut es der Dienst
+    beim Herunterfahren)."""
+    rc = subprocess.call([INSTALLER] + args)
+    subprocess.call(["pkexec", "/usr/lib/rekindle/efi-apple-restore"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return rc
+
+
+def size_text(b):
+    return f"{b / 1024**3:.0f} GB"
+
+
+def main():
+    args = [a for a in sys.argv[1:] if a == "--autostart"]
+    if "--autostart" in args and not os.path.exists("/run/live/medium"):
+        return 0
+    page = os.environ.get("REKINDLE_INSTALL_PAGE")  # Tests: plain|keep|saved|gone
+    st = read_status(wait=0 if page else 15.0)
+    if st is None and not page:
+        return run_installer(args)
+    if page:
+        st = st or {}
+        st.setdefault("model", "MacBookPro13,2")
+        st.setdefault("chip", "t1")
+        st.setdefault("free_bytes", 40 * 1024**3 if page == "keep" else 0)
+        st.setdefault("fdrdata", True)
+    else:
+        if not st.get("vendor", "").startswith("Apple"):
+            return run_installer(args)
+        page = ("plain" if st.get("chip") == "none" else
+                "keep" if st.get("macos") else
+                "saved" if st.get("efi_apple") else "gone")
+
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    css = b"""
+    window.rekindle { background: #FAF8F5; color: #1C1917; }
+    window.rekindle.dark { background: #1C1917; color: #F5F5F4; }
+    .hero { font-size: 22pt; font-weight: 700; }
+    .body { font-size: 11.5pt; }
+    .note { font-size: 10pt; opacity: 0.7; }
+    .warn { color: #B45309; font-weight: 600; }
+    .step-n { font-weight: 700; color: #EA580C; min-width: 22px; }
+    .card { padding: 12px 16px; border-radius: 12px; background: alpha(currentColor, 0.05); }
+    button.primary { background: #EA580C; color: white; font-weight: 700; padding: 8px 20px; border-radius: 10px; }
+    """
+
+    def label(text, *cls, xalign=0.0):
+        w = Gtk.Label(label=text, xalign=xalign, wrap=True)
+        w.set_wrap_mode(2)
+        for c in cls:
+            w.add_css_class(c)
+        return w
+
+    def steps(items):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.add_css_class("card")
+        for i, s in enumerate(items, 1):
+            row = Gtk.Box(spacing=8)
+            row.append(label(f"{i}.", "step-n"))
+            lab = label(s, "body")
+            lab.set_hexpand(True)
+            row.append(lab)
+            box.append(row)
+        return box
+
+    app = Gtk.Application(application_id="org.rekindle.Install")
+    result = {"start": False}
+
+    def activate(a):
+        prov = Gtk.CssProvider()
+        prov.load_from_data(css)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = Gtk.ApplicationWindow(application=a, title=T["title"])
+        win.add_css_class("rekindle")
+        if Gtk.Settings.get_default().get_property("gtk-application-prefer-dark-theme"):
+            win.add_css_class("dark")
+        win.set_default_size(720, 640)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        win.set_child(outer)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
+                      margin_start=40, margin_end=40, margin_top=30, margin_bottom=10)
+        outer.append(Gtk.ScrolledWindow(child=box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
+
+        model = st.get("model", "Mac")
+        chip = (st.get("chip") or "").upper()
+        top = Gtk.Box(spacing=16)
+        if os.path.exists(LOGO):
+            top.append(Gtk.Image(file=LOGO, pixel_size=56, valign=Gtk.Align.START))
+        head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+        top.append(head)
+        box.append(top)
+
+        buttons = []
+        if page == "plain":
+            head.append(label(T["plain_h"], "hero"))
+            head.append(label(T["plain_t"], "body"))
+            buttons = [("quit", False), ("continue", True)]
+        elif page == "keep":
+            head.append(label(T["keep_h"], "hero"))
+            head.append(label(T["keep_t"].format(model=model, chip=chip,
+                                                 t2=T["keep_t2"] if chip == "T2" else ""), "body"))
+            if chip == "T2":
+                box.append(label(T["t2_note"], "warn"))
+            free = int(st.get("free_bytes") or 0)
+            if free >= MIN_FREE:
+                box.append(label(T["free_ok"].format(size=size_text(free)), "body"))
+                box.append(steps(T["manual"]))
+            else:
+                box.append(label(T["free_no"], "body"))
+                box.append(steps(T["shrink"]))
+                box.append(label(T["then_manual"], "body"))
+                box.append(steps(T["manual"]))
+            if chip != "T2":
+                box.append(label(T["erase_note"], "note"))
+            buttons = [("quit", False), ("continue", True)]
+        elif page == "saved":
+            head.append(label(T["saved_h"], "hero"))
+            head.append(label(T["saved_t"].format(model=model,
+                                                  fdr=T["saved_fdr"] if st.get("fdrdata") else ""), "body"))
+            box.append(label(T["saved_tip"], "note"))
+            buttons = [("quit", False), ("continue", True)]
+        else:
+            head.append(label(T["gone_h"], "hero"))
+            head.append(label(T["gone_t"].format(model=model, t2=T["gone_t2"] if chip == "T2" else ""), "body"))
+            box.append(label(T["gone_fix"], "body"))
+            box.append(steps(T["recovery"]))
+            buttons = [("install_anyway", True), ("quit", False)]
+
+        bar = Gtk.Box(spacing=10, margin_start=40, margin_end=40, margin_bottom=22, margin_top=8)
+        docs = Gtk.LinkButton(uri=DOCS, label=T["docs"], halign=Gtk.Align.START, hexpand=True)
+        bar.append(docs)
+        for key, start in buttons:
+            b = Gtk.Button(label=T[key])
+            if start and key == "continue":
+                b.add_css_class("primary")
+
+            def clicked(_b, s=start):
+                result["start"] = s
+                win.close()
+            b.connect("clicked", clicked)
+            bar.append(b)
+        outer.append(bar)
+        win.present()
+
+    app.connect("activate", activate)
+    app.run([sys.argv[0]])
+    if os.environ.get("REKINDLE_INSTALL_PAGE"):
+        return 0
+    return run_installer(args) if result["start"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+#DEBHELPER#
+if [ "$1" = remove ] || [ "$1" = abort-install ] || [ "$1" = disappear ]; then
+    for f in /usr/share/applications/cutefish-installer.desktop; do
+        dpkg-divert --package rekindle-install-guide --remove --rename --divert "$f.cutefish" "$f"
+    done
+fi
+exit 0

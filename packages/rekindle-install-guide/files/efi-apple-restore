@@ -1,0 +1,3 @@
+#!/bin/sh
+# Nur das Zurückspielen (über pkexec aus rekindle-install, ohne Argumente)
+exec /usr/lib/rekindle/efi-apple-guard restore
