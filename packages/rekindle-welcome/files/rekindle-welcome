@@ -18,14 +18,18 @@ LOGO = "/usr/share/rekindle/logo/rekindle-logo.svg"
 LOGO_DARK = "/usr/share/rekindle/logo/rekindle-logo-dark.svg"
 CRAFT = "/usr/share/applications/ai.storyteller.artcraft-launcher.desktop"
 
-EXTRAS = [  # (Flatpak-ID, Symbol, Name-Schlüssel, Text-Schlüssel)
-    ("org.mozilla.firefox", "firefox", "Firefox", "x_firefox"),
-    ("org.mozilla.Thunderbird", "thunderbird", "Thunderbird", "x_thunderbird"),
-    ("org.libreoffice.LibreOffice", "libreoffice-startcenter", "LibreOffice", "x_libreoffice"),
-    ("org.videolan.VLC", "vlc", "VLC", "x_vlc"),
-    ("com.valvesoftware.Steam", "steam", "Steam", "x_steam"),
-    ("com.usebottles.bottles", "wine", "Bottles", "x_bottles"),
-    ("org.libretro.RetroArch", "applications-games", "RetroArch", "x_retroarch"),
+EXTRAS = [  # (Gruppe, Flatpak-ID, Symbol, Name, Text-Schlüssel)
+    ("g_browser", "org.mozilla.firefox", "firefox", "Firefox", "x_firefox"),
+    ("g_browser", "com.brave.Browser", "com.brave.Browser", "Brave", "x_brave"),
+    ("g_calls", "org.signal.Signal", "org.signal.Signal", "Signal", "x_signal"),
+    ("g_calls", "us.zoom.Zoom", "Zoom", "Zoom", "x_zoom"),
+    ("g_calls", "org.jitsi.jitsi-meet", "org.jitsi.jitsi-meet", "Jitsi Meet", "x_jitsi"),
+    ("g_more", "org.mozilla.Thunderbird", "thunderbird", "Thunderbird", "x_thunderbird"),
+    ("g_more", "org.libreoffice.LibreOffice", "libreoffice-startcenter", "LibreOffice", "x_libreoffice"),
+    ("g_more", "org.videolan.VLC", "vlc", "VLC", "x_vlc"),
+    ("g_more", "com.valvesoftware.Steam", "steam", "Steam", "x_steam"),
+    ("g_more", "com.usebottles.bottles", "wine", "Bottles", "x_bottles"),
+    ("g_more", "org.libretro.RetroArch", "applications-games", "RetroArch", "x_retroarch"),
 ]
 
 TEXT = {
@@ -45,7 +49,12 @@ TEXT = {
         "craft_open": "Open Launcher",
         "install": "Install Selected", "installing": "Installing…", "installed": "Installed",
         "failed": "Failed – try again later in Discover", "queued": "Waiting…",
-        "x_firefox": "Web browser", "x_thunderbird": "Email and calendar",
+        "g_browser": "Browser – Chromium is already installed", "g_calls": "Video Calls",
+        "g_more": "More",
+        "x_firefox": "Full uBlock Origin, Netflix, Firefox Sync",
+        "x_brave": "Like Chromium, with ad blocker, sync and Netflix",
+        "x_signal": "Secure chats and video calls", "x_zoom": "Video meetings",
+        "x_jitsi": "Video call via link, no account needed", "x_thunderbird": "Email and calendar",
         "x_libreoffice": "Office, compatible with Word and Excel", "x_vlc": "Plays every video",
         "x_steam": "Games", "x_bottles": "Run Windows programs", "x_retroarch": "Classic console games",
         "tips": "Good to Know",
@@ -54,6 +63,7 @@ TEXT = {
         "t_switch_pc": "Hold Alt, press Tab repeatedly",
         "t_quit": "Force quit", "t_quit_sub": "Opens the System Monitor",
         "t_discover": "Discover", "t_discover_sub": "The app store, right in the Dock",
+        "t_calls": "Video calls", "t_calls_sub": "Jitsi Meet: just send a link, no account. WhatsApp Web in the Dock gets calls once WhatsApp enables them for your account",
         "t_share": "Share with your phone", "t_share_sub": "Quick Share (Android) and LocalSend (iPhone) are always ready",
         "t_launchpad": "Apps", "t_launchpad_sub": "Click Apps on the left of the Dock",
         "ready": "All Set",
@@ -75,7 +85,12 @@ TEXT = {
         "craft_open": "Launcher öffnen",
         "install": "Auswahl installieren", "installing": "Wird installiert …", "installed": "Installiert",
         "failed": "Fehlgeschlagen – später in Discover erneut versuchen", "queued": "Wartet …",
-        "x_firefox": "Webbrowser", "x_thunderbird": "E-Mail und Kalender",
+        "g_browser": "Browser – Chromium ist schon installiert", "g_calls": "Videoanrufe",
+        "g_more": "Weitere",
+        "x_firefox": "Volles uBlock Origin, Netflix, Firefox-Sync",
+        "x_brave": "Wie Chromium, mit Werbeblocker, Sync und Netflix",
+        "x_signal": "Sichere Chats und Videoanrufe", "x_zoom": "Videokonferenzen",
+        "x_jitsi": "Videoanruf per Link, ohne Konto", "x_thunderbird": "E-Mail und Kalender",
         "x_libreoffice": "Office, kompatibel mit Word und Excel", "x_vlc": "Spielt jedes Video ab",
         "x_steam": "Spiele", "x_bottles": "Windows-Programme ausführen", "x_retroarch": "Klassische Konsolenspiele",
         "tips": "Gut zu wissen",
@@ -84,6 +99,7 @@ TEXT = {
         "t_switch_pc": "Alt halten, mehrmals Tab drücken",
         "t_quit": "Sofort beenden", "t_quit_sub": "Öffnet die Systemüberwachung",
         "t_discover": "Discover", "t_discover_sub": "Der App Store, direkt im Dock",
+        "t_calls": "Videoanrufe", "t_calls_sub": "Jitsi Meet: einfach einen Link schicken, ohne Konto. WhatsApp Web im Dock kann Anrufe, sobald WhatsApp sie für dein Konto freischaltet",
         "t_share": "Mit dem Handy teilen", "t_share_sub": "Quick Share (Android) und LocalSend (iPhone) sind immer bereit",
         "t_launchpad": "Apps", "t_launchpad_sub": "Links im Dock auf „Apps“ klicken",
         "ready": "Alles bereit",
@@ -237,11 +253,18 @@ class Welcome(Gtk.ApplicationWindow):
             b.connect("clicked", lambda *_: self.launch("artcraft-launcher"))
             card.append(b)
             box.append(card)
-        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, min_children_per_line=2,
-                           column_spacing=10, row_spacing=10, homogeneous=True, margin_top=6)
-        box.append(grid)
+        groups = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.append(Gtk.ScrolledWindow(child=groups, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
         self.extras = []
-        for app_id, icon, name, key in EXTRAS:
+        grid = None
+        current = None
+        for group, app_id, icon, name, key in EXTRAS:
+            if group != current:
+                current = group
+                groups.append(label(T[group], "card-title", wrap=False))
+                grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, min_children_per_line=2,
+                                   column_spacing=10, row_spacing=10, homogeneous=True, margin_bottom=8)
+                groups.append(grid)
             row = Gtk.Box(spacing=12)
             row.add_css_class("card")
             check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
@@ -278,6 +301,7 @@ class Welcome(Gtk.ApplicationWindow):
             tips.append(("process-stop", T["t_quit"], T["t_quit_sub"], ["⌘", "⌥", "Esc"]))
         tips.append(("system-software-install", T["t_discover"], T["t_discover_sub"], []))
         tips.append(("view-app-grid-symbolic", T["t_launchpad"], T["t_launchpad_sub"], []))
+        tips.append(("camera-web", T["t_calls"], T["t_calls_sub"], []))
         tips.append(("phone", T["t_share"], T["t_share_sub"], []))
         grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, min_children_per_line=2,
                            column_spacing=12, row_spacing=12, homogeneous=True, margin_top=10)
@@ -295,8 +319,8 @@ class Welcome(Gtk.ApplicationWindow):
                 txt.append(kb)
             card.append(txt)
             grid.append(card)
-        self.tips_grid = grid
-        self.tips_box.append(grid)
+        self.tips_grid = Gtk.ScrolledWindow(child=grid, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.tips_box.append(self.tips_grid)
 
     def page_ready(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, margin_start=56, margin_end=56)

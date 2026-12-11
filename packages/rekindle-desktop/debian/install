@@ -13,3 +13,6 @@ files/systemd/rekindle-hourly.conf usr/lib/systemd/system/plocate-updatedb.timer
 files/ulauncher-autostart usr/lib/rekindle/
 files/skel/.config/ulauncher/settings.json etc/skel/.config/ulauncher/
 files/skel/.config/cutefish/services.conf etc/skel/.config/cutefish/
+files/rekindle-whatsapp.desktop usr/share/applications/
+files/icons/rekindle-whatsapp.svg usr/share/rekindle-desktop/icons/
+files/xdg/mimeapps.list etc/xdg/

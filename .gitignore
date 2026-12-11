@@ -25,3 +25,6 @@ testing/kernel-*/
 packages/rekindle-branding/wallpapers/neu/
 # Build-Logs
 testing/*.log
+
+# Python-Bytecode
+__pycache__/

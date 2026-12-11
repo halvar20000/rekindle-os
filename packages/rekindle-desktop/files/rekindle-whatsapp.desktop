@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=WhatsApp Web
+Comment=WhatsApp chats in Chromium (calls once WhatsApp enables them for your account)
+Comment[de]=WhatsApp-Chats in Chromium (Anrufe, sobald WhatsApp sie für dein Konto freischaltet)
+Exec=/usr/bin/chromium --app=https://web.whatsapp.com/ --no-default-browser-check
+Icon=/usr/share/rekindle-desktop/icons/rekindle-whatsapp.svg
+StartupWMClass=web.whatsapp.com
+Terminal=false
+Categories=Network;InstantMessaging;VideoConference;
+Keywords=whatsapp;chat;video;call;facetime;
+Keywords[de]=WhatsApp;Chat;Video;Anruf;Videoanruf;FaceTime;

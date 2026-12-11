@@ -1,3 +1,17 @@
+rekindle-welcome (0.3) unstable; urgency=medium
+
+  * Tipp Videoanrufe: Jitsi Meet zuerst; WhatsApp-Anrufe erst, wenn WhatsApp sie freischaltet.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 16:00:00 +0100
+
+rekindle-welcome (0.2) unstable; urgency=medium
+
+  * Apps in Gruppen: Browser (Firefox, Brave – Chromium ist vorinstalliert),
+    Videoanrufe (Signal, Zoom, Jitsi Meet – WhatsApp Web im Dock), Weitere.
+  * Tipp „Videoanrufe“; Apps- und Tipps-Seite scrollen bei Bedarf.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 10:00:00 +0100
+
 rekindle-welcome (0.1) unstable; urgency=medium
 
   * Erste Fassung: Begrüßung, Tastenkürzel (Mac/PC), Apps (Flathub-Auswahl,
