@@ -1,0 +1,26 @@
+rekindle-connect (0.3) unstable; urgency=medium
+
+  * Kalender-Abonnements aus Nextcloud (z. B. Google über die iCal-Adresse)
+    werden als schreibgeschützte Abonnements im Cutefish-Kalender angelegt.
+  * Nextcloud-Client nach dem Anlegen des Kontos starten und einmalig in den
+    Autostart eintragen (auch für bestehende Einrichtungen).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 19:00:00 +0100
+
+rekindle-connect (0.2) unstable; urgency=medium
+
+  * Nur beschreibbare Kalender und Adressbücher abgleichen (beim Server
+    erfragt): ohne Geburtstagskalender, nur lesbar geteilte Kalender,
+    Aufgabenlisten und die von Nextcloud erzeugten Adressbücher. Neue
+    Kalender aus Nextcloud kommen automatisch dazu. Nicht mehr abgeglichene
+    Sammlungen werden nach ~/.local/share/rekindle-connect/removed gelegt.
+  * Abgleich über rekindle-connect --sync.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 18:00:00 +0100
+
+rekindle-connect (0.1) unstable; urgency=medium
+
+  * Erste Fassung: Anmeldung (Nextcloud Login Flow v2), Dateien, Kalender und
+    Kontakte (vdirsyncer), Fotos (Immich), Abmelden.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 17:30:00 +0100

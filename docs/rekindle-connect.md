@@ -1,6 +1,6 @@
 # Rekindle Connect – Konzept
 
-Stand: 11.12.2026 · Status: Planung, noch nichts gebaut
+Stand: 11.12.2026 · Status: Schritt 1 in Arbeit – [`rekindle-connect`](../packages/rekindle-connect/) (Anmeldung, Dateien, Kalender, Abonnements, Fotos) läuft auf dem ersten Testgerät
 
 ## Ziel
 

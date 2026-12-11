@@ -1,0 +1,18 @@
+Source: rekindle-connect
+Section: net
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-connect
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-4.0, vdirsyncer, libsecret-tools, gnome-keyring
+Recommends: nextcloud-desktop, chromium
+Description: Rekindle OS: mit dem eigenen Server verbinden (Nextcloud, Immich)
+ Meldet sich über den Nextcloud Login Flow v2 an (App-Passwort im
+ Schlüsselbund) und richtet Dateien (Nextcloud-Client), Kalender und
+ Kontakte (vdirsyncer, Cutefish-Kalender) sowie Fotos (Immich als
+ App-Fenster) ein. Abgleich alle 5 Minuten über einen systemd-Benutzer-Timer.

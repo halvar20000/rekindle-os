@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Rekindle Connect
+Comment=Connect to your own server: files, calendars, contacts, photos
+Comment[de]=Mit deinem eigenen Server verbinden: Dateien, Kalender, Kontakte, Fotos
+Exec=rekindle-connect
+Icon=/usr/share/rekindle/connect/rekindle-connect.svg
+Categories=Settings;Network;
+Keywords=Nextcloud;Cloud;Sync;Calendar;Kalender;Immich;Account;Konto;
+StartupNotify=true

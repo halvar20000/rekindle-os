@@ -1,0 +1,8 @@
+[Unit]
+Description=Rekindle Connect: Kalender und Kontakte mit dem Server abgleichen
+ConditionPathExists=%h/.config/rekindle-connect/account.json
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rekindle-connect --sync

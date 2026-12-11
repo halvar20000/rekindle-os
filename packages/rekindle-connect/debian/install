@@ -1,0 +1,5 @@
+files/rekindle-connect usr/bin/
+files/rekindle-connect.desktop usr/share/applications/
+files/rekindle-connect.svg usr/share/rekindle/connect/
+files/systemd/rekindle-connect-sync.service usr/lib/systemd/user/
+files/systemd/rekindle-connect-sync.timer usr/lib/systemd/user/

@@ -1,0 +1,10 @@
+[Unit]
+Description=Rekindle Connect: regelmäßig abgleichen
+
+[Timer]
+OnStartupSec=1min
+OnUnitActiveSec=5min
+RandomizedDelaySec=20s
+
+[Install]
+WantedBy=timers.target

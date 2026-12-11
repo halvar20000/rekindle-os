@@ -1,0 +1,765 @@
+#!/usr/bin/python3 -I
+# Rekindle Connect – mit dem eigenen Nextcloud-Server verbinden: Anmeldung über den Nextcloud Login Flow v2,
+# App-Passwort im Schlüsselbund, Dateien (Nextcloud-Client), Kalender und Kontakte (vdirsyncer, vdir-Ordner des
+# Cutefish-Kalenders), Fotos (Immich als App-Fenster).
+# GPL-3.0-or-later
+import base64
+import json
+import locale
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+HOME = os.path.expanduser("~")
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config", "rekindle-connect")
+DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share", "rekindle-connect")
+ACCOUNT = CONF + "/account.json"
+VDIR_CONF = CONF + "/vdirsyncer.conf"
+CAL_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share", "cutefish-calendar/calendars")
+CONTACTS_DIR = DATA + "/contacts"
+NC_CONF = HOME + "/.config/Nextcloud"
+NC_DIR = HOME + "/Nextcloud"
+IMMICH_DESKTOP = HOME + "/.local/share/applications/rekindle-immich.desktop"
+ICON = "/usr/share/rekindle/connect/rekindle-connect.svg"
+TIMER = "rekindle-connect-sync.timer"
+SERVICE = "rekindle-connect-sync.service"
+
+TEXT = {
+    "en": {
+        "title": "Rekindle Connect",
+        "intro": "Connect this Mac to your own server – like an Apple ID, but yours. Your files, calendars and "
+                 "contacts then appear on every Rekindle device you connect.",
+        "server": "Nextcloud server", "server_ph": "https://cloud.example.org",
+        "files": "Files (folder “Nextcloud” in your home folder)",
+        "calendars": "Calendars and contacts",
+        "immich": "Immich server for photos (optional)", "immich_ph": "https://photos.example.org",
+        "connect": "Connect", "cancel": "Cancel", "close": "Close",
+        "checking": "Checking the server …",
+        "not_nc": "No Nextcloud found at this address.",
+        "not_immich": "No Immich found at this address.",
+        "neterr": "The server cannot be reached: {e}",
+        "browser_h": "Sign in in your browser",
+        "browser_t": "Your browser shows the Nextcloud sign-in. Log in and click “Grant access”. "
+                     "Rekindle never sees your password.",
+        "reopen": "Open Sign-in Page Again",
+        "setting_up": "Setting up …",
+        "step_secret": "Saving access in the keyring", "step_files": "Setting up files",
+        "step_cal": "Fetching calendars and contacts", "step_immich": "Adding Photos",
+        "secret_err": "The access could not be saved in the keyring. Is the keyring unlocked?",
+        "connected_h": "Connected",
+        "account": "{user} on {server}",
+        "row_files": "Files", "row_cal": "Calendars", "row_contacts": "Contacts", "row_photos": "Photos",
+        "files_on": "Folder “Nextcloud” in your home folder", "files_existing": "Nextcloud client already set up",
+        "off": "Not set up",
+        "cal_n": "{n} calendars", "contacts_n": "{n} address books", "contacts_1": "1 address book", "cal_1": "1 calendar",
+        "last_sync": "Last sync: {t}", "never": "not yet", "sync_failed": "Last sync failed – check the connection.",
+        "sync_now": "Sync Now", "open_photos": "Open Photos", "disconnect": "Disconnect …",
+        "disc_q": "Disconnect from {server}?",
+        "disc_t": "Calendars and contacts from the server are removed from this Mac, and its access is revoked. "
+                  "The files in your “Nextcloud” folder stay on this Mac. Everything on the server stays.",
+        "disc_ok": "Disconnect",
+        "flow_err": "Sign-in failed: {e}",
+        "timeout": "Sign-in was not completed in time.",
+    },
+    "de": {
+        "title": "Rekindle Connect",
+        "intro": "Verbinde diesen Mac mit deinem eigenen Server – wie eine Apple-ID, nur gehört sie dir. Deine "
+                 "Dateien, Kalender und Kontakte sind dann auf jedem Rekindle-Gerät da, das du verbindest.",
+        "server": "Nextcloud-Server", "server_ph": "https://cloud.example.org",
+        "files": "Dateien (Ordner „Nextcloud“ in deinem Benutzerordner)",
+        "calendars": "Kalender und Kontakte",
+        "immich": "Immich-Server für Fotos (optional)", "immich_ph": "https://fotos.example.org",
+        "connect": "Verbinden", "cancel": "Abbrechen", "close": "Schließen",
+        "checking": "Server wird geprüft …",
+        "not_nc": "Unter dieser Adresse wurde keine Nextcloud gefunden.",
+        "not_immich": "Unter dieser Adresse wurde kein Immich gefunden.",
+        "neterr": "Der Server ist nicht erreichbar: {e}",
+        "browser_h": "Im Browser anmelden",
+        "browser_t": "Dein Browser zeigt die Nextcloud-Anmeldung. Melde dich an und klicke auf „Zugriff gewähren“. "
+                     "Rekindle sieht dein Passwort nie.",
+        "reopen": "Anmeldeseite erneut öffnen",
+        "setting_up": "Wird eingerichtet …",
+        "step_secret": "Zugang im Schlüsselbund speichern", "step_files": "Dateien einrichten",
+        "step_cal": "Kalender und Kontakte holen", "step_immich": "Fotos hinzufügen",
+        "secret_err": "Der Zugang konnte nicht im Schlüsselbund gespeichert werden. Ist der Schlüsselbund entsperrt?",
+        "connected_h": "Verbunden",
+        "account": "{user} auf {server}",
+        "row_files": "Dateien", "row_cal": "Kalender", "row_contacts": "Kontakte", "row_photos": "Fotos",
+        "files_on": "Ordner „Nextcloud“ im Benutzerordner", "files_existing": "Nextcloud-Client war schon eingerichtet",
+        "off": "Nicht eingerichtet",
+        "cal_n": "{n} Kalender", "contacts_n": "{n} Adressbücher", "contacts_1": "1 Adressbuch", "cal_1": "1 Kalender",
+        "last_sync": "Zuletzt abgeglichen: {t}", "never": "noch nicht",
+        "sync_failed": "Der letzte Abgleich ist fehlgeschlagen – bitte Verbindung prüfen.",
+        "sync_now": "Jetzt abgleichen", "open_photos": "Fotos öffnen", "disconnect": "Abmelden …",
+        "disc_q": "Von {server} abmelden?",
+        "disc_t": "Kalender und Kontakte vom Server werden von diesem Mac entfernt und der Zugang widerrufen. "
+                  "Die Dateien im Ordner „Nextcloud“ bleiben auf dem Mac. Auf dem Server bleibt alles erhalten.",
+        "disc_ok": "Abmelden",
+        "flow_err": "Anmeldung fehlgeschlagen: {e}",
+        "timeout": "Die Anmeldung wurde nicht rechtzeitig abgeschlossen.",
+    },
+}
+
+
+def lang():
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        v = os.environ.get(var, "")
+        if v:
+            return "de" if v.startswith("de") else "en"
+    return "de" if (locale.getlocale()[0] or "").startswith("de") else "en"
+
+
+T = TEXT[lang()]
+UA = f"Rekindle Connect ({socket.gethostname()})"
+
+
+# ---------- Server ----------
+
+def normalize(url):
+    url = url.strip().rstrip("/")
+    if not url:
+        return ""
+    if "://" not in url:
+        url = "https://" + url
+    for cut in ("/index.php", "/apps/", "/login"):
+        i = url.find(cut, url.find("://") + 3)
+        if i > 0:
+            url = url[:i]
+    return url.rstrip("/")
+
+
+def http(url, data=None, method=None, auth=None, timeout=15):
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode() if data is not None else None,
+                                 method=method, headers={"User-Agent": UA, "Accept": "application/json",
+                                                         "OCS-APIREQUEST": "true"})
+    if auth:
+        req.add_header("Authorization", "Basic " + base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode())
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        body = r.read()
+        return r.status, (json.loads(body) if body.strip() else None)
+
+
+def check_nextcloud(base):
+    try:
+        _, st = http(base + "/status.php")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return T["neterr"].format(e=getattr(e, "reason", e))
+    return None if isinstance(st, dict) and st.get("installed") else T["not_nc"]
+
+
+def check_immich(base):
+    try:
+        _, st = http(base + "/api/server/ping")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return T["neterr"].format(e=getattr(e, "reason", e))
+    return None if isinstance(st, dict) and st.get("res") == "pong" else T["not_immich"]
+
+
+# ---------- Schlüsselbund ----------
+
+def secret_store(login, server, password):
+    p = subprocess.run(["secret-tool", "store", "--label", f"Rekindle Connect ({server})",
+                        "service", "rekindle-connect", "account", login],
+                       input=password.encode(), capture_output=True, timeout=60)
+    return p.returncode == 0
+
+
+def secret_lookup(login):
+    p = subprocess.run(["secret-tool", "lookup", "service", "rekindle-connect", "account", login],
+                       capture_output=True, timeout=60)
+    return p.stdout.decode().strip() if p.returncode == 0 else None
+
+
+def secret_clear(login):
+    subprocess.run(["secret-tool", "clear", "service", "rekindle-connect", "account", login],
+                   capture_output=True, timeout=60)
+
+
+# ---------- Einrichtung ----------
+
+def load_account():
+    try:
+        with open(ACCOUNT) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save_account(acc):
+    os.makedirs(CONF, mode=0o700, exist_ok=True)
+    tmp = ACCOUNT + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(acc, f, indent=2)
+    os.replace(tmp, ACCOUNT)
+
+
+def q(s):
+    return json.dumps(s)
+
+
+def write_vdirsyncer(acc, cals, books):
+    fetch = q(["command", "secret-tool", "lookup", "service", "rekindle-connect", "account", acc["login"]])
+    dav = acc["server"] + "/remote.php/dav/"
+    os.makedirs(CONF, mode=0o700, exist_ok=True)
+    os.makedirs(DATA + "/vdirsyncer", mode=0o700, exist_ok=True)
+    conf = f"""# Von Rekindle Connect erzeugt – wird beim nächsten Verbinden überschrieben.
+[general]
+status_path = {q(DATA + "/vdirsyncer/status/")}
+
+[pair calendars]
+a = "calendars_server"
+b = "calendars_local"
+collections = {q(cals)}
+metadata = ["displayname", "color"]
+conflict_resolution = "a wins"
+
+[storage calendars_server]
+type = "caldav"
+url = {q(dav)}
+username = {q(acc["login"])}
+password.fetch = {fetch}
+item_types = ["VEVENT"]
+
+[storage calendars_local]
+type = "filesystem"
+path = {q(CAL_DIR + "/")}
+fileext = ".ics"
+
+[pair contacts]
+a = "contacts_server"
+b = "contacts_local"
+collections = {q(books)}
+metadata = ["displayname"]
+conflict_resolution = "a wins"
+
+[storage contacts_server]
+type = "carddav"
+url = {q(dav)}
+username = {q(acc["login"])}
+password.fetch = {fetch}
+
+[storage contacts_local]
+type = "filesystem"
+path = {q(CONTACTS_DIR + "/")}
+fileext = ".vcf"
+"""
+    with open(VDIR_CONF, "w") as f:
+        f.write(conf)
+
+
+def vdirsyncer(*args, input_text=None, timeout=600):
+    return subprocess.run(["vdirsyncer", "-c", VDIR_CONF, *args], input=input_text, text=True,
+                          capture_output=True, timeout=timeout)
+
+
+DAV = "{DAV:}"
+CAL = "{urn:ietf:params:xml:ns:caldav}"
+CARD = "{urn:ietf:params:xml:ns:carddav}"
+CS = "{http://calendarserver.org/ns/}"
+APPLE = "{http://apple.com/ns/ical/}"
+PROPFIND = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" '
+            b'xmlns:cs="http://calendarserver.org/ns/" xmlns:a="http://apple.com/ns/ical/">'
+            b'<d:prop><d:resourcetype/><d:current-user-privilege-set/><c:supported-calendar-component-set/>'
+            b'<d:displayname/><a:calendar-color/><cs:source/></d:prop></d:propfind>')
+
+
+def propfind(url, auth):
+    req = urllib.request.Request(url, data=PROPFIND, method="PROPFIND",
+                                 headers={"User-Agent": UA, "Depth": "1", "Content-Type": "application/xml"})
+    req.add_header("Authorization", "Basic " + base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode())
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return ET.fromstring(r.read())
+
+
+def writable_collections(acc, password, kind, subs=None):
+    """Nur Sammlungen, in die der Benutzer schreiben darf: Der Geburtstagskalender, nur lesbar geteilte
+    Kalender und die von Nextcloud erzeugten Adressbücher (z-…) bleiben draußen. Kalender-Abonnements
+    (z. B. Google über die iCal-Adresse) landen in subs."""
+    user = urllib.parse.quote(acc["login"])
+    url = acc["server"] + (f"/remote.php/dav/calendars/{user}/" if kind == "cal"
+                           else f"/remote.php/dav/addressbooks/users/{user}/")
+    names = []
+    for resp in propfind(url, (acc["login"], password)).iter(DAV + "response"):
+        href = resp.findtext(DAV + "href") or ""
+        name = urllib.parse.unquote(href.rstrip("/").rsplit("/", 1)[-1])
+        rtype = resp.find(f".//{DAV}resourcetype")
+        if rtype is None:
+            continue
+        if kind == "cal" and subs is not None and rtype.find(CS + "subscribed") is not None:
+            source = (resp.findtext(f".//{CS}source/{DAV}href") or resp.findtext(f".//{CS}source") or "").strip()
+            if source.lower().startswith(("webcal://", "webcals://")):
+                source = "https://" + source.split("://", 1)[1]
+            if source.lower().startswith(("https://", "http://")) and name and "/" not in name:
+                subs[name] = {"url": source, "name": (resp.findtext(f".//{DAV}displayname") or name).strip(),
+                              "color": (resp.findtext(f".//{APPLE}calendar-color") or "").strip()[:7]}
+            continue
+        if rtype.find(CAL + "calendar" if kind == "cal" else CARD + "addressbook") is None:
+            continue
+        privs = {p.tag for p in resp.findall(f".//{DAV}privilege/*")}
+        if not privs & {DAV + "write", DAV + "write-content", DAV + "all"}:
+            continue
+        if kind == "cal":
+            comps = [c.get("name") for c in resp.findall(f".//{CAL}comp")]
+            if (comps and "VEVENT" not in comps) or name == "contact_birthdays":
+                continue
+        elif name.startswith("z-"):
+            continue
+        if name and "/" not in name and not name.startswith("."):
+            names.append(name)
+    return sorted(set(names))
+
+
+def park(path):
+    """Eine nicht mehr abgeglichene Sammlung nicht löschen, sondern beiseitelegen."""
+    if not os.path.isdir(path):
+        return
+    dest = os.path.join(DATA, "removed", time.strftime("%Y%m%d-%H%M%S-") + os.path.basename(path))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    shutil.move(path, dest)
+
+
+def sync(acc, password=None, initial=False):
+    """Sammlungen beim Server erfragen, Konfiguration bei Änderung neu schreiben, dann abgleichen."""
+    password = password or secret_lookup(acc["login"])
+    os.makedirs(CAL_DIR, exist_ok=True)
+    os.makedirs(CONTACTS_DIR, exist_ok=True)
+    subs = {}
+    try:
+        cals = writable_collections(acc, password, "cal", subs)
+        books = writable_collections(acc, password, "card")
+    except (urllib.error.URLError, OSError, ValueError, ET.ParseError, TypeError):
+        cals = books = subs = None
+    if subs is not None:
+        sync_subscriptions(acc, subs)
+        save_account(acc)
+    if cals is not None and (initial or cals != acc.get("calendars") or books != acc.get("books")
+                             or not os.path.exists(VDIR_CONF)):
+        for c in set(acc.get("calendars") or []) - set(cals):
+            park(os.path.join(CAL_DIR, c))
+        for b in set(os.listdir(CONTACTS_DIR)) - set(books):  # der Kontakte-Ordner gehört ganz Rekindle Connect
+            park(os.path.join(CONTACTS_DIR, b))
+        write_vdirsyncer(acc, cals, books)
+        acc["calendars"], acc["books"] = cals, books
+        save_account(acc)
+        vdirsyncer("discover", input_text="y\n" * 200)
+    if not os.path.exists(VDIR_CONF):
+        return 1
+    p = vdirsyncer("sync")
+    sys.stderr.write(p.stdout + p.stderr)
+    m = vdirsyncer("metasync")
+    sys.stderr.write(m.stdout + m.stderr)
+    acc["sync_ok"] = p.returncode == 0
+    return p.returncode
+
+
+SUB_PREFIX = "nextcloud-abo-"
+
+
+def sync_subscriptions(acc, subs):
+    """Nextcloud-Abonnements als Abonnements des Cutefish-Kalenders anlegen: Der Kalender holt sie selbst
+    (alle paar Stunden) und zeigt sie schreibgeschützt."""
+    known = acc.get("subscriptions") or {}
+    for name, info in subs.items():
+        path = os.path.join(CAL_DIR, SUB_PREFIX + name)
+        if known.get(name) == info["url"] and os.path.isdir(path):
+            continue
+        os.makedirs(path, exist_ok=True)
+        url = info["url"].replace("\\", "\\\\").replace('"', '\\"')
+        with open(path + "/subscription", "w") as f:  # INI wie base::Settings; zuerst, damit nie beschreibbar
+            f.write(f'[General]\netag=\nfetched=0\nlastModified=\nrefreshSeconds=0\nurl="{url}"\n')
+        with open(path + "/displayname", "w") as f:
+            f.write(info["name"] + "\n")
+        if info["color"].startswith("#"):
+            with open(path + "/color", "w") as f:
+                f.write(info["color"] + "\n")
+        known[name] = info["url"]
+    for name in list(known):
+        if name not in subs:
+            shutil.rmtree(os.path.join(CAL_DIR, SUB_PREFIX + name), ignore_errors=True)  # nur Kopie vom Netz
+            del known[name]
+    acc["subscriptions"] = known
+
+
+def ensure_autostart(acc):
+    """Nextcloud-Client beim Anmelden starten (einmal eintragen; schaltet der Benutzer es im Client ab,
+    bleibt es aus)."""
+    if acc.get("files") != "rekindle" or acc.get("autostart"):
+        return
+    path = HOME + "/.config/autostart/com.nextcloud.desktopclient.nextcloud.desktop"
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write("[Desktop Entry]\nType=Application\nName=Nextcloud\nExec=/usr/bin/nextcloud --background\n"
+                    "Icon=Nextcloud\nTerminal=false\nX-GNOME-Autostart-Delay=10\n")
+    acc["autostart"] = True
+
+
+def setup_calendars(acc, password):
+    sync(acc, password, initial=True)
+    subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+    subprocess.run(["systemctl", "--user", "enable", "--now", TIMER], capture_output=True)
+
+
+def setup_files(acc, password):
+    if os.path.exists(NC_CONF + "/nextcloud.cfg"):
+        acc["files"] = "existing"
+        return
+    if not shutil.which("nextcloud"):
+        acc["files"] = None
+        return
+    os.makedirs(NC_DIR, exist_ok=True)
+    # Der Client legt das Konto an, startet die Synchronisierung und trägt sich in den Autostart ein.
+    # Mit diesen Angaben legt der Client nur das Konto an und beendet sich; danach normal starten.
+    p = subprocess.Popen(["nextcloud", "--serverurl", acc["server"], "--userid", acc["login"],
+                          "--apppassword", password, "--localdirpath", NC_DIR, "--isvfsenabled", "0"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        p.wait(timeout=90)
+    except subprocess.TimeoutExpired:
+        pass
+    if subprocess.run(["pgrep", "-x", "nextcloud"], capture_output=True).returncode != 0:
+        subprocess.Popen(["nextcloud", "--background"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    acc["files"] = "rekindle"
+    ensure_autostart(acc)
+
+
+def setup_immich(acc):
+    url = acc.get("immich")
+    if not url:
+        return
+    os.makedirs(os.path.dirname(IMMICH_DESKTOP), exist_ok=True)
+    name = "Fotos" if lang() == "de" else "Photos"
+    with open(IMMICH_DESKTOP, "w") as f:
+        f.write(f"""[Desktop Entry]
+Type=Application
+Name={name}
+Comment=Immich ({url})
+Exec=/usr/bin/chromium --app={url}/ --no-default-browser-check
+Icon=folder-pictures
+Categories=Graphics;Photography;
+StartupWMClass={urllib.parse.urlparse(url).netloc}
+""")
+
+
+def disconnect(acc):
+    password = secret_lookup(acc["login"])
+    subprocess.run(["systemctl", "--user", "disable", "--now", TIMER], capture_output=True)
+    if acc.get("files") == "rekindle":
+        subprocess.run(["pkill", "-x", "nextcloud"], capture_output=True)
+        time.sleep(1)
+        shutil.rmtree(NC_CONF, ignore_errors=True)
+        for f in ("com.nextcloud.desktopclient.nextcloud.desktop", "Nextcloud.desktop"):
+            try:
+                os.remove(HOME + "/.config/autostart/" + f)
+            except OSError:
+                pass
+    for name in acc.get("subscriptions") or {}:
+        shutil.rmtree(os.path.join(CAL_DIR, SUB_PREFIX + name), ignore_errors=True)
+    for c in acc.get("calendars", []):
+        if c and "/" not in c and c not in (".", ".."):
+            shutil.rmtree(os.path.join(CAL_DIR, c), ignore_errors=True)
+    shutil.rmtree(CONTACTS_DIR, ignore_errors=True)
+    shutil.rmtree(DATA + "/vdirsyncer", ignore_errors=True)
+    for f in (VDIR_CONF, IMMICH_DESKTOP, ACCOUNT):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    if password:
+        try:
+            http(acc["server"] + "/ocs/v2.php/core/apppassword", method="DELETE",
+                 auth=(acc["login"], password), timeout=10)
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
+    secret_clear(acc["login"])
+
+
+def sync_state():
+    p = subprocess.run(["systemctl", "--user", "show", SERVICE, "-p", "Result", "-p",
+                        "ExecMainExitTimestamp", "--value"], capture_output=True, text=True)
+    lines = (p.stdout.strip().splitlines() + ["", ""])[:2]
+    return lines[0], lines[1]
+
+
+def plural(key, n):
+    return T[key + "_1"] if n == 1 else T[key + "_n"].format(n=n)
+
+
+def count_dirs(path):
+    try:
+        return sum(1 for d in os.listdir(path) if os.path.isdir(os.path.join(path, d)))
+    except OSError:
+        return 0
+
+
+# ---------- Oberfläche ----------
+
+def main():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+
+    css = b"""
+    window.rekindle { background: #FAF8F5; color: #1C1917; }
+    window.rekindle.dark { background: #1C1917; color: #F5F5F4; }
+    .hero { font-size: 22pt; font-weight: 700; }
+    .body { font-size: 11.5pt; }
+    .note { font-size: 10pt; opacity: 0.7; }
+    .err { color: #B91C1C; font-weight: 600; }
+    .card { padding: 6px 16px; border-radius: 12px; background: alpha(currentColor, 0.05); }
+    .rowname { font-weight: 600; }
+    button.primary { background: #EA580C; color: white; font-weight: 700; padding: 8px 20px; border-radius: 10px; }
+    """
+
+    def label(text, *cls, xalign=0.0):
+        w = Gtk.Label(label=text, xalign=xalign, wrap=True)
+        for c in cls:
+            w.add_css_class(c)
+        return w
+
+    def ui(fn, *a):
+        GLib.idle_add(lambda: (fn(*a), False)[1])
+
+    class Win(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title=T["title"])
+            self.add_css_class("rekindle")
+            if Gtk.Settings.get_default().get_property("gtk-application-prefer-dark-theme"):
+                self.add_css_class("dark")
+            self.set_default_size(620, 560)
+            self.cancelled = False
+            self.login_url = None
+            acc = load_account()
+            self.show_status(acc) if acc else self.show_connect()
+
+        def frame(self, heading, text=None):
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_start=36, margin_end=36,
+                          margin_top=28, margin_bottom=10)
+            top = Gtk.Box(spacing=16)
+            if os.path.exists(ICON):
+                top.append(Gtk.Image(file=ICON, pixel_size=56, valign=Gtk.Align.START))
+            head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+            head.append(label(heading, "hero"))
+            if text:
+                head.append(label(text, "body"))
+            top.append(head)
+            box.append(top)
+            outer.append(Gtk.ScrolledWindow(child=box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
+            bar = Gtk.Box(spacing=10, margin_start=36, margin_end=36, margin_bottom=22, margin_top=8,
+                          halign=Gtk.Align.END)
+            outer.append(bar)
+            self.set_child(outer)
+            return box, bar
+
+        def button(self, bar, text, cb, primary=False):
+            b = Gtk.Button(label=text)
+            if primary:
+                b.add_css_class("primary")
+            b.connect("clicked", lambda _b: cb())
+            bar.append(b)
+            return b
+
+        # --- Verbinden ---
+        def show_connect(self, error=None, server="", immich=""):
+            box, bar = self.frame(T["title"], T["intro"])
+            box.append(label(T["server"], "rowname"))
+            self.e_server = Gtk.Entry(placeholder_text=T["server_ph"], text=server)
+            box.append(self.e_server)
+            self.c_files = Gtk.CheckButton(label=T["files"], active=bool(shutil.which("nextcloud")),
+                                           sensitive=bool(shutil.which("nextcloud")))
+            self.c_cal = Gtk.CheckButton(label=T["calendars"], active=True)
+            box.append(self.c_files)
+            box.append(self.c_cal)
+            box.append(label(T["immich"], "rowname"))
+            self.e_immich = Gtk.Entry(placeholder_text=T["immich_ph"], text=immich)
+            box.append(self.e_immich)
+            self.msg = label(error or "", "err")
+            box.append(self.msg)
+            self.button(bar, T["close"], self.close)
+            self.b_connect = self.button(bar, T["connect"], self.on_connect, primary=True)
+            self.e_server.connect("activate", lambda _e: self.on_connect())
+
+        def on_connect(self):
+            server, immich = normalize(self.e_server.get_text()), normalize(self.e_immich.get_text())
+            if not server:
+                return
+            self.opts = {"files": self.c_files.get_active(), "cal": self.c_cal.get_active()}
+            self.b_connect.set_sensitive(False)
+            self.msg.remove_css_class("err")
+            self.msg.set_label(T["checking"])
+            self.cancelled = False
+
+            def work():
+                err = check_nextcloud(server) or (immich and check_immich(immich))
+                if err:
+                    return ui(self.show_connect, err, server, immich)
+                try:
+                    _, flow = http(server + "/index.php/login/v2", data={})
+                except (urllib.error.URLError, OSError, ValueError) as e:
+                    return ui(self.show_connect, T["flow_err"].format(e=getattr(e, "reason", e)), server, immich)
+                self.login_url = flow["login"]
+                ui(self.show_browser)
+                ui(self.open_login)
+                end = time.monotonic() + 20 * 60
+                while not self.cancelled and time.monotonic() < end:
+                    time.sleep(2)
+                    try:
+                        status, res = http(flow["poll"]["endpoint"], data={"token": flow["poll"]["token"]})
+                    except urllib.error.HTTPError as e:
+                        if e.code == 404:
+                            continue
+                        return ui(self.show_connect, T["flow_err"].format(e=e), server, immich)
+                    except (urllib.error.URLError, OSError, ValueError):
+                        continue
+                    if status == 200 and res and res.get("appPassword"):
+                        acc = {"server": server, "login": res["loginName"], "immich": immich or None}
+                        return ui(self.do_setup, acc, res["appPassword"])
+                if not self.cancelled:
+                    ui(self.show_connect, T["timeout"], server, immich)
+            threading.Thread(target=work, daemon=True).start()
+
+        def open_login(self):
+            Gio.AppInfo.launch_default_for_uri(self.login_url, None)
+
+        def show_browser(self):
+            box, bar = self.frame(T["browser_h"], T["browser_t"])
+            sp = Gtk.Spinner(spinning=True, halign=Gtk.Align.CENTER, margin_top=20)
+            sp.set_size_request(32, 32)
+            box.append(sp)
+            self.button(bar, T["cancel"], self.on_cancel)
+            self.button(bar, T["reopen"], self.open_login)
+
+        def on_cancel(self):
+            self.cancelled = True
+            self.show_connect(server=self.e_server.get_text() if hasattr(self, "e_server") else "")
+
+        # --- Einrichten ---
+        def do_setup(self, acc, password):
+            box, bar = self.frame(T["setting_up"])
+            self.steps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.append(self.steps)
+            opts = self.opts
+
+            def step(text):
+                ui(lambda: self.steps.append(label("•  " + text, "body")))
+
+            def work():
+                step(T["step_secret"])
+                if not secret_store(acc["login"], acc["server"], password):
+                    return ui(self.show_connect, T["secret_err"], acc["server"], acc.get("immich") or "")
+                acc["files"] = None
+                acc["calendars"] = []
+                save_account(acc)
+                if opts["files"]:
+                    step(T["step_files"])
+                    setup_files(acc, password)
+                if opts["cal"]:
+                    step(T["step_cal"])
+                    setup_calendars(acc, password)
+                if acc.get("immich"):
+                    step(T["step_immich"])
+                    setup_immich(acc)
+                save_account(acc)
+                ui(self.show_status, acc)
+            threading.Thread(target=work, daemon=True).start()
+
+        # --- Status ---
+        def show_status(self, acc):
+            host = urllib.parse.urlparse(acc["server"]).netloc
+            box, bar = self.frame(T["connected_h"], T["account"].format(user=acc["login"], server=host))
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+            card.add_css_class("card")
+            synced = os.path.exists(VDIR_CONF)
+            rows = [
+                (T["row_files"], T["files_on"] if acc.get("files") == "rekindle" else
+                 T["files_existing"] if acc.get("files") == "existing" else T["off"]),
+                (T["row_cal"], plural("cal", len(acc.get("calendars", []))) if synced else T["off"]),
+                (T["row_contacts"], plural("contacts", len(acc.get("books") or [])) if synced else T["off"]),
+                (T["row_photos"], urllib.parse.urlparse(acc["immich"]).netloc if acc.get("immich") else T["off"]),
+            ]
+            for name, value in rows:
+                r = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8)
+                r.append(label(name, "rowname"))
+                v = label(value, "body", xalign=1.0)
+                v.set_hexpand(True)
+                r.append(v)
+                card.append(r)
+            box.append(card)
+            if synced:
+                result, ts = sync_state()
+                box.append(label(T["last_sync"].format(t=ts or T["never"]), "note"))
+                if (result and result != "success") or (not ts and acc.get("sync_ok") is False):
+                    box.append(label(T["sync_failed"], "err"))
+            bar.set_halign(Gtk.Align.FILL)
+            d = self.button(bar, T["disconnect"], lambda: self.ask_disconnect(acc))
+            d.set_hexpand(True)
+            d.set_halign(Gtk.Align.START)
+            if acc.get("immich") and os.path.exists(IMMICH_DESKTOP):
+                self.button(bar, T["open_photos"], lambda: subprocess.Popen(
+                    ["/usr/bin/chromium", f"--app={acc['immich']}/", "--no-default-browser-check"],
+                    start_new_session=True))
+            if synced:
+                self.button(bar, T["sync_now"], lambda: self.sync_now(acc))
+            self.button(bar, T["close"], self.close, primary=True)
+
+        def sync_now(self, acc):
+            def work():
+                subprocess.run(["systemctl", "--user", "start", SERVICE], capture_output=True, timeout=900)
+                ui(self.show_status, acc)
+            self.frame(T["setting_up"])
+            threading.Thread(target=work, daemon=True).start()
+
+        def ask_disconnect(self, acc):
+            host = urllib.parse.urlparse(acc["server"]).netloc
+            dlg = Gtk.AlertDialog(message=T["disc_q"].format(server=host), detail=T["disc_t"],
+                                  buttons=[T["cancel"], T["disc_ok"]], cancel_button=0, default_button=0)
+
+            def done(d, res):
+                try:
+                    if d.choose_finish(res) != 1:
+                        return
+                except GLib.Error:
+                    return
+                self.frame(T["setting_up"])
+                threading.Thread(target=lambda: (disconnect(acc), ui(self.show_connect)), daemon=True).start()
+            dlg.choose(self, None, done)
+
+    app = Gtk.Application(application_id="org.rekindle.Connect")
+
+    def activate(a):
+        if a.get_active_window():
+            a.get_active_window().present()
+            return
+        prov = Gtk.CssProvider()
+        prov.load_from_data(css)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Win(a).present()
+
+    app.connect("activate", activate)
+    return app.run([sys.argv[0]])
+
+
+def main_sync():
+    acc = load_account()
+    if not acc:
+        return 0
+    ensure_autostart(acc)
+    rc = sync(acc)
+    save_account(acc)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main_sync() if "--sync" in sys.argv[1:] else main())
