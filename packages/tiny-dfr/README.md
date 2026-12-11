@@ -15,4 +15,11 @@ apt-get build-dep -y . && dpkg-buildpackage -us -uc -b
 
 `rekindle-keyd-fn.diff` (ab +rekindle2): Mit den Mac-Tastenkürzeln greift keyd die Tastatur exklusiv und
 gibt Fn als Code 254 (KEYD_FN) aus statt KEY_FN. tiny-dfr nimmt beide, sonst erscheinen F1–F12 nie.
-In die Bauanleitung oben gehört dann auch: `echo rekindle-keyd-fn.diff >> debian/patches/series`.
+Das allein reicht aber nicht: libinput verwirft Codes oberhalb von KEY_MICMUTE (248), Code 254 kommt also nie an.
+
+`rekindle-keyd-fn-evdev.diff` (ab +rekindle3; Ursache auf dem 13,2 mit `keyd.rvaiya monitor` gefunden, Fix dort am 11.12.2026 bestätigt, ⌘-Kürzel unverändert): tiny-dfr öffnet
+„keyd virtual keyboard“ zusätzlich direkt (nur lesen, kein Grab, Gruppe `input` reicht nach dem Rechteabbau),
+sobald libinput das Gerät meldet, und schaltet bei Code 254 auf die F-Tasten-Ebene.
+
+In die Bauanleitung oben gehört dann auch:
+`printf 'rekindle-keyd-fn.diff\nrekindle-keyd-fn-evdev.diff\n' >> debian/patches/series`.
