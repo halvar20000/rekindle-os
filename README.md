@@ -15,24 +15,35 @@ Mac-Hardware ohne Bastelei funktioniert. Für Macs, die Apple nicht mehr mit Upd
 3. **Sicher neben macOS**: Der Installer löscht nie die Mac-Firmware-Dateien auf der
    EFI-Partition (`EFI/APPLE`, auf T1-Macs nötig für Touch Bar und Kamera), prüft vorher und
    sichert sie auf Wunsch.
-4. **Extras optional**: Steam, Windows-Apps, Android-Apps, Emulatoren und die ArtCraft-Suite
-   lassen sich per Klick nachinstallieren, sind aber nicht vorinstalliert.
+4. **Extras per Klick**: Das Willkommensfenster bietet Firefox, Brave, Signal, Zoom, Jitsi Meet,
+   LibreOffice, Steam, Bottles (Windows-Apps), RetroArch und mehr aus Flathub an. Der ArtCraft
+   Launcher für die Craft-Apps ist vorinstalliert, die Apps selbst wählt man darin aus.
 
 ## Stand
 
-**Phase 1: Basis auswählen.** Cutefish (Debian 13) und KDE Plasma im Mac-Stil werden live auf
-den Testgeräten verglichen, siehe [`testing/TESTPLAN.md`](testing/TESTPLAN.md).
+Basis ist **Cutefish auf Debian 13 (trixie)**, eingefroren auf einen geprüften Stand
+([`packages/cutefish-freeze`](packages/cutefish-freeze)). Das Installations-ISO entsteht mit
+[`tools/build-iso.sh`](tools/build-iso.sh); nach der Installation erkennt `rekindle-hwsetup` das
+Mac-Modell und richtet die passende Hardware-Unterstützung ein.
+
+| Bereich | Stand |
+|---|---|
+| Bedienung | ⌘-Tastenkürzel (keyd), ⌘Leertaste-Suche (Ulauncher), Dock mit Discover, Willkommensfenster |
+| Apps | Discover mit Flathub, Chromium als Standardbrowser, WhatsApp Web als App, Quick Share und LocalSend |
+| MacBook Pro mit T1 (2016/17) | Touch Bar mit Fn → F1–F12, Touch ID (sudo, Sperrbildschirm, Admin-Dialoge; App zum Anlernen), Ton (CS8409), WLAN im Mesh-Netz, Ruhezustand mit Sperre |
+| Ältere Intel-Macs | WLAN (Broadcom), FaceTime-HD-Kamera, Bluetooth-Workarounds |
+| T2-Macs (2018–2020) | noch nicht unterstützt, in Vorbereitung |
+
+Getestet auf MacBookPro11,5 (15" 2015) und MacBookPro13,2 (13" 2016, Touch Bar/T1).
 Hardware-Bestandsaufnahme mit [`testing/mac-hw-check.sh`](testing/mac-hw-check.sh)
 (nur lesend, Bericht ohne Seriennummer).
 
-Testgeräte: MacBookPro11,5 (15" 2015), MacBookPro13,2 (13" 2016, Touch Bar/T1),
-MacPro5,1, iMac 27" Retina 5K.
+Rekindle OS ist in Entwicklung; es gibt noch kein öffentliches ISO.
 
 ## Altbestand
 
 `recipes/`, `files/` und `.github/` stammen aus dem Vorgängerkonzept (Bazzite-basierte
-Gaming-Distro „PolyOS“). Sie werden nach der Basis-Entscheidung umgebaut; Teile davon
-(Willkommens-Dialog, ArtCraft-Installation, Emulator-Liste) werden zu den optionalen Extras.
+Gaming-Distro „PolyOS“) und werden nicht mehr verwendet.
 
 ## Lizenz
 
