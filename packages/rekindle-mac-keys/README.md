@@ -12,6 +12,7 @@ Mac-Tastenkürzel mit der Cmd-Taste über [keyd](https://github.com/rvaiya/keyd)
 | ⌘⌥Esc | Systemmonitor über `/usr/lib/rekindle/force-quit` → `busctl --user call org.cutefish.AppRuntime … launchApplication` | wie „Programme sofort beenden“ |
 | ⌘Tab, ⌘⇧Tab | Alt+Tab (gehalten), Alt+Umschalt+Tab | Programmwechsel wie am Mac |
 | ⌘← ⌘→ / ⌘↑ ⌘↓ | Pos1 / Ende, Strg+Pos1 / Strg+Ende | |
+| ⌘⇧3 / ⌘⇧4 / ⌘⇧5 | Bildschirmfoto ganz / Bereich / Aufnahmeleiste über `/usr/lib/rekindle/screenshot` → `performAction` von `org.cutefish.Shortcuts1` | mit ⌃ zusätzlich in die Zwischenablage; die eingebauten Compositor-Kürzel kamen am MacBook nicht an |
 | ⌘⌫ | Umschalt+Pos1 (Zeilenanfang markieren) | |
 
 Alle anderen ⌘-Kombinationen gehen unverändert durch (Kürzel der Oberfläche).

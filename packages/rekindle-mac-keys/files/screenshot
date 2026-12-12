@@ -1,0 +1,10 @@
+#!/bin/sh
+# Rekindle: ⌘⇧3/4/5 (mit ⌃: in die Zwischenablage) -> Bildschirmfoto-Aktion des Compositors.
+# keyd ruft das Skript als root auf; die Aktion geht über den Sitzungsbus der angemeldeten Person.
+case "$1" in
+    take-screenshot|take-screenshot-to-clipboard|take-partial-screenshot|\
+    take-partial-screenshot-to-clipboard|start-capture-mode) ;;
+    *) exit 1 ;;
+esac
+exec /usr/lib/rekindle/as-user gdbus call --session --dest org.cutefish.Shortcuts1 \
+    --object-path /org/cutefish/Shortcuts1 --method org.cutefish.Shortcuts1.performAction "$1"

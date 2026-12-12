@@ -3,3 +3,4 @@ files/rekindle-keys usr/bin/
 files/spotlight usr/lib/rekindle/
 files/as-user usr/lib/rekindle/
 files/force-quit usr/lib/rekindle/
+files/screenshot usr/lib/rekindle/
