@@ -8,6 +8,6 @@ Comment[de]=Übersicht über Hardware und System (KDE Infozentrum)
 Comment[fr]=Aperçu du matériel et du système (KDE Info Center)
 Exec=kinfocenter
 TryExec=kinfocenter
-Icon=hwinfo
+Icon=/usr/share/rekindle-desktop/icons/rekindle-systeminfo.svg
 Categories=Qt;System;
 Keywords=system;hardware;info;cpu;memory;
