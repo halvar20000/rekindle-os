@@ -159,6 +159,14 @@ tr:last-child td { border-bottom: 0; }
 .status { display: inline-flex; align-items: center; gap: .4rem; font-weight: 700; white-space: nowrap; }
 .status::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: currentColor; }
 .status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.no { color: var(--no); }
+.status.plan { color: #93c5fd; } .status.idea { color: var(--ash); }
+.status.idea::before { background: none; border: 2px solid currentColor; }
+
+/* Roadmap */
+.legend { display: flex; flex-wrap: wrap; gap: 1.2rem; margin-top: .6rem !important; }
+h2.phase { margin-top: 3.5rem; }
+.phase-no { display: block; font-size: .8rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--amber); margin-bottom: .3rem; }
+h2.phase + .section-intro { margin-bottom: 1.5rem; }
 
 /* Download */
 .dl-card { background: linear-gradient(160deg, #2c211b, var(--coal-2)); border: 1px solid #ea580c44; border-radius: 22px; padding: 2rem; }
