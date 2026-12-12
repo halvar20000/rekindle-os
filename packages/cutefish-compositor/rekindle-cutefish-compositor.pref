@@ -1,0 +1,6 @@
+# Rekindle: eigene Fassung von cutefish-compositor behalten (Vorschaubild nach Bildschirmfotos).
+# Fassungen aus dem Cutefish-Archiv bekommen Priorität 50 (< 100 = installierte Fassung),
+# ersetzen sie also nicht, bis Rekindle eine neue Fassung baut (build.sh).
+Package: cutefish-compositor
+Pin: origin download.cutefish.org
+Pin-Priority: 50

@@ -7,7 +7,7 @@ set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 BASE=https://download.cutefish.org/debian
 SUITE=trixie-nightly
-OWN="cutefish-settings cutefish-terminal cutefish-installer"   # baut Rekindle selbst (+rekindle1)
+OWN="cutefish-settings cutefish-terminal cutefish-installer cutefish-compositor"   # baut Rekindle selbst (+rekindle1)
 OUT=$REPO/testing/pkg/cutefish-freeze
 LIST=$REPO/packages/cutefish-freeze/FREEZE.txt
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT

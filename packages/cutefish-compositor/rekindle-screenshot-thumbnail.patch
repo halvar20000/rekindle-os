@@ -1,0 +1,536 @@
+--- a/src/shell/components.cmake
++++ b/src/shell/components.cmake
+@@ -58,6 +58,7 @@
+     src/shell/screenshot/capture_clipboard.cpp
+     src/shell/screenshot/capture_clipboard.h
+     src/shell/screenshot/capture_notifier.cpp
++    src/shell/screenshot/capture_thumbnail.cpp
+     src/shell/screenshot/capture_notifier.h
+     src/shell/screenshot/capture_overlay.cpp
+     src/shell/screenshot/capture_overlay.h
+--- a/src/shell/screenshot/capture_settings.h
++++ b/src/shell/screenshot/capture_settings.h
+@@ -56,6 +56,8 @@
+     void setRecordPointer(bool show);
+ 
+     bool rememberSelection() const { return m_rememberSelection; }
++    // Rekindle: how long the preview after a screenshot stays, in seconds.
++    int previewSeconds() const { return m_previewSeconds; }
+     void setRememberSelection(bool remember);
+ 
+     // In global logical coordinates.
+@@ -81,6 +83,7 @@
+         bool showPointer = false;
+         bool recordPointer = true;
+         bool rememberSelection = true;
++        int previewSeconds = 15;
+         base::Rect lastSelection;
+         base::Rect toolbarGeometry;
+         int lastType = 0;
+@@ -106,6 +109,7 @@
+     bool m_showPointer = false;
+     bool m_recordPointer = true;
+     bool m_rememberSelection = true;
++    int m_previewSeconds = 15;
+     base::Rect m_lastSelection;
+     base::Rect m_toolbarGeometry;
+     int m_lastType = 0;
+--- a/src/shell/screenshot/capture_settings.cpp
++++ b/src/shell/screenshot/capture_settings.cpp
+@@ -51,6 +51,7 @@
+         m_showPointer = values.showPointer;
+         m_recordPointer = values.recordPointer;
+         m_rememberSelection = values.rememberSelection;
++        m_previewSeconds = values.previewSeconds;
+         m_lastSelection = values.lastSelection;
+         m_toolbarGeometry = values.toolbarGeometry;
+         m_lastType = values.lastType;
+@@ -73,6 +74,7 @@
+     values.showPointer = settings.boolValue(key("ShowPointer"), false);
+     values.recordPointer = settings.boolValue(key("RecordPointer"), true);
+     values.rememberSelection = settings.boolValue(key("RememberSelection"), true);
++    values.previewSeconds = std::clamp(int(settings.intValue(key("PreviewSeconds"), 15)), 1, 600);
+     values.lastSelection = readRect(settings, key("LastSelection"));
+     values.toolbarGeometry = readRect(settings, key("ToolbarGeometry"));
+     values.lastType = int(settings.intValue(key("LastType"), values.lastType));
+--- a/src/shell/screenshot/screen_capture.h
++++ b/src/shell/screenshot/screen_capture.h
+@@ -45,6 +45,7 @@
+ 
+ class CaptureClipboard;
+ class CaptureNotifier;
++class CaptureThumbnail;
+ class CaptureOverlay;
+ class CaptureSettings;
+ class ScreenGrabber;
+@@ -204,6 +205,9 @@
+     std::unique_ptr<CaptureSettings> m_settings;
+     std::unique_ptr<CaptureClipboard> m_clipboard;
+     std::unique_ptr<CaptureNotifier> m_notifier;
++    // Rekindle: the preview in the corner after a screenshot is saved.
++    std::unique_ptr<CaptureThumbnail> m_thumbnail;
++    base::Timer m_thumbnailGone;
+     std::unique_ptr<ScreenRecording> m_recording;
+     std::vector<std::unique_ptr<CaptureOverlay>> m_overlays;
+     std::unique_ptr<base::dbus::Object> m_service;
+--- a/src/shell/screenshot/screen_capture.cpp
++++ b/src/shell/screenshot/screen_capture.cpp
+@@ -23,6 +23,7 @@
+ #include "shell/screenshot/capture_notifier.h"
+ #include "shell/screenshot/capture_overlay.h"
+ #include "shell/screenshot/capture_settings.h"
++#include "shell/screenshot/capture_thumbnail.h"
+ #include "shell/screenshot/screen_grabber.h"
+ #include "shell/screenshot/screen_recording.h"
+ #include "ui/bitmap_painter.h"
+@@ -104,10 +105,12 @@
+     , m_settings(std::make_unique<CaptureSettings>(m_services.settingsPath))
+     , m_clipboard(std::make_unique<CaptureClipboard>(m_services.selection))
+     , m_notifier(std::make_unique<CaptureNotifier>(shell->bus()))
++    , m_thumbnail(std::make_unique<CaptureThumbnail>(shell))
+     , m_recording(std::make_unique<ScreenRecording>(m_services.recorder, m_services.recorderEnvironment,
+                                                     m_services.recorderConnection))
+     , m_saving(std::make_shared<SavingNames>())
+ {
++    m_thumbnailGone.setSingleShot(true);
+     m_overlayExpiry.setSingleShot(true);
+     m_overlayExpiry.onTimeout = [this] {
+         m_overlays.clear();
+@@ -292,6 +295,13 @@
+         target.outputs.push_back(output.name);
+     if (m_active)
+         end();
++    // The preview of the last one fades first, so it is not in this one.
++    if (m_thumbnail->isShown()) {
++        m_thumbnail->dismiss();
++        m_thumbnailGone.onTimeout = [this, target, toClipboard] { captureImage(target, toClipboard); };
++        m_thumbnailGone.start(std::chrono::milliseconds(300));
++        return;
++    }
+     captureImage(target, toClipboard);
+ }
+ 
+@@ -299,6 +309,7 @@
+ {
+     if (m_active)
+         return;
++    m_thumbnail->dismiss();
+     m_type = Image;
+     m_source = Region;
+     m_selection = {};
+@@ -308,6 +319,7 @@
+ 
+ void ScreenCapture::startCaptureMode()
+ {
++    m_thumbnail->dismiss();
+     if (m_active) {
+         if (m_style == Style::Toolbar)
+             end();
+@@ -815,7 +827,8 @@
+     const std::string stem = "Screenshot " + timestamp();
+     m_jobs.push_back(base::runInThread(
+             [folder, stem, pictures = std::move(pictures), names = m_saving] {
+-                std::vector<std::string> saved;
++                std::pair<std::vector<std::string>, ui::Bitmap> result;
++                std::vector<std::string> &saved = result.first;
+                 std::vector<std::string> taken;
+                 std::error_code error;
+                 std::filesystem::create_directories(folder, error);
+@@ -829,9 +842,12 @@
+                 const std::lock_guard lock(names->mutex);
+                 for (const std::string &path : taken)
+                     names->taken.erase(path);
+-                return saved;
++                if (saved.size() == 1 && pictures.size() == 1)
++                    result.second = CaptureThumbnail::preview(pictures.front());
++                return result;
+             },
+-            [this](std::vector<std::string> saved) {
++            [this](std::pair<std::vector<std::string>, ui::Bitmap> result) {
++                const std::vector<std::string> &saved = result.first;
+                 std::erase_if(m_jobs, [](const base::Job &job) { return !job.isPending(); });
+                 if (onSaved)
+                     onSaved(saved);
+@@ -839,6 +855,12 @@
+                     m_notifier->notifyFailed(tr("Screenshot Failed"), tr("The screenshot could not be saved."));
+                     return;
+                 }
++                if (saved.size() == 1 && !result.second.isNull()) {
++                    // As on a Mac: the preview stands for the notification.
++                    m_thumbnail->show(saved.front(), result.second,
++                                      std::chrono::seconds(m_settings->previewSeconds()));
++                    return;
++                }
+                 for (const std::string &path : saved)
+                     m_notifier->notifySaved(path, false);
+             }));
+--- /dev/null
++++ b/src/shell/screenshot/capture_thumbnail.h
+@@ -0,0 +1,75 @@
++// Copyright 2026 Rekindle OS
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CUTEFISH_SHELL_SCREENSHOT_CAPTURE_THUMBNAIL_H_
++#define CUTEFISH_SHELL_SCREENSHOT_CAPTURE_THUMBNAIL_H_
++
++#include <chrono>
++#include <memory>
++#include <string>
++#include <vector>
++
++#include "base/geometry.h"
++#include "base/signal.h"
++#include "base/timer.h"
++#include "ui/bitmap.h"
++
++namespace cutefish::shell {
++
++class Shell;
++class ShellWindow;
++
++// The floating preview of a screenshot just saved, in the screen's bottom
++// right corner as on a Mac: it can be dragged into a window as the file,
++// a click opens it, and it goes on its own after a while. The file is
++// already saved, so leaving it alone keeps the screenshot.
++class CaptureThumbnail
++{
++public:
++    // The largest preview, logical pixels; the picture keeps its aspect.
++    static constexpr int kMaxWidth = 220;
++    static constexpr int kMaxHeight = 150;
++    // From the work area's edges.
++    static constexpr int kMargin = 18;
++    // Around the picture, for its border and shadow.
++    static constexpr int kPadding = 12;
++    static constexpr double kRadius = 8;
++    // Unless shell.conf says otherwise (Screenshot/PreviewSeconds).
++    static constexpr std::chrono::seconds kShownFor {15};
++    // After the pointer leaves it.
++    static constexpr std::chrono::milliseconds kLingerFor {5000};
++
++    explicit CaptureThumbnail(Shell *shell);
++    ~CaptureThumbnail();
++
++    CaptureThumbnail(const CaptureThumbnail &) = delete;
++    CaptureThumbnail &operator=(const CaptureThumbnail &) = delete;
++
++    // Device pixels of the picture at most twice kMaxWidth x kMaxHeight.
++    static ui::Bitmap preview(const ui::Bitmap &image);
++
++    void show(const std::string &path, const ui::Bitmap &preview,
++              std::chrono::seconds shownFor = kShownFor);
++    void dismiss();
++    bool isShown() const;
++
++private:
++    class View;
++
++    void place();
++    void dragFinished(bool taken);
++
++    Shell *m_shell;
++    std::unique_ptr<ShellWindow> m_window;
++    View *m_view = nullptr;
++    std::string m_path;
++    base::Size m_size;
++    base::Timer m_timer;
++    bool m_dragging = false;
++    std::vector<base::Subscription> m_subscriptions;
++};
++
++} // namespace cutefish::shell
++
++#endif // CUTEFISH_SHELL_SCREENSHOT_CAPTURE_THUMBNAIL_H_
+--- /dev/null
++++ b/src/shell/screenshot/capture_thumbnail.cpp
+@@ -0,0 +1,289 @@
++// Copyright 2026 Rekindle OS
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "shell/screenshot/capture_thumbnail.h"
++
++#include <algorithm>
++#include <cmath>
++#include <cctype>
++#include <functional>
++
++#include "base/process.h"
++#include "compositor/surface.h"
++#include "core/main_loop.h"
++#include "shell/shell.h"
++#include "shell/shell_window.h"
++#include "ui/drag.h"
++#include "ui/event.h"
++#include "ui/image.h"
++#include "ui/painter.h"
++#include "ui/view.h"
++
++namespace cutefish::shell {
++
++namespace {
++
++constexpr double kDragThreshold = 6;
++
++// Unpremultiplied 0xAARRGGBB, as Painter::drawImage takes it.
++ui::Image toImage(const ui::Bitmap &bitmap)
++{
++    if (bitmap.isNull())
++        return ui::Image();
++    const ui::Bitmap rgba = bitmap.converted(ui::Bitmap::Format::Rgba8888Premultiplied);
++    ui::Image image(rgba.width(), rgba.height());
++    for (int y = 0; y < rgba.height(); ++y) {
++        const uint8_t *line = rgba.constScanLine(y);
++        uint32_t *out = image.bits() + size_t(y) * rgba.width();
++        for (int x = 0; x < rgba.width(); ++x) {
++            const uint8_t *pixel = line + size_t(x) * 4;
++            const uint32_t a = pixel[3];
++            const auto channel = [a](uint32_t value) {
++                return a ? std::min<uint32_t>(255, (value * 255 + a / 2) / a) : 0;
++            };
++            out[x] = a << 24 | channel(pixel[0]) << 16 | channel(pixel[1]) << 8 | channel(pixel[2]);
++        }
++    }
++    return image;
++}
++
++std::string fileUri(const std::string &path)
++{
++    static const char hex[] = "0123456789ABCDEF";
++    std::string uri = "file://";
++    for (const unsigned char c : path) {
++        if (std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~') {
++            uri += char(c);
++        } else {
++            uri += '%';
++            uri += hex[c >> 4];
++            uri += hex[c & 15];
++        }
++    }
++    return uri;
++}
++
++} // namespace
++
++class CaptureThumbnail::View : public ui::View
++{
++public:
++    std::function<void()> onClicked;
++    std::function<void(bool inside)> onHovered;
++    // Whether a drag began.
++    std::function<bool()> onDragRequested;
++
++    void setPicture(const ui::Bitmap &picture)
++    {
++        m_bitmap = picture;
++        m_image = toImage(picture);
++        requestPaint();
++    }
++
++    const ui::Bitmap &bitmap() const { return m_bitmap; }
++
++    bool acceptsPointer() const override { return true; }
++
++protected:
++    void pointerEnter() override
++    {
++        if (onHovered)
++            onHovered(true);
++    }
++
++    void pointerLeave() override
++    {
++        if (onHovered)
++            onHovered(false);
++    }
++
++    void pointerPress(const ui::PointerEvent &event) override
++    {
++        if (event.button != ui::MouseButton::Left)
++            return;
++        m_pressed = true;
++        m_dragged = false;
++        m_pressPoint = event.position;
++    }
++
++    void pointerMove(const ui::PointerEvent &event) override
++    {
++        if (!m_pressed || m_dragged)
++            return;
++        const double dx = event.position.x - m_pressPoint.x;
++        const double dy = event.position.y - m_pressPoint.y;
++        if (std::hypot(dx, dy) < kDragThreshold)
++            return;
++        m_dragged = true;
++        if (onDragRequested)
++            onDragRequested();
++    }
++
++    void pointerRelease(const ui::PointerEvent &event) override
++    {
++        const bool click = m_pressed && !m_dragged && event.button == ui::MouseButton::Left;
++        m_pressed = false;
++        if (click && onClicked)
++            onClicked();
++    }
++
++    void paint(ui::Painter &painter) override
++    {
++        if (m_image.isNull())
++            return;
++        const ui::RectF bounds = geometry();
++        const ui::RectF frame {double(kPadding), double(kPadding), bounds.width - 2.0 * kPadding,
++                               bounds.height - 2.0 * kPadding};
++        painter.drawShadow(frame, kRadius, 8, ui::Color {0, 0, 0, 90}, {0, 2});
++        painter.drawSmoothRectangle(frame, kRadius, ui::Color {255, 255, 255, 255});
++        const double border = 3;
++        const ui::RectF picture {frame.x + border, frame.y + border, frame.width - 2 * border,
++                                 frame.height - 2 * border};
++        painter.save();
++        painter.clipRoundedRect(picture, std::max(1.0, kRadius - border));
++        painter.drawImage(m_image, picture);
++        painter.restore();
++    }
++
++private:
++    ui::Bitmap m_bitmap;
++    ui::Image m_image;
++    bool m_pressed = false;
++    bool m_dragged = false;
++    ui::PointF m_pressPoint;
++};
++
++CaptureThumbnail::CaptureThumbnail(Shell *shell)
++    : m_shell(shell)
++    , m_timer(core::mainLoop())
++{
++    m_timer.setSingleShot(true);
++    m_timer.onTimeout = [this] { dismiss(); };
++    m_subscriptions.push_back(m_shell->outputsChanged.connect([this] {
++        if (isShown())
++            place();
++    }));
++}
++
++CaptureThumbnail::~CaptureThumbnail()
++{
++    m_subscriptions.clear();
++    m_window.reset();
++}
++
++ui::Bitmap CaptureThumbnail::preview(const ui::Bitmap &image)
++{
++    if (image.isNull())
++        return image;
++    const double fit = std::min(2.0 * kMaxWidth / image.width(), 2.0 * kMaxHeight / image.height());
++    if (fit >= 1)
++        return image;
++    return image.scaled(std::max(1, int(std::lround(image.width() * fit))),
++                        std::max(1, int(std::lround(image.height() * fit))), true);
++}
++
++bool CaptureThumbnail::isShown() const
++{
++    return m_window && m_window->isShown();
++}
++
++void CaptureThumbnail::show(const std::string &path, const ui::Bitmap &preview,
++                            std::chrono::seconds shownFor)
++{
++    if (preview.isNull() || m_dragging)
++        return;
++    m_path = path;
++
++    const double fit = std::min({double(kMaxWidth) / preview.width(), double(kMaxHeight) / preview.height(),
++                                 1.0});
++    const int width = std::max(24, int(std::lround(preview.width() * fit)));
++    const int height = std::max(24, int(std::lround(preview.height() * fit)));
++    m_size = base::Size(width + 2 * kPadding, height + 2 * kPadding);
++
++    if (!m_window) {
++        m_window = std::make_unique<ShellWindow>(m_shell, wm::WindowRole::Osd);
++        m_window->setFocusPolicy(wm::FocusPolicy::NoFocus);
++        // It draws its own rounded shadow inside the padding.
++        if (compositor::Surface *surface = m_window->surface())
++            surface->setCastsShadow(false);
++        auto view = std::make_unique<View>();
++        m_view = view.get();
++        m_view->onClicked = [this] {
++            const std::string path = m_path;
++            dismiss();
++            if (!path.empty())
++                base::Process::startDetached("xdg-open", {path});
++        };
++        m_view->onHovered = [this](bool inside) {
++            if (m_dragging)
++                return;
++            if (inside)
++                m_timer.stop();
++            else
++                m_timer.start(kLingerFor);
++        };
++        m_view->onDragRequested = [this] {
++            if (m_path.empty())
++                return false;
++            m_timer.stop();
++            ui::DragSource source;
++            source.mimeTypes = {"text/uri-list", "text/plain;charset=utf-8", "text/plain"};
++            source.data = [uri = fileUri(m_path), path = m_path](const std::string &mime) {
++                return mime == "text/uri-list" ? uri + "\r\n" : path;
++            };
++            source.actions = ui::CopyAction;
++            const ui::Bitmap &bitmap = m_view->bitmap();
++            const double iconWidth = std::min(120.0, double(m_size.width() - 2 * kPadding));
++            source.icon = bitmap;
++            source.iconScale = bitmap.width() / iconWidth;
++            source.hotSpot = {iconWidth / 2, bitmap.height() / source.iconScale / 2};
++            source.onFinished = [this](ui::DropAction action) { dragFinished(action != ui::NoAction); };
++            m_dragging = m_view->startDrag(std::move(source));
++            if (!m_dragging)
++                m_timer.start(kLingerFor);
++            return m_dragging;
++        };
++        m_window->setContentView(std::move(view));
++    }
++    m_view->setPicture(preview);
++    m_view->setGeometry({0, 0, double(m_size.width()), double(m_size.height())});
++    place();
++    m_window->show();
++    m_timer.start(shownFor);
++}
++
++void CaptureThumbnail::place()
++{
++    if (!m_window)
++        return;
++    const Shell::Output *output = m_shell->output({});
++    if (!output) {
++        m_window->setGeometry(base::Rect(base::Point(), m_size));
++        return;
++    }
++    const base::Rect area = m_shell->workArea(*output);
++    const int x = area.x() + area.width() - m_size.width() - kMargin + kPadding;
++    const int y = area.y() + area.height() - m_size.height() - kMargin + kPadding;
++    m_window->setGeometry(base::Rect(base::Point(x, y), m_size));
++}
++
++void CaptureThumbnail::dragFinished(bool taken)
++{
++    m_dragging = false;
++    if (taken)
++        dismiss();
++    else
++        m_timer.start(kLingerFor);
++}
++
++void CaptureThumbnail::dismiss()
++{
++    m_timer.stop();
++    if (m_dragging)
++        return;
++    if (m_window)
++        m_window->hide();
++}
++
++} // namespace cutefish::shell
