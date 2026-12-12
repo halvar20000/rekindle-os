@@ -1,3 +1,10 @@
+rekindle-connect (0.5) unstable; urgency=medium
+
+  * Fotos (Immich): eigenes Symbol statt folder-pictures; vorhandene Starter
+    werden beim nächsten Abgleich umgestellt.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 10:21:45 +0000
+
 rekindle-connect (0.4) unstable; urgency=medium
 
   * Profil: Einstellungen (Erscheinungsbild, Dock, Tastatur, Trackpad,

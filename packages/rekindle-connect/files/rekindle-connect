@@ -29,6 +29,7 @@ CONTACTS_DIR = DATA + "/contacts"
 NC_CONF = HOME + "/.config/Nextcloud"
 NC_DIR = HOME + "/Nextcloud"
 IMMICH_DESKTOP = HOME + "/.local/share/applications/rekindle-immich.desktop"
+PHOTOS_ICON = "/usr/share/rekindle/connect/rekindle-photos.svg"
 ICON = "/usr/share/rekindle/connect/rekindle-connect.svg"
 TIMER = "rekindle-connect-sync.timer"
 SERVICE = "rekindle-connect-sync.service"
@@ -485,7 +486,7 @@ Type=Application
 Name={name}
 Comment=Immich ({url})
 Exec=/usr/bin/chromium --app={url}/ --no-default-browser-check
-Icon=folder-pictures
+Icon={PHOTOS_ICON}
 Categories=Graphics;Photography;
 StartupWMClass={urllib.parse.urlparse(url).netloc}
 """)
@@ -1300,6 +1301,10 @@ def main_sync():
     if not acc:
         return 0
     ensure_autostart(acc)
+    if acc.get("immich") and os.path.exists(IMMICH_DESKTOP):
+        with open(IMMICH_DESKTOP) as f:
+            if "Icon=folder-pictures" in f.read():
+                setup_immich(acc)   # Starter von 0.4 und älter: eigenes Fotos-Symbol
     rc = sync(acc) if os.path.exists(VDIR_CONF) else 0
     try:
         backup_profile(acc)
