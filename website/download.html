@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rekindle OS – Download</title>
+  <meta name="description" content="Download the Rekindle OS ISO for Intel Macs from GitHub or the SourceForge mirror, verify the checksum and create a USB stick.">
+  <link rel="canonical" href="https://rekindleos.org/download.html">
+  <meta name="theme-color" content="#1c1917">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rekindle OS">
+  <meta property="og:title" content="Rekindle OS – Download">
+  <meta property="og:description" content="Download the Rekindle OS ISO for Intel Macs from GitHub or the SourceForge mirror, verify the checksum and create a USB stick.">
+  <meta property="og:url" content="https://rekindleos.org/download.html">
+  <meta property="og:image" content="https://rekindleos.org/assets/img/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/img/rekindle-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/img/touch-icon.png">
+  <link rel="preload" href="assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="32" height="32">Rekindle OS</a>
+      <button class="menu-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="index.html">Home</a>
+        <a href="hardware.html">Supported Macs</a>
+        <a href="install.html">Install guide</a>
+        <a href="faq.html">FAQ</a>
+        <a href="https://github.com/halvar20000/rekindle-os">GitHub</a>
+        <a class="btn small" href="download.html">Download</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="page-head"><div class="wrap">
+      <h1>Download Rekindle OS</h1>
+      <p>One ISO image for all supported Intel Macs. Write it to a USB stick, start your Mac from it and try Rekindle OS before installing.</p>
+    </div></div>
+
+    <section style="padding-top:1rem">
+      <div class="wrap">
+        <div class="dl-card" data-release>
+          <h2 data-r-version>Rekindle OS</h2>
+          <p class="dl-meta" data-r-meta>64-bit ISO image for Intel Macs</p>
+          <div class="notice" data-r-pending>
+            <p><strong>No public release yet.</strong> Rekindle OS is still in development and being tested on real Macs. The first public ISO will appear here automatically as soon as it is published.</p>
+            <p><a href="https://github.com/halvar20000/rekindle-os">Watch the project on GitHub</a> (Watch → Custom → Releases) to get notified.</p>
+          </div>
+          <div class="dl-buttons">
+            <a class="btn" data-r-github href="https://github.com/halvar20000/rekindle-os/releases" aria-disabled="true">Download from GitHub</a>
+            <a class="btn ghost" data-r-mirror href="https://sourceforge.net/projects/rekindle-os/files/" aria-disabled="true">Mirror on SourceForge</a>
+            <a class="btn ghost" data-r-notes href="https://github.com/halvar20000/rekindle-os/releases" hidden>Release notes</a>
+          </div>
+          <p class="hash" data-r-hash hidden></p>
+          <p><a data-r-sumfile href="#" hidden>Checksum file (SHA-256)</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="alt">
+      <div class="wrap prose">
+        <h2 style="margin-top:0">What you need</h2>
+        <ul class="checklist">
+          <li>An Intel Mac (see <a href="hardware.html">supported Macs</a>)</li>
+          <li>A USB stick with at least 8 GB (everything on it will be erased)</li>
+          <li>At least 30 GB of free disk space on the Mac, 60 GB or more recommended</li>
+          <li>A current backup, for example with Time Machine</li>
+        </ul>
+
+        <h2>Check the download</h2>
+        <p>Compare the SHA-256 checksum of the file with the one shown above. They must match exactly.</p>
+        <p><strong>macOS:</strong></p>
+        <pre><code>shasum -a 256 ~/Downloads/rekindle-os-*.iso</code></pre>
+        <p><strong>Linux:</strong></p>
+        <pre><code>sha256sum ~/Downloads/rekindle-os-*.iso</code></pre>
+        <p><strong>Windows (PowerShell):</strong></p>
+        <pre><code>Get-FileHash $HOME\Downloads\rekindle-os-*.iso -Algorithm SHA256</code></pre>
+
+        <h2>Create the USB stick</h2>
+        <ol class="steps">
+          <li>Download and open <a href="https://etcher.balena.io/">balenaEtcher</a> (macOS, Windows, Linux).</li>
+          <li>Choose <strong>Flash from file</strong> and select the Rekindle OS ISO.</li>
+          <li>Select your USB stick as the target and click <strong>Flash</strong>.</li>
+          <li>Continue with the <a href="install.html">install guide</a>.</li>
+        </ol>
+        <p>On Linux you can also use <code>dd</code>. Double-check the device name, because the wrong one will wipe that disk:</p>
+        <pre><code>sudo dd if=rekindle-os.iso of=/dev/sdX bs=4M status=progress conv=fsync</code></pre>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div>
+        <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="28" height="28">Rekindle OS</a>
+        <p>A free Linux system for Intel Macs that no longer get updates. Built on Debian 13 and the Cutefish desktop.</p>
+        <p class="disclaimer">Rekindle OS is an independent project and is not affiliated with, endorsed or sponsored by Apple Inc. Mac, MacBook, macOS and Touch ID are trademarks of Apple Inc., used here only to describe compatible hardware.</p>
+      </div>
+      <div>
+        <h4>Project</h4>
+        <ul>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="hardware.html">Supported Macs</a></li>
+          <li><a href="install.html">Install guide</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Community</h4>
+        <ul>
+          <li><a href="https://github.com/halvar20000/rekindle-os">Source code</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/issues">Report a problem</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/releases">All releases</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/blob/main/LICENSE">License (GPL-3.0)</a></li>
+        </ul>
+        <p>&copy; <span data-year>2026</span> Rekindle OS contributors</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
