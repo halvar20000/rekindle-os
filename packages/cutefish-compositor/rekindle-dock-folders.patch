@@ -1,0 +1,501 @@
+--- a/src/shell/dock/dock_icon.cpp
++++ b/src/shell/dock/dock_icon.cpp
+@@ -100,6 +100,69 @@
+     double m_startMs = -1;
+ };
+ 
++class DockIcon::FolderFace final : public ui::View
++{
++public:
++    static constexpr size_t kColumns = 3;
++
++    void setIcons(const std::vector<std::string> &names)
++    {
++        const size_t count = std::min(names.size(), kColumns * kColumns);
++        while (m_icons.size() > count) {
++            takeChild(m_icons.back());
++            m_icons.pop_back();
++        }
++        while (m_icons.size() < count)
++            m_icons.push_back(addChild<FileThemeIcon>());
++        for (size_t i = 0; i < count; ++i)
++            m_icons[i]->setIconName(names[i].empty() ? "application-x-desktop" : names[i]);
++        requestLayout();
++        requestPaint();
++    }
++
++    void setDimmed(bool dimmed)
++    {
++        if (dimmed == m_dimmed)
++            return;
++        m_dimmed = dimmed;
++        for (ui::ThemeIcon *icon : m_icons)
++            icon->setOpacity(dimmed ? 0.6 : 1);
++        requestPaint();
++    }
++
++protected:
++    void layout() override
++    {
++        const double size = geometry().width;
++        const double padding = std::round(size * 0.12);
++        const double gap = std::max(1.0, std::round(size * 0.04));
++        const double icon = std::floor((size - 2 * padding - (kColumns - 1) * gap) / kColumns);
++        for (size_t i = 0; i < m_icons.size(); ++i) {
++            m_icons[i]->setSize(icon);
++            m_icons[i]->setGeometry({padding + double(i % kColumns) * (icon + gap),
++                                     padding + double(i / kColumns) * (icon + gap), icon, icon});
++        }
++    }
++
++    void paint(ui::Painter &painter) override
++    {
++        const ui::RectF bounds = localRect();
++        const bool dark = ui::Theme::current().darkMode;
++        ui::Color plate = dark ? ui::Color {255, 255, 255, 255} : ui::Color {255, 255, 255, 255};
++        double alpha = dark ? 0.22 : 0.55;
++        if (m_dimmed) {
++            plate = ui::Color {0, 0, 0, 255};
++            alpha = 0.3;
++        }
++        painter.drawRoundedRect(bounds, {std::round(bounds.width * 0.22), 0, ui::Corners::Continuous},
++                                plate.withAlpha(alpha));
++    }
++
++private:
++    std::vector<ui::ThemeIcon *> m_icons;
++    bool m_dimmed = false;
++};
++
+ class DockIcon::SvgFace final : public ui::View
+ {
+ public:
+@@ -235,8 +298,33 @@
+     updateFace();
+ }
+ 
++void DockIcon::setFolderIcons(std::vector<std::string> iconNames)
++{
++    const bool folder = !iconNames.empty();
++    if (iconNames == m_folderIcons && folder == m_folder)
++        return;
++    m_folderIcons = std::move(iconNames);
++    m_folder = folder;
++    updateFace();
++}
++
+ void DockIcon::updateFace()
+ {
++    if (m_folder) {
++        if (m_themeFace)
++            m_themeFace->setVisible(false);
++        if (m_svgFace)
++            m_svgFace->setVisible(false);
++        if (!m_folderFace)
++            m_folderFace = addChild<FolderFace>();
++        m_folderFace->setIcons(m_folderIcons);
++        m_folderFace->setVisible(!m_dragHidden);
++        setIconRect(m_iconRect);
++        updateMask();
++        return;
++    }
++    if (m_folderFace)
++        m_folderFace->setVisible(false);
+     if (m_iconIsFile) {
+         if (m_themeFace)
+             m_themeFace->setVisible(false);
+@@ -268,6 +356,15 @@
+ 
+ void DockIcon::updateMask()
+ {
++    if (m_folder) {
++        if (m_folderFace)
++            m_folderFace->setDimmed(isDimmed() || m_dropHover);
++        if (m_themeMask)
++            m_themeMask->setVisible(false);
++        if (m_svgMask)
++            m_svgMask->setVisible(false);
++        return;
++    }
+     const bool dimmed = (isDimmed() || m_dropHover) && m_thumbnail.isNull();
+     if (dimmed && m_iconIsFile && !m_svgMask) {
+         m_svgMask = addChild<SvgFace>();
+@@ -374,7 +471,8 @@
+     const double magnified = magnifiedIconRect().width / art.width;
+     const ui::Transform transform = artworkTransform(art, m_scale * magnified);
+     for (ui::View *face : {static_cast<ui::View *>(m_themeFace), static_cast<ui::View *>(m_svgFace),
+-                           static_cast<ui::View *>(m_themeMask), static_cast<ui::View *>(m_svgMask)}) {
++                           static_cast<ui::View *>(m_themeMask), static_cast<ui::View *>(m_svgMask),
++                           static_cast<ui::View *>(m_folderFace)}) {
+         if (!face)
+             continue;
+         face->setGeometry(art);
+--- a/src/shell/dock/dock_icon.h
++++ b/src/shell/dock/dock_icon.h
+@@ -8,6 +8,7 @@
+ #include <cstdint>
+ #include <memory>
+ #include <string>
++#include <vector>
+ 
+ #include "base/timer.h"
+ #include "ui/bitmap.h"
+@@ -43,6 +44,10 @@
+     void setWindowId(uint64_t id) { m_windowId = id; }
+ 
+     void setIcon(std::string name, bool file = false);
++    // Rekindle: a Launchpad folder, drawn as its applications' icons on a
++    // plate; empty for an ordinary icon.
++    void setFolderIcons(std::vector<std::string> iconNames);
++    bool isFolder() const { return !m_folderIcons.empty() || m_folder; }
+     const std::string &iconName() const { return m_iconName; }
+     void setToolTip(std::string text) { m_toolTip = std::move(text); }
+     const std::string &toolTipText() const { return m_toolTip; }
+@@ -102,6 +107,7 @@
+ 
+ private:
+     class Bounce;
++    class FolderFace;
+     class SvgFace;
+     class ThumbnailFace;
+     class ThumbnailMask;
+@@ -125,6 +131,9 @@
+     std::string m_toolTip;
+     bool m_running = false;
+     ui::ThemeIcon *m_themeFace = nullptr;
++    FolderFace *m_folderFace = nullptr;
++    std::vector<std::string> m_folderIcons;
++    bool m_folder = false;
+     SvgFace *m_svgFace = nullptr;
+     ui::ThemeIcon *m_themeMask = nullptr;
+     SvgFace *m_svgMask = nullptr;
+--- a/src/shell/dock/dock_model.cpp
++++ b/src/shell/dock/dock_model.cpp
+@@ -473,7 +473,7 @@
+     const int from = rowOf(item);
+     const int to = from < row ? row - 1 : row;
+     if (pinned) {
+-        if (item->desktopPath.empty())
++        if (item->desktopPath.empty() && !item->folder)
+             return false;
+         pinAt(from, to);
+     } else {
+@@ -488,7 +488,7 @@
+     if (from < firstMovableRow() || from >= count())
+         return false;
+     DockItem *item = m_items[size_t(from)].get();
+-    if (item->desktopPath.empty() || item->uninstalled)
++    if ((item->desktopPath.empty() && !item->folder) || item->uninstalled)
+         return false;
+ 
+     const int end = pinnedCount() - (item->isPinned ? 1 : 0);
+@@ -529,6 +529,16 @@
+ 
+ bool DockModel::insert(const std::string &desktopFile, int row, int existingRow)
+ {
++    if (isFolderId(desktopFile) && existingRow < 0 && !findById(desktopFile)) {
++        if (!folderInfo || !folderInfo(desktopFile))
++            return false;
++        row = std::clamp(row, firstMovableRow(), std::max(firstMovableRow(), pinnedCount()));
++        m_items.insert(m_items.begin() + row, makeFolder(desktopFile));
++        rowsInserted(row, 1);
++        sectionsChanged();
++        savePins();
++        return true;
++    }
+     DesktopEntryPtr entry;
+     DockItem *existing = findByDesktop(desktopFile, &entry);
+     if (existingRow >= 0) {
+@@ -611,6 +621,13 @@
+     items.push_back(std::move(launchpad));
+     const std::vector<std::string> &ids = saved ? *saved : pinned_applications::defaults();
+     for (const std::string &id : ids) {
++        if (isFolderId(id)) {
++            const bool listedFolder = std::any_of(items.begin(), items.end(),
++                                                  [&id](const auto &item) { return item->id == id; });
++            if (!listedFolder)
++                items.push_back(makeFolder(id));
++            continue;
++        }
+         const DesktopEntryPtr entry = m_applications.byId(id);
+         const bool listed = std::any_of(items.begin(), items.end(), [&id](const auto &item) { return item->id == id; });
+         const std::string bundle = base::bundle::bundlePath(id);
+@@ -788,4 +805,71 @@
+     }
+ }
+ 
++std::unique_ptr<DockItem> DockModel::makeFolder(const std::string &id) const
++{
++    auto item = std::make_unique<DockItem>();
++    item->id = id;
++    item->folder = true;
++    item->isPinned = true;
++    item->iconName = "folder";
++    item->visibleName = tr("Folder");
++    if (folderInfo) {
++        if (const std::optional<DockFolderInfo> info = folderInfo(id))
++            updateFolder(item.get(), *info);
++    }
++    return item;
++}
++
++void DockModel::updateFolder(DockItem *item, const DockFolderInfo &info) const
++{
++    if (!info.name.empty())
++        item->visibleName = info.name;
++    item->folderApps = info.apps;
++}
++
++void DockModel::refreshFolders()
++{
++    if (!m_loaded || !folderInfo)
++        return;
++    const bool known = foldersLoaded && foldersLoaded();
++    for (int row = count() - 1; row >= 0; --row) {
++        DockItem *item = m_items[size_t(row)].get();
++        if (!item->folder)
++            continue;
++        if (const std::optional<DockFolderInfo> info = folderInfo(item->id)) {
++            if (info->name != item->visibleName || info->apps.size() != item->folderApps.size()
++                || !std::equal(info->apps.begin(), info->apps.end(), item->folderApps.begin(),
++                               [](const DockFolderApp &a, const DockFolderApp &b) {
++                                   return a.id == b.id && a.iconName == b.iconName && a.name == b.name;
++                               })) {
++                updateFolder(item, *info);
++                changed(item);
++            }
++        } else if (known) {
++            // Ungrouped or emptied in the Launchpad.
++            unPinAt(row, pinnedCount() - 1);
++        }
++    }
++}
++
++bool DockModel::launchApplication(const std::string &desktopId)
++{
++    const DesktopEntryPtr entry = m_applications.byId(desktopId);
++    if (!entry)
++        return false;
++    if (hideLaunchpad)
++        hideLaunchpad();
++    if (DockItem *item = findById(entry->id); item && !item->windows.empty()) {
++        clicked(item->id);
++        return true;
++    }
++    if (entry->bundle && entry->exec.empty())
++        ApplicationLauncher::openInFileManager(entry->path);
++    else
++        m_launcher.launch(*entry);
++    if (launched && entry->startupNotify)
++        launched(entry->id);
++    return true;
++}
++
+ } // namespace cutefish::shell
+--- a/src/shell/dock/dock_model.h
++++ b/src/shell/dock/dock_model.h
+@@ -39,6 +39,18 @@
+ 
+ } // namespace pinned_applications
+ 
++// Rekindle: a Launchpad folder kept in the Dock, under its folder id.
++struct DockFolderApp {
++    std::string id;
++    std::string name;
++    std::string iconName;
++};
++
++struct DockFolderInfo {
++    std::string name;
++    std::vector<DockFolderApp> apps;
++};
++
+ struct DockItem {
+     std::string id;
+     std::string iconName;
+@@ -52,8 +64,11 @@
+     bool fixed = false;
+     bool uninstalled = false;
+     bool missing = false;
++    // Rekindle: a Launchpad folder; its applications in Launchpad's order.
++    bool folder = false;
++    std::vector<DockFolderApp> folderApps;
+ 
+-    bool pinnable() const { return !fixed && !desktopPath.empty() && !uninstalled; }
++    bool pinnable() const { return !fixed && (folder || (!desktopPath.empty() && !uninstalled)); }
+ };
+ 
+ class DockModel : public ListModelSignals
+@@ -77,6 +92,18 @@
+     std::function<void()> toggleLaunchpad;
+     std::function<void(const std::string &id)> launched;
+ 
++    // Rekindle: Launchpad folders in the Dock. Set by the Launchpad: the
++    // folder's name and applications, nothing when it has none by that id;
++    // and whether its folders are loaded, so a missing one is really gone.
++    static constexpr const char *kFolderPrefix = "folder:";
++    static bool isFolderId(const std::string &id) { return id.rfind(kFolderPrefix, 0) == 0; }
++    std::function<std::optional<DockFolderInfo>(const std::string &id)> folderInfo;
++    std::function<bool()> foldersLoaded;
++    // After the Launchpad's folders changed.
++    void refreshFolders();
++    // An application of a folder, by desktop id.
++    bool launchApplication(const std::string &desktopId);
++
+     bool isLoaded() const { return m_loaded; }
+ 
+     const std::vector<std::unique_ptr<DockItem>> &items() const { return m_items; }
+@@ -136,6 +163,8 @@
+     DockItem *findByDesktop(const std::string &desktopFile, DesktopEntryPtr *entry = nullptr) const;
+     int rowOf(const DockItem *item) const;
+     void updateFromEntry(DockItem *item, const base::DesktopEntry &entry) const;
++    std::unique_ptr<DockItem> makeFolder(const std::string &id) const;
++    void updateFolder(DockItem *item, const DockFolderInfo &info) const;
+     void changed(DockItem *item);
+     void moveItem(int from, int to);
+     void unPinAt(int from, int row);
+--- a/src/shell/dock/dock_window.h
++++ b/src/shell/dock/dock_window.h
+@@ -182,6 +182,7 @@
+     void onDragMoved(const base::PointF &location);
+     void onDragEnded();
+     void finishIconDrag();
++    void folderMenuRequested(DockIcon *icon, bool full);
+     void dropEnter(ui::DropOffer *offer, const ui::PointF &position);
+     uint32_t dropMove(const ui::PointF &position);
+     void dropLeave();
+--- a/src/shell/dock/dock_window_interaction.cpp
++++ b/src/shell/dock/dock_window_interaction.cpp
+@@ -102,6 +102,11 @@
+ {
+     switch (icon->kind()) {
+     case DockIcon::Kind::Application:
++        if (DockModel::isFolderId(icon->key())) {
++            if (button == int(ui::MouseButton::Left))
++                folderMenuRequested(icon, false);
++            break;
++        }
+         if (button == int(ui::MouseButton::Left))
+             m_dock->applications().clicked(icon->key());
+         else if (button == int(ui::MouseButton::Middle))
+@@ -120,6 +125,32 @@
+     }
+ }
+ 
++// Rekindle: a Launchpad folder in the Dock lists its applications, as a
++// stack in list view does on a Mac; `full` adds the folder's own entries.
++void DockWindow::folderMenuRequested(DockIcon *icon, bool full)
++{
++    DockModel &model = m_dock->applications();
++    const std::string id = icon->key();
++    const int row = model.indexOf(id);
++    if (row < 0)
++        return;
++    const DockItem &item = model.at(row);
++    auto menu = std::make_unique<ui::Menu>();
++    for (const DockFolderApp &app : item.folderApps) {
++        const size_t index = menu->addItem(app.name, [&model, app = app.id] { model.launchApplication(app); });
++        menu->setItemIcon(index, app.iconName.empty() ? "application-x-desktop" : app.iconName);
++        menu->setItemMaximumWidth(index, 320);
++    }
++    if (full) {
++        if (!item.folderApps.empty())
++            menu->addSeparator();
++        menu->addItem(tr("Remove from Dock"), [&model, id] { model.unPin(id); });
++    }
++    if (item.folderApps.empty() && !full)
++        return;
++    popupMenu(icon, std::move(menu));
++}
++
+ void DockWindow::iconMenuRequested(DockIcon *icon)
+ {
+     auto menu = std::make_unique<ui::Menu>();
+@@ -129,6 +160,10 @@
+         const std::string id = icon->key();
+         if (id == DockModel::kLaunchpadId)
+             return;
++        if (DockModel::isFolderId(id)) {
++            folderMenuRequested(icon, true);
++            return;
++        }
+         DockModel &model = m_dock->applications();
+         const int row = model.indexOf(id);
+         if (row < 0)
+--- a/src/shell/dock/dock_window_layout.cpp
++++ b/src/shell/dock/dock_window_layout.cpp
+@@ -62,6 +62,17 @@
+             icon->setIcon(shellDataFile("application-missing.svg"));
+         else
+             icon->setIcon(item.iconName.empty() ? "application-x-desktop" : item.iconName);
++        if (item.folder) {
++            std::vector<std::string> folderIcons;
++            for (const DockFolderApp &app : item.folderApps)
++                folderIcons.push_back(app.iconName);
++            // A folder with nothing shown yet still draws as one.
++            if (folderIcons.empty())
++                folderIcons.push_back(std::string());
++            icon->setFolderIcons(std::move(folderIcons));
++        } else {
++            icon->setFolderIcons({});
++        }
+         icon->setToolTip(item.visibleName);
+         icon->setRunning(item.running);
+         icon->setCount(m_shell->badges().count(item.id));
+--- a/src/shell/launchpad/launchpad.cpp
++++ b/src/shell/launchpad/launchpad.cpp
+@@ -35,10 +35,38 @@
+ 
+     m_subscriptions.push_back(applicationOpened.connect(
+             [this](const std::string &desktopId) { m_applications.clearNewInstalled({desktopId}); }));
++
++    // Rekindle: the Dock keeps Launchpad folders, so it reads them from here.
++    if (m_dock) {
++        DockModel &dock = m_dock->applications();
++        dock.folderInfo = [this](const std::string &id) -> std::optional<DockFolderInfo> {
++            const LaunchpadItem *folder = m_applications.item(id);
++            if (!folder || !folder->isFolder() || folder->children.empty())
++                return std::nullopt;
++            DockFolderInfo info;
++            info.name = folder->name;
++            for (const LaunchpadItem &child : folder->children)
++                info.apps.push_back({child.id, child.name, child.iconName});
++            return info;
++        };
++        dock.foldersLoaded = [this] { return !m_applications.allItems().empty(); };
++        const auto refresh = [this] {
++            if (m_dock)
++                m_dock->applications().refreshFolders();
++        };
++        m_subscriptions.push_back(m_applications.rowsInserted.connect([refresh](int, int) { refresh(); }));
++        m_subscriptions.push_back(m_applications.rowsRemoved.connect([refresh](int, int) { refresh(); }));
++        m_subscriptions.push_back(m_applications.dataChanged.connect([refresh](int, int) { refresh(); }));
++        m_subscriptions.push_back(m_applications.modelReset.connect(refresh));
++    }
+ }
+ 
+ Launchpad::~Launchpad()
+ {
++    if (m_dock) {
++        m_dock->applications().folderInfo = nullptr;
++        m_dock->applications().foldersLoaded = nullptr;
++    }
+     if (m_object && m_bus)
+         m_bus->releaseName("org.cutefish.Launchpad");
+ }
+--- a/src/shell/launchpad/launchpad_view.cpp
++++ b/src/shell/launchpad/launchpad_view.cpp
+@@ -949,6 +949,13 @@
+         menu->addItem(tr("Open"), [this, id] { openFolder(id); });
+         menu->addItem(tr("Rename"), [this, id] { openFolder(id, true); });
+         menu->addItem(tr("Ungroup"), [&model, id] { model.ungroupFolder(id); });
++        // Rekindle: a folder can be kept in the Dock as well.
++        const size_t sendToDock = menu->addItem(tr("Send to Dock"), [&launchpad, id] { launchpad.sendToDock(id); });
++        const size_t removeFromDock =
++                menu->addItem(tr("Remove from Dock"), [&launchpad, id] { launchpad.removeFromDock(id); });
++        const bool pinned = m_launchpad.isPinnedInDock(id);
++        menu->setItemVisible(sendToDock, !pinned);
++        menu->setItemVisible(removeFromDock, pinned);
+     } else {
+         menu->addItem(tr("Open"), [&launchpad, id] { launchpad.applications().launch(id); });
+         if (!isSearching()) {
