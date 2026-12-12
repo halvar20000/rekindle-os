@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rekindle OS – FAQ</title>
+  <meta name="description" content="Answers to common questions about Rekindle OS: cost, supported Macs, apps, updates, Touch ID and going back to macOS.">
+  <link rel="canonical" href="https://rekindleos.org/faq.html">
+  <meta name="theme-color" content="#1c1917">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rekindle OS">
+  <meta property="og:title" content="Rekindle OS – FAQ">
+  <meta property="og:description" content="Answers to common questions about Rekindle OS: cost, supported Macs, apps, updates, Touch ID and going back to macOS.">
+  <meta property="og:url" content="https://rekindleos.org/faq.html">
+  <meta property="og:image" content="https://rekindleos.org/assets/img/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/img/rekindle-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/img/touch-icon.png">
+  <link rel="preload" href="assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="32" height="32">Rekindle OS</a>
+      <button class="menu-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="index.html">Home</a>
+        <a href="hardware.html">Supported Macs</a>
+        <a href="install.html">Install guide</a>
+        <a href="faq.html" aria-current="page">FAQ</a>
+        <a href="https://github.com/halvar20000/rekindle-os">GitHub</a>
+        <a class="btn small" href="download.html">Download</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="page-head"><div class="wrap">
+      <h1>Frequently asked questions</h1>
+      <p>Can’t find your answer? <a href="https://github.com/halvar20000/rekindle-os/issues">Ask on GitHub</a>.</p>
+    </div></div>
+
+    <section style="padding-top:1rem">
+      <div class="wrap prose">
+        <details><summary>What is Rekindle OS?</summary><p>A free Linux system for Intel Macs, based on Debian 13 “trixie” and the Cutefish desktop. It sets up Mac hardware automatically and offers a desktop with a top menu bar, a dock and familiar keyboard shortcuts.</p></details>
+        <details><summary>Is it really free?</summary><p>Yes. Rekindle OS is open source under the GPL-3.0. There is no account, no subscription and no tracking.</p></details>
+        <details><summary>Is Rekindle OS made by Apple or a copy of macOS?</summary><p>No. Rekindle OS is an independent project with no connection to Apple Inc. It contains no Apple logos, fonts, wallpapers or other Apple assets. It simply aims to feel comfortable for people coming from a Mac.</p></details>
+        <details><summary>Will it delete macOS or my files?</summary><p>Only if you choose so. The recommended way is to install next to macOS, and the installer shows exactly what will be erased before it starts. In every case it protects the Apple firmware folder on the EFI partition. Make a backup before installing anyway.</p></details>
+        <details><summary>Which Macs are supported?</summary><p>Intel Macs up to 2015 and the 2016/2017 MacBook Pro with Touch Bar (T1). Macs with the T2 chip (2018–2020) are not supported yet, Apple Silicon Macs are not supported. See <a href="hardware.html">supported Macs</a>.</p></details>
+        <details><summary>What are the minimum requirements?</summary><p>A 64-bit Intel Mac, at least 30 GB of free disk space (60 GB or more recommended) and 4 GB of RAM or more for a smooth experience.</p></details>
+        <details><summary>Can I try it without installing?</summary><p>Yes. Start your Mac from the USB stick and Rekindle OS runs as a live system. Nothing is changed on your disk until you start the installer.</p></details>
+        <details><summary>Which apps can I use?</summary><p>Thousands of apps from Flathub, including Firefox, Brave, Chromium, Signal, Zoom, LibreOffice, Steam and RetroArch. Many Windows programs run through Bottles. The welcome screen installs popular apps with one click.</p></details>
+        <details><summary>Does Touch ID work?</summary><p>On the 2016/2017 MacBook Pro with Touch Bar (T1) it does: for the lock screen, sudo and admin prompts. A small app lets you enroll your fingers. This needs the Apple data on the EFI partition, see the <a href="install.html">install guide</a>.</p></details>
+        <details><summary>How do updates work?</summary><p>Security updates come from Debian. Rekindle OS’s own packages (hardware support, desktop, tools) come from a signed Rekindle package archive. Apps from Flathub update through Discover.</p></details>
+        <details><summary>How do I go back to macOS?</summary><p>If you kept macOS, hold the Option key when switching on and pick macOS. To remove Rekindle OS completely, delete its partition in Disk Utility and set macOS as the startup disk.</p></details>
+        <details><summary>How can I help?</summary><p>Test on your Mac and report how it went, translate, write documentation or contribute code. Everything happens on <a href="https://github.com/halvar20000/rekindle-os">GitHub</a>.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div>
+        <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="28" height="28">Rekindle OS</a>
+        <p>A free Linux system for Intel Macs that no longer get updates. Built on Debian 13 and the Cutefish desktop.</p>
+        <p class="disclaimer">Rekindle OS is an independent project and is not affiliated with, endorsed or sponsored by Apple Inc. Mac, MacBook, macOS and Touch ID are trademarks of Apple Inc., used here only to describe compatible hardware.</p>
+      </div>
+      <div>
+        <h4>Project</h4>
+        <ul>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="hardware.html">Supported Macs</a></li>
+          <li><a href="install.html">Install guide</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Community</h4>
+        <ul>
+          <li><a href="https://github.com/halvar20000/rekindle-os">Source code</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/issues">Report a problem</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/releases">All releases</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/blob/main/LICENSE">License (GPL-3.0)</a></li>
+        </ul>
+        <p>&copy; <span data-year>2026</span> Rekindle OS contributors</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

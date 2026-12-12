@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rekindle OS – Install guide</title>
+  <meta name="description" content="Step-by-step guide to install Rekindle OS on an Intel Mac next to macOS or on the whole disk, keeping Touch ID working.">
+  <link rel="canonical" href="https://rekindleos.org/install.html">
+  <meta name="theme-color" content="#1c1917">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rekindle OS">
+  <meta property="og:title" content="Rekindle OS – Install guide">
+  <meta property="og:description" content="Step-by-step guide to install Rekindle OS on an Intel Mac next to macOS or on the whole disk, keeping Touch ID working.">
+  <meta property="og:url" content="https://rekindleos.org/install.html">
+  <meta property="og:image" content="https://rekindleos.org/assets/img/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/img/rekindle-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/img/touch-icon.png">
+  <link rel="preload" href="assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="32" height="32">Rekindle OS</a>
+      <button class="menu-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="index.html">Home</a>
+        <a href="hardware.html">Supported Macs</a>
+        <a href="install.html" aria-current="page">Install guide</a>
+        <a href="faq.html">FAQ</a>
+        <a href="https://github.com/halvar20000/rekindle-os">GitHub</a>
+        <a class="btn small" href="download.html">Download</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="page-head"><div class="wrap">
+      <h1>Install guide</h1>
+      <p>How to install Rekindle OS on an Intel Mac without losing the Apple data that some Macs need. The installer checks this itself and shows you the right path.</p>
+    </div></div>
+
+    <section style="padding-top:1rem">
+      <div class="wrap prose">
+        <h2 style="margin-top:0">In short</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Your Mac</th><th>What to do</th></tr></thead>
+            <tbody>
+              <tr><td>MacBook Pro 2016/2017 with Touch Bar (T1)</td><td><strong>Keep macOS</strong> and install Rekindle OS next to it. At the very least the Apple folder on the EFI partition must stay, otherwise Touch ID will not work.</td></tr>
+              <tr><td>Mac from 2018–2020 with T2 chip</td><td><strong>Always keep macOS.</strong> T2 Macs are not supported yet.</td></tr>
+              <tr><td>Older Macs (up to 2015)</td><td>macOS is not needed. Use the whole disk or keep macOS.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2>Why macOS (or at least the Apple data) should stay</h2>
+        <ul>
+          <li><strong>Touch ID (T1):</strong> the folder <code>EFI/APPLE</code> on the EFI partition holds device data the T1 chip needs. Without it no fingerprint can be enrolled.</li>
+          <li><strong>Firmware updates</strong> for the Mac and the T1/T2 chip are only available through macOS.</li>
+          <li><strong>A way back:</strong> with macOS on the disk you can always return.</li>
+        </ul>
+        <p>Rekindle OS protects <code>EFI/APPLE</code> in any case: the live system backs it up at startup and restores it after installation, even if you choose “Erase disk and install”.</p>
+
+        <h2>Option 1 (recommended): install next to macOS</h2>
+        <p>Linux cannot shrink APFS, the macOS file system. So you make room for Rekindle OS in macOS first.</p>
+        <h3>1. Make room in macOS</h3>
+        <ol class="steps">
+          <li>Start macOS and open <strong>Disk Utility</strong>.</li>
+          <li>Choose <strong>View → Show All Devices</strong> and select the <strong>internal disk</strong> at the very top (not the container and not “Macintosh HD”).</li>
+          <li>Click <strong>Partition → +</strong>. Give the new partition at least 30 GB (60 GB or more is better), format <strong>MS-DOS (FAT)</strong>, name <strong>REKINDLE</strong>, then <strong>Apply</strong>. macOS shrinks itself and keeps your data.</li>
+        </ol>
+        <div class="notice"><p>Make a current backup (for example with Time Machine) before changing partitions.</p></div>
+
+        <h3>2. Start from the USB stick</h3>
+        <p>Plug in the stick, switch the Mac on while holding the <kbd>⌥ Option</kbd> key and choose <strong>EFI Boot</strong>. Rekindle OS starts as a live system, so you can try everything before installing.</p>
+
+        <h3>3. Partition manually in the installer</h3>
+        <p>Open <strong>Install Rekindle OS</strong>. The check shows “Recommended: keep macOS”; continue with <strong>Continue to installer</strong>.</p>
+        <ol class="steps">
+          <li>At the disk step choose <strong>Manual partitioning</strong>.</li>
+          <li>Select the <strong>REKINDLE</strong> partition (or <strong>Free space</strong>), use it as <strong>/ (system)</strong> with file system <strong>ext4</strong>, and turn <strong>Format this partition</strong> on.</li>
+          <li>Select the small <strong>EFI partition</strong> (about 200–300 MB, FAT32), use it as <strong>/boot/efi</strong>, and turn <strong>Format this partition off</strong>.</li>
+          <li>Leave all macOS (APFS) partitions <strong>unchanged</strong>.</li>
+        </ol>
+        <p>Before it starts, the installer lists what will be erased. Only the REKINDLE partition should be on that list.</p>
+
+        <h3>4. Choose between macOS and Rekindle OS</h3>
+        <p>Rekindle OS now starts automatically. To start macOS, hold <kbd>⌥ Option</kbd> when switching on and pick the macOS volume.</p>
+
+        <h2>Option 2: use the whole disk</h2>
+        <p>Choose <strong>Erase disk and install</strong> in the installer. macOS and all data on the disk are gone afterwards. Rekindle OS restores the <code>EFI/APPLE</code> folder, so Touch ID keeps working, but there will be no more firmware updates without macOS. This option is not suitable for T2 Macs.</p>
+
+        <h2>The disk was already wiped</h2>
+        <p>If the check reports <strong>“Apple data missing”</strong>, macOS and <code>EFI/APPLE</code> are already gone, for example after an earlier Linux installation. Touch ID cannot be set up then. To get the data back:</p>
+        <ol class="steps">
+          <li>Remove the Rekindle OS stick.</li>
+          <li>Switch the Mac on while holding <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>R</kbd> until a globe appears (<strong>Internet Recovery</strong>). Connect to Wi-Fi or Ethernet when asked. This works with an empty disk too.</li>
+          <li>In <strong>Disk Utility</strong>, erase the internal disk as <strong>APFS</strong>, then choose <strong>Reinstall macOS</strong>.</li>
+          <li>Set up macOS, then continue with Option 1.</li>
+        </ol>
+        <p>If you do not need Touch ID, you can also choose <strong>Install without Touch ID</strong> in the check.</p>
+
+        <h2>Removing Rekindle OS</h2>
+        <p>In macOS, open Disk Utility, delete the Rekindle partition and give the space back to macOS. Then pick macOS under <strong>System Settings → Startup Disk</strong>.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div>
+        <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="28" height="28">Rekindle OS</a>
+        <p>A free Linux system for Intel Macs that no longer get updates. Built on Debian 13 and the Cutefish desktop.</p>
+        <p class="disclaimer">Rekindle OS is an independent project and is not affiliated with, endorsed or sponsored by Apple Inc. Mac, MacBook, macOS and Touch ID are trademarks of Apple Inc., used here only to describe compatible hardware.</p>
+      </div>
+      <div>
+        <h4>Project</h4>
+        <ul>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="hardware.html">Supported Macs</a></li>
+          <li><a href="install.html">Install guide</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Community</h4>
+        <ul>
+          <li><a href="https://github.com/halvar20000/rekindle-os">Source code</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/issues">Report a problem</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/releases">All releases</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/blob/main/LICENSE">License (GPL-3.0)</a></li>
+        </ul>
+        <p>&copy; <span data-year>2026</span> Rekindle OS contributors</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

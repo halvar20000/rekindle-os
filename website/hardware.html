@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rekindle OS – Supported Macs</title>
+  <meta name="description" content="Which Intel Macs run Rekindle OS: MacBook Pro with Touch Bar (T1), Macs up to 2015, T2 status and tested models.">
+  <link rel="canonical" href="https://rekindleos.org/hardware.html">
+  <meta name="theme-color" content="#1c1917">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rekindle OS">
+  <meta property="og:title" content="Rekindle OS – Supported Macs">
+  <meta property="og:description" content="Which Intel Macs run Rekindle OS: MacBook Pro with Touch Bar (T1), Macs up to 2015, T2 status and tested models.">
+  <meta property="og:url" content="https://rekindleos.org/hardware.html">
+  <meta property="og:image" content="https://rekindleos.org/assets/img/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/img/rekindle-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/img/touch-icon.png">
+  <link rel="preload" href="assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="32" height="32">Rekindle OS</a>
+      <button class="menu-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="index.html">Home</a>
+        <a href="hardware.html" aria-current="page">Supported Macs</a>
+        <a href="install.html">Install guide</a>
+        <a href="faq.html">FAQ</a>
+        <a href="https://github.com/halvar20000/rekindle-os">GitHub</a>
+        <a class="btn small" href="download.html">Download</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="page-head"><div class="wrap">
+      <h1>Will it run on my Mac?</h1>
+      <p>Rekindle OS is made for Intel Macs. Find your model identifier and check the table below.</p>
+    </div></div>
+
+    <section style="padding-top:1rem">
+      <div class="wrap">
+        <div class="notice">
+          <p><strong>Find your model identifier:</strong> in macOS open the Apple menu → About This Mac → System Report. Look for “Model Identifier”, for example <code>MacBookPro13,2</code>.</p>
+        </div>
+
+        <h2>Overview</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Group</th><th>Model identifiers</th><th>Status</th><th>Keep macOS?</th></tr></thead>
+            <tbody>
+              <tr><td>MacBook Pro 2016/2017 with Touch Bar (T1 chip)</td><td>MacBookPro13,2 · 13,3 · 14,2 · 14,3</td><td><span class="status ok">Supported</span></td><td>Recommended. At least the Apple folder on the EFI partition must stay, Touch ID needs it.</td></tr>
+              <tr><td>Intel Macs up to 2015 (no T1/T2 chip)</td><td>e.g. MacBookPro11,x, MacBookAir6,x / 7,x, iMac14,x–16,x</td><td><span class="status ok">Supported</span></td><td>Not needed. Use the whole disk or keep macOS, your choice.</td></tr>
+              <tr><td>Intel Macs 2018–2020 with T2 chip</td><td>e.g. MacBookPro15,x / 16,x, MacBookAir8,x / 9,1</td><td><span class="status warn">Not yet</span></td><td>Always keep macOS. Support is being prepared.</td></tr>
+              <tr><td>Apple Silicon</td><td>M1, M2, M3, M4 …</td><td><span class="status no">Not supported</span></td><td>–</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 style="margin-top:3rem">Tested on real hardware</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Model</th><th>Identifier</th><th>What works</th></tr></thead>
+            <tbody>
+              <tr><td>MacBook Pro 15″, mid 2015</td><td>MacBookPro11,5</td><td>Wi-Fi, sound, FaceTime HD camera, keyboard backlight, sleep, hybrid graphics</td></tr>
+              <tr><td>MacBook Pro 13″, 2016, Touch Bar</td><td>MacBookPro13,2</td><td>Touch Bar (F1–F12 with Fn), Touch ID for login, sudo and admin prompts, sound (CS8409), Wi-Fi incl. mesh networks, sleep with lock screen</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint" style="margin-top:1rem">Other models in the supported groups should work, but have not been tested yet. If you try one, please <a href="https://github.com/halvar20000/rekindle-os/issues">tell us how it went</a>.</p>
+
+        <h2 style="margin-top:3rem">Help us test</h2>
+        <p class="section-intro">The read-only hardware check collects a report about your Mac without the serial number. It changes nothing on your system.</p>
+        <pre><code>curl -fsSLO https://raw.githubusercontent.com/halvar20000/rekindle-os/main/testing/mac-hw-check.sh
+sh mac-hw-check.sh</code></pre>
+        <p>Attach the report to a <a href="https://github.com/halvar20000/rekindle-os/issues/new">new issue on GitHub</a>.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div>
+        <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="28" height="28">Rekindle OS</a>
+        <p>A free Linux system for Intel Macs that no longer get updates. Built on Debian 13 and the Cutefish desktop.</p>
+        <p class="disclaimer">Rekindle OS is an independent project and is not affiliated with, endorsed or sponsored by Apple Inc. Mac, MacBook, macOS and Touch ID are trademarks of Apple Inc., used here only to describe compatible hardware.</p>
+      </div>
+      <div>
+        <h4>Project</h4>
+        <ul>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="hardware.html">Supported Macs</a></li>
+          <li><a href="install.html">Install guide</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Community</h4>
+        <ul>
+          <li><a href="https://github.com/halvar20000/rekindle-os">Source code</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/issues">Report a problem</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/releases">All releases</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/blob/main/LICENSE">License (GPL-3.0)</a></li>
+        </ul>
+        <p>&copy; <span data-year>2026</span> Rekindle OS contributors</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
