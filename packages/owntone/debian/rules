@@ -1,0 +1,11 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+%:
+	dh $@
+
+override_dh_auto_configure:
+	dh_auto_configure -- --with-pulseaudio --with-pipewire --disable-spotify \
+	  --disable-lastfm --disable-install_systemd --disable-install_conf_file \
+	  --disable-install_user
+
+override_dh_auto_test:

@@ -1,0 +1,11 @@
+[Unit]
+Description=Rekindle AirPlay: Ton des Lautsprechers "AirPlay" an OwnTone
+After=pipewire-pulse.service rekindle-airplay.service
+BindsTo=rekindle-airplay.service
+
+[Service]
+ExecStartPre=/usr/lib/rekindle/rekindle-airplay-sink load
+ExecStart=/usr/lib/rekindle/rekindle-airplay-sink feed
+ExecStopPost=/usr/lib/rekindle/rekindle-airplay-sink unload
+Restart=always
+RestartSec=2

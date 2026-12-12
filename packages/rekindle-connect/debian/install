@@ -6,3 +6,4 @@ files/systemd/rekindle-connect-sync.timer usr/lib/systemd/user/
 files/connect-apps usr/lib/rekindle/
 files/org.rekindle.connect.policy usr/share/polkit-1/actions/
 files/rekindle-photos.svg usr/share/rekindle/connect/
+files/connect-session usr/lib/rekindle/

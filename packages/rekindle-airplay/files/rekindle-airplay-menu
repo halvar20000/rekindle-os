@@ -1,0 +1,424 @@
+#!/usr/bin/python3
+# Rekindle AirPlay: Symbol in der Menüleiste.
+#
+# Zeigt die AirPlay-Geräte, die OwnTone kennt, zum Anhaken (eines oder
+# mehrere). Ist mindestens eines gewählt, geht der Ton des Macs an den
+# Lautsprecher "AirPlay" (Pipe zu OwnTone); ist keines gewählt, wieder an die
+# vorherige Ausgabe.
+#
+# Spricht StatusNotifierItem + com.canonical.dbusmenu selbst (nur Gio), damit
+# ein Linksklick das Menü öffnet (ItemIsMenu), wie am Mac.
+
+import json
+import locale
+import os
+import subprocess
+import threading
+import urllib.error
+import urllib.request
+
+from gi.repository import Gio, GLib
+
+API = "http://127.0.0.1:3689/api"
+SINK = "rekindle_airplay"
+ICON_DIR = "/usr/share/rekindle-airplay/icons"
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
+                     "rekindle-airplay")
+PREVIOUS = os.path.join(STATE, "previous-sink")
+
+_lang = (locale.getlocale()[0] or os.environ.get("LANG", "")).split("_")[0]
+_TEXT = {
+    "de": {"AirPlay": "AirPlay", "Mac speakers": "Lautsprecher des Macs",
+           "Volume": "Lautstärke", "AirPlay is not running": "AirPlay läuft nicht",
+           "No AirPlay devices found": "Keine AirPlay-Geräte gefunden",
+           "PIN": "PIN von „{}“ eingeben (wird auf dem Fernseher angezeigt):",
+           "Searching": "Suche Geräte …"},
+    "fr": {"AirPlay": "AirPlay", "Mac speakers": "Haut-parleurs du Mac",
+           "Volume": "Volume", "AirPlay is not running": "AirPlay n’est pas actif",
+           "No AirPlay devices found": "Aucun appareil AirPlay trouvé",
+           "PIN": "Saisir le code de « {} » (affiché sur le téléviseur) :",
+           "Searching": "Recherche des appareils…"},
+}
+
+
+def tr(text):
+    return _TEXT.get(_lang, {}).get(text, "Enter the PIN shown on “{}”:" if text == "PIN" else text)
+
+
+# --- OwnTone ---------------------------------------------------------------
+
+def api(method, path, body=None, timeout=3):
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(API + path, data=data, method=method)
+    with urllib.request.urlopen(request, timeout=timeout) as reply:
+        text = reply.read()
+        return json.loads(text) if text.strip() else None
+
+
+def airplay_outputs():
+    """AirPlay-Geräte von OwnTone, oder None, wenn OwnTone nicht antwortet."""
+    try:
+        outputs = api("GET", "/outputs")["outputs"]
+    except (OSError, ValueError, KeyError):
+        return None
+    return sorted((o for o in outputs if o.get("type", "").startswith("AirPlay")),
+                  key=lambda o: o["name"].lower())
+
+
+# --- PipeWire (über pactl) ---------------------------------------------------
+
+def pactl(*args):
+    return subprocess.run(["pactl", *args], capture_output=True, text=True, timeout=5).stdout
+
+
+def sinks():
+    return [line.split("\t")[1] for line in pactl("list", "short", "sinks").splitlines() if "\t" in line]
+
+
+def move_all(sink):
+    pactl("set-default-sink", sink)
+    for line in pactl("list", "short", "sink-inputs").splitlines():
+        pactl("move-sink-input", line.split("\t")[0], sink)
+
+
+def route(any_selected):
+    current = pactl("get-default-sink").strip()
+    available = sinks()
+    if any_selected:
+        if current != SINK and SINK in available:
+            os.makedirs(STATE, exist_ok=True)
+            with open(PREVIOUS, "w") as f:
+                f.write(current)
+            move_all(SINK)
+    elif current == SINK or current not in available:
+        previous = ""
+        try:
+            with open(PREVIOUS) as f:
+                previous = f.read().strip()
+        except OSError:
+            pass
+        if previous not in available or previous == SINK:
+            previous = next((s for s in available if s != SINK), "")
+        if previous:
+            move_all(previous)
+
+
+# --- D-Bus -----------------------------------------------------------------
+
+SNI_XML = """
+<node><interface name="org.kde.StatusNotifierItem">
+  <property name="Category" type="s" access="read"/>
+  <property name="Id" type="s" access="read"/>
+  <property name="Title" type="s" access="read"/>
+  <property name="Status" type="s" access="read"/>
+  <property name="IconName" type="s" access="read"/>
+  <property name="IconThemePath" type="s" access="read"/>
+  <property name="ItemIsMenu" type="b" access="read"/>
+  <property name="Menu" type="o" access="read"/>
+  <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
+  <method name="Activate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="SecondaryActivate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="ContextMenu"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  <method name="Scroll"><arg type="i" direction="in"/><arg type="s" direction="in"/></method>
+  <signal name="NewIcon"/><signal name="NewToolTip"/><signal name="NewStatus"><arg type="s"/></signal>
+</interface></node>"""
+
+MENU_XML = """
+<node><interface name="com.canonical.dbusmenu">
+  <property name="Version" type="u" access="read"/>
+  <property name="TextDirection" type="s" access="read"/>
+  <property name="Status" type="s" access="read"/>
+  <property name="IconThemePath" type="as" access="read"/>
+  <method name="GetLayout">
+    <arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="as" direction="in"/>
+    <arg type="u" direction="out"/><arg type="(ia{sv}av)" direction="out"/></method>
+  <method name="GetGroupProperties">
+    <arg type="ai" direction="in"/><arg type="as" direction="in"/><arg type="a(ia{sv})" direction="out"/></method>
+  <method name="GetProperty">
+    <arg type="i" direction="in"/><arg type="s" direction="in"/><arg type="v" direction="out"/></method>
+  <method name="Event">
+    <arg type="i" direction="in"/><arg type="s" direction="in"/><arg type="v" direction="in"/><arg type="u" direction="in"/></method>
+  <method name="EventGroup">
+    <arg type="a(isvu)" direction="in"/><arg type="ai" direction="out"/></method>
+  <method name="AboutToShow"><arg type="i" direction="in"/><arg type="b" direction="out"/></method>
+  <method name="AboutToShowGroup">
+    <arg type="ai" direction="in"/><arg type="ai" direction="out"/><arg type="ai" direction="out"/></method>
+  <signal name="ItemsPropertiesUpdated"><arg type="a(ia{sv})"/><arg type="a(ias)"/></signal>
+  <signal name="LayoutUpdated"><arg type="u"/><arg type="i"/></signal>
+  <signal name="ItemActivationRequested"><arg type="i"/><arg type="u"/></signal>
+</interface></node>"""
+
+# Für die Menüleiste/das Kontrollzentrum von Rekindle (cutefish-compositor
+# +rekindle4): Geräteliste und Auswahl.
+AIRPLAY_XML = """
+<node><interface name="org.rekindle.AirPlay">
+  <method name="Devices"><arg type="a(ssb)" direction="out"/></method>
+  <method name="SetSelected"><arg type="s" direction="in"/><arg type="b" direction="in"/></method>
+  <signal name="Changed"/>
+</interface></node>"""
+
+ID_MAC = 1
+ID_VOLUME = 2
+ID_VOLUME_STEP = 100      # 100 + Prozent/10
+ID_DEVICE = 1000          # 1000 + laufende Nummer
+
+
+class AirPlayMenu:
+    def __init__(self):
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        self.outputs = []          # None = OwnTone antwortet nicht
+        self.device_ids = {}       # OwnTone-ID -> Menü-ID
+        self.volume = 50
+        self.revision = 1
+        self.items = {}            # Menü-ID -> Aktion
+        self.name = "org.kde.StatusNotifierItem-%d-1" % os.getpid()
+
+        sni = Gio.DBusNodeInfo.new_for_xml(SNI_XML).interfaces[0]
+        menu = Gio.DBusNodeInfo.new_for_xml(MENU_XML).interfaces[0]
+        self.bus.register_object("/StatusNotifierItem", sni, self.on_sni_call, self.on_sni_get, None)
+        self.bus.register_object("/MenuBar", menu, self.on_menu_call, self.on_menu_get, None)
+        airplay = Gio.DBusNodeInfo.new_for_xml(AIRPLAY_XML).interfaces[0]
+        self.bus.register_object("/org/rekindle/AirPlay", airplay, self.on_airplay_call, None, None)
+        Gio.bus_own_name_on_connection(self.bus, self.name, Gio.BusNameOwnerFlags.NONE, None, None)
+        Gio.bus_own_name_on_connection(self.bus, "org.rekindle.AirPlay", Gio.BusNameOwnerFlags.NONE,
+                                       lambda *a: self.emit_changed(), None)
+        Gio.bus_watch_name_on_connection(self.bus, "org.kde.StatusNotifierWatcher",
+                                         Gio.BusNameWatcherFlags.NONE, self.on_watcher, None)
+        self.refresh()
+        GLib.timeout_add_seconds(10, self.refresh_tick)
+
+    # Anmeldung bei der Menüleiste (auch nach deren Neustart)
+    def on_watcher(self, connection, name, owner):
+        connection.call("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+                        "org.kde.StatusNotifierWatcher", "RegisterStatusNotifierItem",
+                        GLib.Variant("(s)", (self.name,)), None, Gio.DBusCallFlags.NONE, -1, None, None)
+
+    # StatusNotifierItem
+    def on_sni_get(self, connection, sender, path, interface, prop):
+        values = {
+            "Category": GLib.Variant("s", "Hardware"),
+            "Id": GLib.Variant("s", "rekindle-airplay"),
+            "Title": GLib.Variant("s", tr("AirPlay")),
+            "Status": GLib.Variant("s", "Active"),
+            "IconName": GLib.Variant("s", "rekindle-airplay-active" if self.any_selected() else "rekindle-airplay"),
+            "IconThemePath": GLib.Variant("s", ICON_DIR),
+            "ItemIsMenu": GLib.Variant("b", True),
+            "Menu": GLib.Variant("o", "/MenuBar"),
+            "ToolTip": GLib.Variant("(sa(iiay)ss)", ("", [], tr("AirPlay"), self.tooltip())),
+        }
+        return values.get(prop)
+
+    def on_sni_call(self, connection, sender, path, interface, method, params, invocation):
+        invocation.return_value(None)
+
+    # org.rekindle.AirPlay
+    def on_airplay_call(self, connection, sender, path, interface, method, params, invocation):
+        if method == "Devices":
+            devices = [(o["id"], o["name"], bool(o["selected"])) for o in self.outputs or []]
+            invocation.return_value(GLib.Variant("(a(ssb))", (devices,)))
+        elif method == "SetSelected":
+            output_id, selected = params
+            invocation.return_value(None)
+            GLib.idle_add(self.set_selected, output_id, selected)
+
+    def set_selected(self, output_id, selected):
+        output = next((o for o in self.outputs or [] if o["id"] == output_id), None)
+        if output and bool(output["selected"]) != selected:
+            try:
+                self.toggle(output)
+            except (OSError, ValueError):
+                pass
+            self.refresh()
+        return False
+
+    def emit_changed(self):
+        self.bus.emit_signal(None, "/org/rekindle/AirPlay", "org.rekindle.AirPlay", "Changed", None)
+
+    # dbusmenu
+    def on_menu_get(self, connection, sender, path, interface, prop):
+        return {"Version": GLib.Variant("u", 3), "TextDirection": GLib.Variant("s", "ltr"),
+                "Status": GLib.Variant("s", "normal"),
+                "IconThemePath": GLib.Variant("as", [ICON_DIR])}.get(prop)
+
+    def on_menu_call(self, connection, sender, path, interface, method, params, invocation):
+        if method == "GetLayout":
+            parent = params[0]
+            invocation.return_value(GLib.Variant("(u(ia{sv}av))", (self.revision, self.layout(parent))))
+        elif method == "GetGroupProperties":
+            ids, _ = params
+            entries = self.entries()
+            invocation.return_value(GLib.Variant("(a(ia{sv}))", (
+                [(i, entries[i]["props"]) for i in ids if i in entries],)))
+        elif method == "GetProperty":
+            item, name = params
+            value = self.entries().get(item, {}).get("props", {}).get(name)
+            if value is None:
+                invocation.return_dbus_error("com.canonical.dbusmenu.Error", "no such property")
+            else:
+                invocation.return_value(GLib.Variant("(v)", (value,)))
+        elif method == "Event":
+            item, event, _, _ = params
+            invocation.return_value(None)
+            if event == "clicked":
+                GLib.idle_add(self.clicked, item)
+        elif method == "EventGroup":
+            for item, event, _, _ in params[0]:
+                if event == "clicked":
+                    GLib.idle_add(self.clicked, item)
+            invocation.return_value(GLib.Variant("(ai)", ([],)))
+        elif method == "AboutToShow":
+            changed = params[0] == 0 and self.refresh()
+            invocation.return_value(GLib.Variant("(b)", (bool(changed),)))
+        elif method == "AboutToShowGroup":
+            changed = 0 in params[0] and self.refresh()
+            invocation.return_value(GLib.Variant("(aiai)", ([0] if changed else [], [])))
+
+    # Menüaufbau
+    def any_selected(self):
+        return bool(self.outputs) and any(o["selected"] for o in self.outputs)
+
+    def tooltip(self):
+        names = [o["name"] for o in self.outputs or [] if o["selected"]]
+        return ", ".join(names) if names else tr("Mac speakers")
+
+    def entries(self):
+        """Menü-ID -> {props, children}"""
+        def item(label, **extra):
+            props = {"label": GLib.Variant("s", label)}
+            for key, value in extra.items():
+                key = key.replace("_", "-")
+                if isinstance(value, bool):
+                    props[key] = GLib.Variant("b", value)
+                elif isinstance(value, int):
+                    props[key] = GLib.Variant("i", value)
+                else:
+                    props[key] = GLib.Variant("s", value)
+            return {"props": props, "children": []}
+
+        entries = {0: {"props": {"children-display": GLib.Variant("s", "submenu")}, "children": []}}
+        root = entries[0]["children"]
+
+        if self.outputs is None:
+            entries[10] = item(tr("AirPlay is not running"), enabled=False)
+            root.append(10)
+            return entries
+
+        entries[11] = item(tr("AirPlay"), enabled=False)
+        root.append(11)
+        if not self.outputs:
+            entries[12] = item(tr("No AirPlay devices found"), enabled=False)
+            root.append(12)
+        for output in self.outputs:
+            menu_id = self.device_ids.setdefault(output["id"], ID_DEVICE + len(self.device_ids))
+            entries[menu_id] = item(output["name"], toggle_type="checkmark",
+                                    toggle_state=1 if output["selected"] else 0)
+            root.append(menu_id)
+
+        entries[13] = {"props": {"type": GLib.Variant("s", "separator")}, "children": []}
+        root.append(13)
+        entries[ID_MAC] = item(tr("Mac speakers"), toggle_type="checkmark",
+                               toggle_state=0 if self.any_selected() else 1)
+        root.append(ID_MAC)
+
+        if self.any_selected():
+            entries[ID_VOLUME] = item(tr("Volume"), children_display="submenu")
+            root.append(ID_VOLUME)
+            for step in range(10, 101, 10):
+                menu_id = ID_VOLUME_STEP + step // 10
+                entries[menu_id] = item("%d %%" % step, toggle_type="radio",
+                                        toggle_state=1 if abs(self.volume - step) < 5 else 0)
+                entries[ID_VOLUME]["children"].append(menu_id)
+        return entries
+
+    def layout(self, parent):
+        entries = self.entries()
+
+        def node(menu_id):
+            entry = entries[menu_id]
+            children = [GLib.Variant("(ia{sv}av)", node(c)) for c in entry["children"]]
+            return (menu_id, entry["props"], children)
+
+        return node(parent if parent in entries else 0)
+
+    # Zustand
+    def refresh(self):
+        outputs = airplay_outputs()
+        volume = self.volume
+        if outputs is not None:
+            try:
+                volume = api("GET", "/player").get("volume", volume)
+            except (OSError, ValueError, AttributeError):
+                pass
+        key = lambda outs: None if outs is None else [(o["id"], o["name"], o["selected"]) for o in outs]
+        changed = key(outputs) != key(self.outputs) or volume != self.volume
+        was_selected = self.any_selected()
+        self.outputs, self.volume = outputs, volume
+        if changed:
+            self.revision += 1
+            self.bus.emit_signal(None, "/MenuBar", "com.canonical.dbusmenu", "LayoutUpdated",
+                                 GLib.Variant("(ui)", (self.revision, 0)))
+            self.bus.emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewIcon", None)
+            self.bus.emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewToolTip", None)
+            self.emit_changed()
+        if self.any_selected() != was_selected:
+            try:
+                route(self.any_selected())
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return changed
+
+    def refresh_tick(self):
+        self.refresh()
+        return True
+
+    def clicked(self, menu_id):
+        try:
+            if menu_id == ID_MAC:
+                api("PUT", "/outputs/set", {"outputs": []})
+            elif ID_VOLUME_STEP < menu_id <= ID_VOLUME_STEP + 10:
+                api("PUT", "/player/volume?volume=%d" % ((menu_id - ID_VOLUME_STEP) * 10))
+            else:
+                output_id = next((o for o, m in self.device_ids.items() if m == menu_id), None)
+                output = next((o for o in self.outputs or [] if o["id"] == output_id), None)
+                if output:
+                    self.toggle(output)
+        except (OSError, ValueError):
+            pass
+        self.refresh()
+        return False
+
+    def toggle(self, output):
+        select = not output["selected"]
+        try:
+            api("PUT", "/outputs/%s" % output["id"], {"selected": select})
+        except urllib.error.HTTPError:
+            # Apple TV & Co. wollen beim ersten Mal einen PIN.
+            if select:
+                threading.Thread(target=self.ask_pin, args=(output,), daemon=True).start()
+
+    def ask_pin(self, output):
+        GLib.usleep(1500000)   # bis das Gerät den PIN anzeigt
+        try:
+            result = subprocess.run(["zenity", "--entry", "--title", tr("AirPlay"),
+                                     "--text", tr("PIN").format(output["name"])],
+                                    capture_output=True, text=True)
+        except OSError:
+            return
+        pin = result.stdout.strip()
+        if result.returncode == 0 and pin:
+            def send():
+                try:
+                    api("PUT", "/outputs/%s" % output["id"], {"pin": pin})
+                    api("PUT", "/outputs/%s" % output["id"], {"selected": True})
+                except (OSError, ValueError):
+                    pass
+                self.refresh()
+                return False
+            GLib.idle_add(send)
+
+
+if __name__ == "__main__":
+    # Der Dienst ist global aktiviert; falls ein Benutzer ihn (noch) nicht hat, startet das Menü ihn.
+    subprocess.run(["systemctl", "--user", "start", "rekindle-airplay.service"], capture_output=True)
+    AirPlayMenu()
+    GLib.MainLoop().run()

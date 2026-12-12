@@ -1,0 +1,17 @@
+Source: rekindle-airplay
+Section: sound
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: rekindle-airplay
+Architecture: all
+Depends: ${misc:Depends}, owntone (>= 29.4), pipewire-pulse, pipewire-bin, pulseaudio-utils, avahi-daemon,
+ python3, python3-gi, gir1.2-glib-2.0, zenity
+Description: Rekindle OS: Ton an AirPlay-Lautsprecher (HomePod, Apple TV) senden
+ Legt in der Tonausgabe einen Lautsprecher "AirPlay" an. Was dort abgespielt
+ wird, sendet OwnTone per AirPlay 2 an die gewählten Geräte, auch an mehrere
+ HomePods gleichzeitig. Die Geräte wählt man über das AirPlay-Symbol in der
+ Menüleiste; der Ton schaltet dann automatisch um.

@@ -1,0 +1,48 @@
+rekindle-airplay (0.6) trixie; urgency=medium
+
+  * Das Menü startet den AirPlay-Dienst selbst, falls er für den Benutzer
+    nicht aktiv ist (auf dem 13,2 lief er nach der Installation nicht).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 13:17:01 +0000
+
+rekindle-airplay (0.5) trixie; urgency=medium
+
+  * D-Bus-Dienst org.rekindle.AirPlay (Devices, SetSelected, Changed) für das
+    Ton-Menü und das Kontrollzentrum (cutefish-compositor +rekindle4).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 11:39:27 +0000
+
+rekindle-airplay (0.4) trixie; urgency=medium
+
+  * Weitergabe mit pw-record als cutefish.internal.rekindle-airplay statt
+    parec: das Kontrollzentrum zeigt nicht mehr "AirPlay is recording system
+    audio" an.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 11:31:32 +0000
+
+rekindle-airplay (0.3) trixie; urgency=medium
+
+  * Gleichmäßiger Datenstrom: Null-Sink "AirPlay" + parec in die Pipe
+    (rekindle-airplay-feed.service) statt Pipe-Sink. Die Pipe-Sink riss ab,
+    OwnTone pausierte und HomePods brachen beim FLUSH ab.
+  * Lautstärketasten wirken auf AirPlay (monitor.channel-volumes).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 11:28:51 +0000
+
+rekindle-airplay (0.2) trixie; urgency=medium
+
+  * AirPlay-Symbol in der Menüleiste: Geräte anhaken (auch mehrere), Ton
+    schaltet automatisch auf AirPlay und zurück; Lautstärke; PIN-Abfrage
+    für Apple TV.
+  * OwnTone bietet die eigenen Ausgaben des Macs nicht mehr an
+    (audio type = disabled).
+  * Eintrag "AirPlay-Lautsprecher" (Weboberfläche) entfernt.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 11:22:15 +0000
+
+rekindle-airplay (0.1) trixie; urgency=medium
+
+  * Erste Fassung: Lautsprecher "AirPlay" (PipeWire-Pipe) → OwnTone →
+    HomePods/Apple TV; Auswahl der Geräte über die OwnTone-Weboberfläche.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 11:07:22 +0000

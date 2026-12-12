@@ -1,0 +1,12 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: OwnTone
+Source: https://github.com/owntone/owntone-server
+
+Files: *
+Copyright: OwnTone/forked-daapd authors, see AUTHORS
+License: GPL-2+
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-2.
+
+Files: debian/*
+Copyright: 2026 Rekindle OS
+License: GPL-2+

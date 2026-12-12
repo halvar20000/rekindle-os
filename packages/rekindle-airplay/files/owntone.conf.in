@@ -1,0 +1,25 @@
+# Rekindle AirPlay: wird bei jedem Start aus
+# /usr/share/rekindle-airplay/owntone.conf.in erzeugt.
+general {
+	db_path = "@STATE@/songs3.db"
+	logfile = "@STATE@/owntone.log"
+	loglevel = log
+	cache_dir = "@STATE@/cache"
+	trusted_networks = { "localhost" }
+	ipv6 = no
+	speaker_autoselect = no
+}
+library {
+	name = "Rekindle AirPlay on %h"
+	port = 3689
+	directories = { "@PIPE_DIR@" }
+	pipe_autostart = true
+}
+# Nur AirPlay: die eigenen Ausgaben des Macs (Pulse/ALSA/PipeWire) nicht anbieten,
+# sonst liefe der Ton im Kreis.
+audio {
+	type = "disabled"
+}
+mpd {
+	port = 0
+}

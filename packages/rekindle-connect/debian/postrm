@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    if [ -L /usr/bin/cutefish-wayland-session ]; then
+        rm -f /usr/bin/cutefish-wayland-session
+    fi
+    dpkg-divert --package rekindle-connect --rename --remove /usr/bin/cutefish-wayland-session >/dev/null || true
+fi
+#DEBHELPER#

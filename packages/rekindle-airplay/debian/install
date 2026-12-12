@@ -1,0 +1,8 @@
+files/rekindle-airplay usr/lib/rekindle/
+files/rekindle-airplay-sink usr/lib/rekindle/
+files/owntone.conf.in usr/share/rekindle-airplay/
+files/rekindle-airplay.service usr/lib/systemd/user/
+files/rekindle-airplay-feed.service usr/lib/systemd/user/
+files/rekindle-airplay-menu usr/lib/rekindle/
+files/icons/*.svg usr/share/rekindle-airplay/icons/
+files/rekindle-airplay-menu.desktop etc/xdg/autostart/

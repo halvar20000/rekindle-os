@@ -206,10 +206,14 @@
      DesktopEntryPtr entry;
      DockItem *existing = findByDesktop(desktopFile, &entry);
      if (existingRow >= 0) {
-@@ -611,6 +621,13 @@
+@@ -610,10 +620,24 @@
+     std::vector<std::unique_ptr<DockItem>> items;
      items.push_back(std::move(launchpad));
      const std::vector<std::string> &ids = saved ? *saved : pinned_applications::defaults();
++    m_absentPins.clear();
++    std::string previousId;
      for (const std::string &id : ids) {
++        const std::string after = std::exchange(previousId, id);
 +        if (isFolderId(id)) {
 +            const bool listedFolder = std::any_of(items.begin(), items.end(),
 +                                                  [&id](const auto &item) { return item->id == id; });
@@ -220,7 +224,92 @@
          const DesktopEntryPtr entry = m_applications.byId(id);
          const bool listed = std::any_of(items.begin(), items.end(), [&id](const auto &item) { return item->id == id; });
          const std::string bundle = base::bundle::bundlePath(id);
-@@ -788,4 +805,71 @@
++        if (!entry && bundle.empty() && !listed && saved) {
++            m_absentPins.emplace_back(id, after);
++            continue;
++        }
+         if ((!entry && bundle.empty()) || listed)
+             continue;
+         auto item = std::make_unique<DockItem>();
+@@ -636,7 +660,7 @@
+     rowsInserted(first, added);
+     sectionsChanged();
+ 
+-    if (saved && size_t(added - 1) < saved->size())
++    if (saved && size_t(added - 1) + m_absentPins.size() < saved->size())
+         savePins();
+ }
+ 
+@@ -647,9 +671,60 @@
+         if (item->isPinned)
+             ids.push_back(item->id);
+     }
++    for (const auto &[id, after] : m_absentPins) {
++        if (std::find(ids.begin(), ids.end(), id) != ids.end())
++            continue;
++        const auto it = after.empty() ? ids.begin() : std::find(ids.begin(), ids.end(), after);
++        ids.insert(it == ids.end() ? ids.end() : (after.empty() ? it : it + 1), id);
++    }
+     pinned_applications::save(m_pinsPath, ids);
+ }
+ 
++void DockModel::restoreAbsentPins()
++{
++    if (m_absentPins.empty())
++        return;
++    for (auto it = m_absentPins.begin(); it != m_absentPins.end();) {
++        std::unique_ptr<DockItem> item;
++        if (isFolderId(it->first)) {
++            if (findById(it->first)) {
++                it = m_absentPins.erase(it);
++                continue;
++            }
++            if (folderInfo && folderInfo(it->first))
++                item = makeFolder(it->first);
++        } else if (const DesktopEntryPtr entry = m_applications.byId(it->first)) {
++            if (findById(entry->id)) {
++                it = m_absentPins.erase(it);
++                continue;
++            }
++            if (entry->shouldShow()) {
++                item = std::make_unique<DockItem>();
++                updateFromEntry(item.get(), *entry);
++                item->isPinned = true;
++            }
++        }
++        if (!item) {
++            ++it;
++            continue;
++        }
++        int row = firstMovableRow();
++        if (!it->second.empty()) {
++            row = pinnedCount();
++            for (int r = firstMovableRow(); r < pinnedCount(); ++r) {
++                if (m_items[size_t(r)]->id == it->second) {
++                    row = r + 1;
++                    break;
++                }
++            }
++        }
++        m_items.insert(m_items.begin() + row, std::move(item));
++        rowsInserted(row, 1);
++        sectionsChanged();
++        it = m_absentPins.erase(it);
++    }
++}
++
+ void DockModel::onApplicationsChanged()
+ {
+     if (!m_loaded || m_applications.isLoading())
+@@ -665,6 +740,7 @@
+         changed(item.get());
+     }
+ 
++    restoreAbsentPins();
+     m_installedTimer.start(kUninstallGrace);
+ }
+ 
+@@ -788,4 +864,121 @@
      }
  }
  
@@ -246,6 +335,46 @@
 +    item->folderApps = info.apps;
 +}
 +
++void DockModel::reloadPins()
++{
++    if (!m_loaded)
++        return;
++    std::optional<std::vector<std::string>> saved = pinned_applications::load(m_pinsPath);
++    if (!saved)
++        return;
++    std::vector<std::string> current;
++    for (const auto &item : m_items) {
++        if (item->isPinned)
++            current.push_back(item->id);
++    }
++    for (const auto &[id, after] : m_absentPins)
++        current.push_back(id);
++    std::vector<std::string> wanted = *saved;
++    std::sort(current.begin(), current.end());
++    std::sort(wanted.begin(), wanted.end());
++    std::vector<std::string> shown;
++    for (const auto &item : m_items) {
++        if (item->isPinned && !item->fixed)
++            shown.push_back(item->id);
++    }
++    std::vector<std::string> savedShown;
++    for (const std::string &id : *saved) {
++        if (std::find(shown.begin(), shown.end(), id) != shown.end())
++            savedShown.push_back(id);
++    }
++    if (current == wanted && savedShown == shown)
++        return;
++    // Rebuild as at login: the pins, then the running applications.
++    const int rows = count();
++    m_items.clear();
++    if (rows > 0)
++        rowsRemoved(0, rows);
++    sectionsChanged();
++    m_loaded = false;
++    m_savedPins.emplace(std::move(saved));
++    load();
++}
++
 +void DockModel::refreshFolders()
 +{
 +    if (!m_loaded || !folderInfo)
@@ -264,11 +393,21 @@
 +                updateFolder(item, *info);
 +                changed(item);
 +            }
++        } else if (known && folderWaiting && folderWaiting(item->id) && item->windows.empty()) {
++            // Rekindle: its apps are not installed yet (e.g. a profile from another Mac).
++            // Keep it saved at its place; it comes back with its apps.
++            const std::string after = row > firstMovableRow() ? m_items[size_t(row - 1)]->id : std::string();
++            m_absentPins.emplace_back(item->id, after);
++            m_items.erase(m_items.begin() + row);
++            rowsRemoved(row, 1);
++            sectionsChanged();
++            savePins();
 +        } else if (known) {
 +            // Ungrouped or emptied in the Launchpad.
 +            unPinAt(row, pinnedCount() - 1);
 +        }
 +    }
++    restoreAbsentPins();
 +}
 +
 +bool DockModel::launchApplication(const std::string &desktopId)
@@ -326,7 +465,7 @@
  };
  
  class DockModel : public ListModelSignals
-@@ -77,6 +92,18 @@
+@@ -77,6 +92,23 @@
      std::function<void()> toggleLaunchpad;
      std::function<void(const std::string &id)> launched;
  
@@ -337,15 +476,20 @@
 +    static bool isFolderId(const std::string &id) { return id.rfind(kFolderPrefix, 0) == 0; }
 +    std::function<std::optional<DockFolderInfo>(const std::string &id)> folderInfo;
 +    std::function<bool()> foldersLoaded;
++    // Rekindle: a folder whose apps are not installed (yet); it stays saved in the Dock.
++    std::function<bool(const std::string &id)> folderWaiting;
 +    // After the Launchpad's folders changed.
 +    void refreshFolders();
++    // Rekindle: the pins were changed in the settings file by someone else
++    // (Rekindle Connect, from another Mac); show them as saved there.
++    void reloadPins();
 +    // An application of a folder, by desktop id.
 +    bool launchApplication(const std::string &desktopId);
 +
      bool isLoaded() const { return m_loaded; }
  
      const std::vector<std::unique_ptr<DockItem>> &items() const { return m_items; }
-@@ -136,6 +163,8 @@
+@@ -136,6 +168,8 @@
      DockItem *findByDesktop(const std::string &desktopFile, DesktopEntryPtr *entry = nullptr) const;
      int rowOf(const DockItem *item) const;
      void updateFromEntry(DockItem *item, const base::DesktopEntry &entry) const;
@@ -354,6 +498,18 @@
      void changed(DockItem *item);
      void moveItem(int from, int to);
      void unPinAt(int from, int row);
+@@ -155,6 +189,11 @@
+     ApplicationLauncher &m_launcher;
+     RunningApplications *m_running;
+     std::string m_pinsPath;
++    // Rekindle: pinned apps that are not installed (yet), e.g. right after taking
++    // over a profile from another Mac. They stay saved at their place and come
++    // back once the app is installed. Each is the id and the pin before it.
++    std::vector<std::pair<std::string, std::string>> m_absentPins;
++    void restoreAbsentPins();
+     std::vector<std::unique_ptr<DockItem>> m_items;
+     bool m_loaded = false;
+     std::optional<std::optional<std::vector<std::string>>> m_savedPins;
 --- a/src/shell/dock/dock_window.h
 +++ b/src/shell/dock/dock_window.h
 @@ -182,6 +182,7 @@
@@ -444,7 +600,7 @@
          icon->setCount(m_shell->badges().count(item.id));
 --- a/src/shell/launchpad/launchpad.cpp
 +++ b/src/shell/launchpad/launchpad.cpp
-@@ -35,10 +35,38 @@
+@@ -35,10 +35,53 @@
  
      m_subscriptions.push_back(applicationOpened.connect(
              [this](const std::string &desktopId) { m_applications.clearNewInstalled({desktopId}); }));
@@ -463,6 +619,20 @@
 +            return info;
 +        };
 +        dock.foldersLoaded = [this] { return !m_applications.allItems().empty(); };
++        dock.folderWaiting = [this](const std::string &id) { return m_applications.isWaiting(id); };
++        if (m_bus) {
++            base::dbus::MatchRule rule;
++            rule.path = "/org/rekindle/Connect";
++            rule.interface = "org.rekindle.Connect";
++            rule.member = "ProfileApplied";
++            m_profileApplied = m_bus->subscribe(rule, [this](const base::dbus::Message &) {
++                m_applications.reloadStored();
++                if (m_dock) {
++                    m_dock->applications().reloadPins();
++                    m_dock->applications().refreshFolders();
++                }
++            });
++        }
 +        const auto refresh = [this] {
 +            if (m_dock)
 +                m_dock->applications().refreshFolders();
@@ -478,11 +648,91 @@
  {
 +    if (m_dock) {
 +        m_dock->applications().folderInfo = nullptr;
++        m_dock->applications().folderWaiting = nullptr;
 +        m_dock->applications().foldersLoaded = nullptr;
 +    }
      if (m_object && m_bus)
          m_bus->releaseName("org.cutefish.Launchpad");
  }
+--- a/src/shell/launchpad/launchpad.h
++++ b/src/shell/launchpad/launchpad.h
+@@ -72,6 +72,8 @@
+     bool m_openedTaken = false;
+     std::vector<std::string> m_openedApplications;
+     std::vector<base::Subscription> m_subscriptions;
++    // Rekindle Connect applied settings from another Mac.
++    base::dbus::Match m_profileApplied;
+ };
+ 
+ } // namespace cutefish::shell
+--- a/src/shell/launchpad/launchpad_model.cpp
++++ b/src/shell/launchpad/launchpad_model.cpp
+@@ -401,6 +401,40 @@
+     return true;
+ }
+ 
++void LaunchpadModel::reloadStored()
++{
++    if (!m_loaded || m_reorderBase)
++        return;
++    Stored stored = load(m_path);
++    if (!stored.valid)
++        return;
++    std::set<std::string> isNew;
++    for (const LaunchpadItem &item : m_items) {
++        if (item.newInstalled)
++            isNew.insert(item.id);
++        for (const LaunchpadItem &child : item.children) {
++            if (child.newInstalled)
++                isNew.insert(child.id);
++        }
++    }
++    m_saveTimer.stop();
++    m_items = std::move(stored.items);
++    for (LaunchpadItem &item : m_items) {
++        item.newInstalled = isNew.count(item.id) > 0;
++        for (LaunchpadItem &child : item.children)
++            child.newInstalled = isNew.count(child.id) > 0;
++    }
++    m_absent.clear();
++    onApplicationsChanged();
++}
++
++bool LaunchpadModel::isWaiting(const std::string &id) const
++{
++    return std::any_of(m_absent.begin(), m_absent.end(), [&id](const Absent &record) {
++        return record.item.id == id || record.folder == id;
++    });
++}
++
+ std::vector<LaunchpadItem> LaunchpadModel::itemsWithAbsent() const
+ {
+     std::vector<LaunchpadItem> items = m_items;
+@@ -618,7 +652,9 @@
+                 continue;
+             if (refresh(&child))
+                 children.push_back(std::move(child));
+-            else if (goneForNow(child))
++            else if (goneForNow(child) || (child.name.empty() && !find(child.id)))
++                // Rekindle: also an app from the saved folder that is not installed here yet
++                // (a profile from another Mac); the folder waits for it instead of dissolving.
+                 m_absent.push_back({child, item.id, childAfter});
+         }
+         const bool waiting = std::any_of(m_absent.begin(), m_absent.end(),
+--- a/src/shell/launchpad/launchpad_model.h
++++ b/src/shell/launchpad/launchpad_model.h
+@@ -62,6 +62,11 @@
+     int findById(const std::string &id) const;
+     // Null when absent.
+     const LaunchpadItem *item(const std::string &id) const;
++    // Rekindle: a folder or app that is remembered while its apps are not installed.
++    bool isWaiting(const std::string &id) const;
++    // Rekindle: the order and folders were changed in the settings file by
++    // someone else (Rekindle Connect, from another Mac); take them over.
++    void reloadStored();
+     // Empty at the top level.
+     std::string folderOf(const std::string &id) const;
+     void clearNewInstalled(const std::vector<std::string> &ids);
 --- a/src/shell/launchpad/launchpad_view.cpp
 +++ b/src/shell/launchpad/launchpad_view.cpp
 @@ -949,6 +949,13 @@

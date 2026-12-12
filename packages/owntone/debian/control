@@ -1,0 +1,25 @@
+Source: owntone
+Section: sound
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), pkg-config, gperf, bison, flex, zlib1g-dev,
+ libconfuse-dev, libcurl4-gnutls-dev, libsodium-dev, libxml2-dev, libsqlite3-dev,
+ libevent-dev, libjson-c-dev, libplist-dev, libavcodec-dev, libavformat-dev,
+ libavfilter-dev, libswscale-dev, libavutil-dev, libswresample-dev, libunistring-dev,
+ libgcrypt20-dev, libgpg-error-dev, libasound2-dev, libpulse-dev, libwebsockets-dev,
+ libavahi-client-dev, libprotobuf-c-dev, libgnutls28-dev, libpipewire-0.3-dev
+Standards-Version: 4.7.0
+Homepage: https://owntone.github.io/owntone-server/
+Rules-Requires-Root: no
+
+Package: owntone
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, avahi-daemon
+Description: Media server with AirPlay 2 output (HomePod, Apple TV)
+ OwnTone streams audio to AirPlay 1 and AirPlay 2 speakers, including
+ HomePods, also to several at once. Rekindle uses it to send the
+ desktop's sound to AirPlay speakers (package rekindle-airplay).
+ .
+ Built for Rekindle OS from the upstream release, without Spotify and
+ Last.fm support. No system service is started; rekindle-airplay runs
+ it per user.

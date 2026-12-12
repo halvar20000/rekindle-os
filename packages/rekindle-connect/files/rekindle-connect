@@ -73,6 +73,10 @@ TEXT = {
         "profile_opt": "Profile: settings, wallpaper, Dock and all apps",
         "step_profile": "Checking your profile",
         "row_profile": "Profile", "profile_saved": "Saved {t}", "profile_off": "Not used on this Mac",
+        "dd_row": "Desktop & Documents in the cloud",
+        "dd_sub": "Like iCloud: the same Desktop and Documents folders on every Mac.",
+        "dd_nofiles": "Needs Files (Nextcloud) to be set up first.",
+        "dd_other": "{name} from {host}",
         "offer_h": "Use your profile?",
         "offer_t": "Your server has the profile of “{host}”{model}, saved {t}. This Mac then looks and works "
                    "like at home.",
@@ -85,6 +89,14 @@ TEXT = {
         "st_debian": "Installing programs", "st_flatpak": "Installing apps from Flathub",
         "done_h": "Welcome home", "done_t": "Log out and back in so that everything takes effect.",
         "done_fail": "Could not be installed: {names}",
+        "apps_btn": "Install Profile Apps …",
+        "pull_h": "Settings from {host}",
+        "pull_t": "Dock, Launchpad and appearance from {host} take effect the next time you log in.",
+        "pull_apps": " New apps: {names} – install them in Rekindle Connect.",
+        "pull_live": "Dock and Launchpad now match {host}.",
+        "done_craft": "Craft apps are installed with the ArtCraft Launcher: {names}. They appear in the Dock "
+                      "and Launchpad as soon as they are installed.",
+        "craft_open": "Open ArtCraft Launcher",
         "logout": "Log Out Now", "later": "Later",
         "auth_cancel": "Installing the apps was cancelled. You can do it later with “Profile …”.",
     },
@@ -127,6 +139,10 @@ TEXT = {
         "profile_opt": "Profil: Einstellungen, Hintergrund, Dock und alle Apps",
         "step_profile": "Profil prüfen",
         "row_profile": "Profil", "profile_saved": "Gesichert {t}", "profile_off": "Auf diesem Mac nicht verwendet",
+        "dd_row": "Schreibtisch und Dokumente in der Cloud",
+        "dd_sub": "Wie bei iCloud: derselbe Schreibtisch und dieselben Dokumente auf jedem Mac.",
+        "dd_nofiles": "Dafür zuerst Dateien (Nextcloud) einrichten.",
+        "dd_other": "{name} von {host}",
         "offer_h": "Profil übernehmen?",
         "offer_t": "Auf deinem Server liegt das Profil von „{host}“{model}, gesichert {t}. Danach sieht dieser Mac "
                    "aus und funktioniert wie zu Hause.",
@@ -140,6 +156,14 @@ TEXT = {
         "st_debian": "Programme installieren", "st_flatpak": "Apps von Flathub installieren",
         "done_h": "Willkommen zu Hause", "done_t": "Melde dich einmal ab und wieder an, damit alles wirkt.",
         "done_fail": "Nicht installiert werden konnten: {names}",
+        "apps_btn": "Apps aus dem Profil …",
+        "pull_h": "Einstellungen von {host}",
+        "pull_t": "Dock, Launchpad und Erscheinungsbild von {host} werden beim nächsten Anmelden übernommen.",
+        "pull_apps": " Neue Apps: {names} – in Rekindle Connect installieren.",
+        "pull_live": "Dock und Launchpad entsprechen jetzt {host}.",
+        "done_craft": "Craft-Apps installierst du im ArtCraft Launcher: {names}. Sie erscheinen im Dock und im "
+                      "Launchpad, sobald sie installiert sind.",
+        "craft_open": "ArtCraft Launcher öffnen",
         "logout": "Jetzt abmelden", "later": "Später",
         "auth_cancel": "Die Installation der Apps wurde abgebrochen. Du kannst sie später über „Profil …“ "
                        "nachholen.",
@@ -204,15 +228,21 @@ def check_immich(base):
 # ---------- Schlüsselbund ----------
 
 def secret_store(login, server, password):
-    p = subprocess.run(["secret-tool", "store", "--label", f"Rekindle Connect ({server})",
-                        "service", "rekindle-connect", "account", login],
-                       input=password.encode(), capture_output=True, timeout=60)
+    try:
+        p = subprocess.run(["secret-tool", "store", "--label", f"Rekindle Connect ({server})",
+                            "service", "rekindle-connect", "account", login],
+                           input=password.encode(), capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired:  # Schlüsselbund gesperrt, Abfrage nicht beantwortet
+        return False
     return p.returncode == 0
 
 
 def secret_lookup(login):
-    p = subprocess.run(["secret-tool", "lookup", "service", "rekindle-connect", "account", login],
-                       capture_output=True, timeout=60)
+    try:
+        p = subprocess.run(["secret-tool", "lookup", "service", "rekindle-connect", "account", login],
+                           capture_output=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return None
     return p.stdout.decode().strip() if p.returncode == 0 else None
 
 
@@ -474,6 +504,79 @@ def setup_files(acc, password):
     ensure_autostart(acc)
 
 
+# ---------- Schreibtisch und Dokumente in der Cloud ----------
+CLOUD_DIRS = (("DESKTOP", "Desktop"), ("DOCUMENTS", "Documents"))
+
+
+def nc_local_dir():
+    """Lokaler Ordner der Nextcloud-Synchronisierung (eigene Einrichtung: aus nextcloud.cfg)."""
+    try:
+        for line in open(NC_CONF + "/nextcloud.cfg", encoding="utf-8"):
+            m = re.match(r"^\d+\\Folders\\\d+\\localPath=(.+)$", line.strip())
+            if m:
+                return m.group(1).rstrip("/")
+    except OSError:
+        pass
+    return NC_DIR if os.path.isdir(NC_DIR) else None
+
+
+def xdg_dir(kind, fallback):
+    try:
+        d = subprocess.run(["xdg-user-dir", kind], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        d = ""
+    return d if d and d != HOME and d.startswith(HOME + "/") else HOME + "/" + fallback
+
+
+def cloud_dirs_on():
+    nc = nc_local_dir()
+    return bool(nc) and all(os.path.islink(xdg_dir(k, f)) and
+                            os.path.realpath(xdg_dir(k, f)) == os.path.realpath(f"{nc}/{f}") for k, f in CLOUD_DIRS)
+
+
+def enable_cloud_dirs():
+    """Schreibtisch und Dokumente in den Nextcloud-Ordner legen; lokal bleibt ein Verweis. Hat die Cloud schon
+    Inhalt (von einem anderen Mac), kommt der bisherige Inhalt dieses Macs in einen eigenen Unterordner."""
+    nc = nc_local_dir()
+    if not nc:
+        return False
+    host = device_name().get("model") or socket.gethostname()  # Rechnernamen sind oft gleich
+    for kind, folder in CLOUD_DIRS:
+        local, cloud = xdg_dir(kind, folder), f"{nc}/{folder}"
+        os.makedirs(cloud, exist_ok=True)
+        if os.path.islink(local) and os.path.realpath(local) == os.path.realpath(cloud):
+            continue
+        if os.path.islink(local):
+            os.unlink(local)
+        if os.path.isdir(local):
+            entries = os.listdir(local)
+            if entries:
+                target = cloud
+                if os.listdir(cloud):
+                    target = os.path.join(cloud, T["dd_other"].format(name=os.path.basename(local), host=host))
+                    os.makedirs(target, exist_ok=True)
+                for e in entries:
+                    dest = os.path.join(target, e)
+                    n = 2
+                    while os.path.lexists(dest):
+                        base, ext = os.path.splitext(e)
+                        dest = os.path.join(target, f"{base} {n}{ext}")
+                        n += 1
+                    shutil.move(os.path.join(local, e), dest)
+            os.rmdir(local)
+        os.symlink(cloud, local)
+    return True
+
+
+def disable_cloud_dirs():
+    """Wie bei macOS: Die Dateien bleiben in der Cloud, lokal gibt es wieder leere, eigene Ordner."""
+    for kind, folder in CLOUD_DIRS:
+        local = xdg_dir(kind, folder)
+        if os.path.islink(local):
+            os.unlink(local)
+            os.makedirs(local, exist_ok=True)
+
+
 def setup_immich(acc):
     url = acc.get("immich")
     if not url:
@@ -552,7 +655,7 @@ REMOTE_ROOT = "Rekindle"
 # Gruppen, die zum Profil gehören; None = ganze Gruppe, sonst ausgeschlossene Schlüssel
 PROFILE_GROUPS = {
     "Appearance": None, "Dock": None, "Keyboard": None, "Language": None, "InputMethod": None,
-    "Launchpad": None, "MenuBar": None, "Mouse": None, "Touchpad": None, "Notifications": None,
+    "Launchpad": {"newAppIds"}, "MenuBar": None, "Mouse": None, "Touchpad": None, "Notifications": None,
     "Desks": {"Active"}, "Screenshot": {"lastSelection", "toolbarGeometry", "customImageFolder",
                                         "customVideoFolder"},
 }
@@ -812,51 +915,276 @@ def device_name():
     return {"host": socket.gethostname(), "model": model}
 
 
-def backup_profile(acc, password=None, force=False):
-    """Profil hochladen, wenn es sich geändert hat (nur wenn dieser Mac dem Profil folgt)."""
-    if acc.get("profile") != "on" and not force:
-        return False
-    password = password or secret_lookup(acc["login"])
-    profile, wallpaper = capture_profile(acc)
+BASE_FILE = DATA + "/profile-base.json"
+LIST_KEY = re.compile(r"^(Pinned|order|Folder\d+\\apps)$")
+
+
+def file_sha(path):
     import hashlib
-    whash = None
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def load_base():
+    """Der zuletzt mit dem Server abgeglichene Stand dieses Macs (Grundlage fürs Zusammenführen)."""
+    try:
+        with open(BASE_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save_base(settings, wallpaper_sha):
+    os.makedirs(DATA, mode=0o700, exist_ok=True)
+    tmp = BASE_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"settings": settings, "wallpaper": wallpaper_sha}, f)
+    os.replace(tmp, BASE_FILE)
+
+
+def split_list(v):
+    return [x.strip() for x in str(v).split(",") if x.strip()]
+
+
+def merge_list(base, local, remote):
+    """Drei-Wege-Abgleich einer Liste (Dock, Launchpad): Hinzugefügtes und Entferntes beider Seiten bleibt."""
+    l, r = split_list(local), split_list(remote)
+    b = split_list(base) if base is not None else None
+    if b is not None and r == b:
+        return local
+    if b is not None and l == b:
+        return remote
+    removed_local = set(b) - set(l) if b is not None else set()
+    added_local = [x for x in l if x not in r and (b is None or x not in b)]
+    result = [x for x in r if x not in removed_local]
+    for x in added_local:
+        pos = 0
+        for prev in reversed(l[:l.index(x)]):
+            if prev in result:
+                pos = result.index(prev) + 1
+                break
+        result.insert(pos, x)
+    return ", ".join(result)
+
+
+def merge_settings(base, local, remote):
+    """Pro Wert: nur hier geändert → von hier, sonst vom Server; Listen werden zusammengeführt."""
+    merged = {}
+    for name in set(local) | set(remote):
+        lf, rf, bf = local.get(name) or {}, remote.get(name) or {}, (base or {}).get(name) or {}
+        for sec in set(lf) | set(rf):
+            ls, rs, bs = lf.get(sec) or {}, rf.get(sec) or {}, bf.get(sec) or {}
+            out = {}
+            for k in set(ls) | set(rs):
+                lv, rv, bv = ls.get(k), rs.get(k), bs.get(k) if base is not None else None
+                if lv is None or lv == rv:
+                    out[k] = rv
+                elif rv is None:
+                    out[k] = lv
+                elif LIST_KEY.match(k):
+                    out[k] = merge_list(bv, lv, rv)
+                elif base is not None and rv == bv:
+                    out[k] = lv  # nur auf diesem Mac geändert
+                else:
+                    out[k] = rv
+            merged.setdefault(name, {})[sec] = out
+    return merged
+
+
+def merge_apps(local, remote):
+    """Apps: alles, was irgendein Mac hat (Entfernen auf einem Mac deinstalliert nichts anderswo)."""
+    local, remote = local or {}, remote or {}
+    flat = {a["id"]: a for a in (remote.get("flatpak") or []) + (local.get("flatpak") or []) if a.get("id")}
+    srcs = {x.get("name"): x for x in (remote.get("sources") or []) + (local.get("sources") or [])}
+    rem = {x.get("name"): x for x in (remote.get("flatpak_remotes") or []) + (local.get("flatpak_remotes") or [])}
+    return {"debian": sorted(set(remote.get("debian") or []) | set(local.get("debian") or [])),
+            "sources": list(srcs.values()),
+            "flatpak": sorted(flat.values(), key=lambda a: a["id"]),
+            "flatpak_remotes": list(rem.values())}
+
+
+def upload_profile(acc, password, profile, wallpaper=None):
+    """profile (mit settings, apps, ggf. wallpaper-Angabe) hochladen; wallpaper: lokale Datei zum Hochladen."""
+    dav_mkdirs(acc, password, "profil")
+    dav_mkdirs(acc, password, "geraete")
     if wallpaper:
         with open(wallpaper, "rb") as f:
             wdata = f.read()
-        whash = hashlib.sha256(wdata).hexdigest()
-        profile["wallpaper"] = {"file": "wallpaper" + os.path.splitext(wallpaper)[1].lower()[:6], "sha256": whash}
-    digest = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()
-    if digest == acc.get("profile_hash") and not force:
-        return False
-    dav_mkdirs(acc, password, "profil")
-    dav_mkdirs(acc, password, "geraete")
-    if wallpaper and whash != acc.get("wallpaper_hash"):
+        import hashlib
+        profile["wallpaper"] = {"file": "wallpaper" + os.path.splitext(wallpaper)[1].lower()[:6],
+                                "sha256": hashlib.sha256(wdata).hexdigest()}
         dav_put(acc, password, wdata, "application/octet-stream", "profil", profile["wallpaper"]["file"])
-        acc["wallpaper_hash"] = whash
     dev = device_name()
+    profile["version"] = 1
     profile["device"] = dev
     profile["updated"] = int(time.time())
     dav_put(acc, password, json.dumps(profile, indent=1, ensure_ascii=False).encode(), "application/json",
             "profil", "profile.json")
     dav_put(acc, password, json.dumps({**dev, "updated": profile["updated"]}).encode(), "application/json",
             "geraete", re.sub(r"[^A-Za-z0-9_.-]", "-", dev["host"]) + ".json")
-    acc["profile_hash"] = digest
     acc["profile_updated"] = profile["updated"]
+
+
+def backup_profile(acc, password=None, force=False):
+    """Den Stand dieses Macs als Profil hochladen (erstes Anlegen). Sonst gleicht sync_profile ab."""
+    if not force:
+        return sync_profile(acc, password)
+    password = password or secret_lookup(acc["login"])
+    profile, wallpaper = capture_profile(acc)
+    upload_profile(acc, password, profile, wallpaper)
+    save_base(profile["settings"], file_sha(wallpaper) if wallpaper else None)
     return True
 
 
-def apply_settings(acc, password, profile):
-    """Einstellungen und Hintergrundbild übernehmen (wirkt teils erst nach erneutem Anmelden)."""
-    settings = profile.get("settings") or {}
+def sync_profile(acc, password=None):
+    """Abgleich in beide Richtungen: Änderungen dieses Macs und der anderen zusammenführen. Was von den
+    anderen kommt, wird fürs nächste Anmelden vorgemerkt (vor dem Start der Oberfläche eingespielt)."""
+    if acc.get("profile") != "on":
+        return False
+    password = password or secret_lookup(acc["login"])
+    remote = remote_profile(acc, password)
+    if remote is None:
+        return backup_profile(acc, password, force=True)
+    local, wallpaper = capture_profile(acc)
+    base = load_base()
+    # Ein vorgemerkter, noch nicht eingespielter Stand gilt als Ausgangspunkt dieses Macs.
+    pending = None
+    try:
+        with open(PENDING) as f:
+            pending = json.load(f)
+    except (OSError, ValueError):
+        pass
+    rset = remote.get("settings") or {}
+    lset = local["settings"]
+    if pending and pending.get("base") is not None:
+        # Die Dateien zeigen noch den Stand vor dem Vormerken: eigene Änderungen sind nur, was sich seitdem
+        # geändert hat; sie kommen auf den vorgemerkten Stand.
+        snap = pending.get("snapshot") or {}
+        eff = json.loads(json.dumps(pending.get("settings") or {}))
+        for n, secs in lset.items():
+            for sec, kv in secs.items():
+                for k, v in kv.items():
+                    old = (snap.get(n) or {}).get(sec, {}).get(k)
+                    if v == old:
+                        continue
+                    cur = eff.setdefault(n, {}).setdefault(sec, {}).get(k)
+                    eff[n][sec][k] = merge_list(old, v, cur) if LIST_KEY.match(k) and cur is not None else v
+        snapshot, lset_files = lset, lset
+        lset = eff
+        base = {"settings": pending["base"], "wallpaper": (base or {}).get("wallpaper")}
+    else:
+        snapshot = lset_files = lset
+    merged = merge_settings(base["settings"] if base else None, lset, rset)
+    apps = merge_apps(local["apps"], remote.get("apps"))
+
+    lw = file_sha(wallpaper) if wallpaper else None
+    rw = (remote.get("wallpaper") or {}).get("sha256")
+    bw = (base or {}).get("wallpaper")
+    use_local_wp = bool(lw) and lw != rw and (lw != bw or not rw)
+
+    new_remote = {"settings": merged, "apps": apps, "wallpaper": remote.get("wallpaper")}
+    changed_remote = merged != rset or apps != merge_apps({}, remote.get("apps")) or use_local_wp
+    if changed_remote:
+        upload_profile(acc, password, new_remote, wallpaper if use_local_wp else None)
+
+    # Was dieser Mac vom Server übernehmen muss
+    diffs = [(n, sec, k, v) for n, secs in merged.items() for sec, kv in secs.items() for k, v in kv.items()
+             if lset_files.get(n, {}).get(sec, {}).get(k) != v]
+    take_wp = bool(rw) and rw != lw and not use_local_wp
+    wsha = lw if use_local_wp or not take_wp else rw
+    live_done = False
+    if any(live_key(*d[:3]) for d in diffs) and live_reload_supported():
+        # Dock und Launchpad sofort: die Oberfläche lädt sie auf das Signal hin aus der Datei neu.
+        updates = {}
+        for n, sec, k, v in diffs:
+            if live_key(n, sec, k):
+                updates.setdefault(sec, {})[k] = v
+        ini_update(f"{CF_DIR}/shell.conf", updates)
+        subprocess.run(["gdbus", "emit", "--session", "--object-path", "/org/rekindle/Connect",
+                        "--signal", "org.rekindle.Connect.ProfileApplied"], capture_output=True, timeout=15)
+        diffs = [d for d in diffs if not live_key(*d[:3])]
+        snapshot = lset_files = capture_settings()[0]
+        live_done = True
+    differs = bool(diffs)
+    if differs or take_wp:
+        if take_wp:
+            queue_settings(acc, password, {"settings": merged, "wallpaper": remote.get("wallpaper")}, base=merged,
+                           snapshot=snapshot)
+        else:
+            queue_local(merged, (pending or {}).get("wallpaper") or wallpaper, base=merged, snapshot=snapshot)
+        if not pending:
+            notify_pull(remote)
+    else:
+        if pending:
+            os.unlink(PENDING)
+        save_base(merged, wsha)
+        if live_done:
+            notify_pull(remote, live=True)
+    return changed_remote
+
+
+def live_key(name, sec, key):
+    return name == "shell" and (sec == "Launchpad" or (sec == "Dock" and key == "Pinned"))
+
+
+def live_reload_supported():
+    """Lädt die laufende Oberfläche Dock und Launchpad auf Zuruf neu (cutefish-compositor +rekindle7)?"""
+    p = subprocess.run(["dpkg-query", "-W", "-f", "${Version}", "cutefish-compositor"], capture_output=True, text=True)
+    rev = re.search(r"\+rekindle(\d+)$", p.stdout.strip())
+    if not rev or int(rev.group(1)) < 7 or not shutil.which("gdbus"):
+        return False
+    return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "cutefish-compos"],
+                          capture_output=True).returncode == 0
+
+
+PENDING = DATA + "/pending-profile.json"
+
+
+def fetch_wallpaper(acc, password, profile):
     wp = profile.get("wallpaper") or {}
-    local_wp = None
-    if wp.get("file") and re.fullmatch(r"wallpaper\.[a-z0-9]{1,5}", wp["file"]):
-        data = dav_get(acc, password, "profil", wp["file"])
-        if data:
-            os.makedirs(PROFILE_DIR, exist_ok=True)
-            local_wp = os.path.join(PROFILE_DIR, wp["file"])
-            with open(local_wp, "wb") as f:
-                f.write(data)
+    if not (wp.get("file") and re.fullmatch(r"wallpaper\.[a-z0-9]{1,5}", wp["file"])):
+        return None
+    data = dav_get(acc, password, "profil", wp["file"])
+    if not data:
+        return None
+    os.makedirs(PROFILE_DIR, exist_ok=True)
+    local_wp = os.path.join(PROFILE_DIR, wp["file"])
+    with open(local_wp, "wb") as f:
+        f.write(data)
+    return local_wp
+
+
+def queue_settings(acc, password, profile, base=None, snapshot=None):
+    """Einstellungen für das nächste Anmelden vormerken. Bei laufender Oberfläche eingespielt, schreiben
+    Dock und Launchpad ihren Stand aus dem Speicher darüber; vor dem Start der Oberfläche nicht."""
+    queue_local(profile.get("settings") or {}, fetch_wallpaper(acc, password, profile),
+                base=base if base is not None else profile.get("settings") or {},
+                wallpaper_sha=(profile.get("wallpaper") or {}).get("sha256"), snapshot=snapshot)
+
+
+def queue_local(settings, local_wp, base, wallpaper_sha=None, snapshot=None):
+    os.makedirs(DATA, mode=0o700, exist_ok=True)
+    tmp = PENDING + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"settings": settings, "wallpaper": local_wp, "base": base, "snapshot": snapshot or {},
+                   "wallpaper_sha": wallpaper_sha or (file_sha(local_wp) if local_wp else None)}, f)
+    os.replace(tmp, PENDING)
+
+
+def apply_pending():
+    """Beim Anmelden, vor der Oberfläche (über cutefish-wayland-session): Vorgemerktes einspielen."""
+    try:
+        with open(PENDING) as f:
+            pending = json.load(f)
+    except (OSError, ValueError):
+        return 0
+    write_settings(pending.get("settings") or {}, pending.get("wallpaper"))
+    save_base(pending.get("base") or pending.get("settings") or {}, pending.get("wallpaper_sha"))
+    os.unlink(PENDING)
+    return 0
+
+
+def write_settings(settings, local_wp):
     for name, secs in settings.items():
         if name not in CF_FILES or not isinstance(secs, dict):
             continue
@@ -884,13 +1212,28 @@ def apps_plan(profile, include_sources=True):
     p = subprocess.run(["dpkg-query", "-W", "-f", "${Package} ${db:Status-Status}\n"], capture_output=True, text=True)
     installed = {l.split()[0] for l in p.stdout.splitlines() if l.endswith(" installed")}
     local_hosts = {h for s in extra_sources() for h in s["hosts"]}
+    flat = [a for a in apps.get("flatpak") or [] if a.get("id") not in have_flat and not desktop_present(a.get("id"))]
     return {
         "debian": [x for x in apps.get("debian") or [] if x not in installed],
-        "flatpak": [a for a in apps.get("flatpak") or [] if a.get("id") not in have_flat],
+        # Aus einem Bundle installiert (Remote „<app>-origin“ ohne Adresse), z. B. die Craft-Apps des ArtCraft
+        # Launchers: flatpak kann sie nicht nachladen, der Launcher schon.
+        "flatpak": [a for a in flat if not is_bundle(a)],
+        "launcher": [a for a in flat if is_bundle(a)],
         "flatpak_remotes": apps.get("flatpak_remotes") or [],
         "sources": [s for s in apps.get("sources") or []
                     if include_sources and not set(s.get("hosts") or []) <= local_hosts],
     }
+
+
+def is_bundle(app):
+    return str(app.get("origin") or "").endswith("-origin")
+
+
+def desktop_present(appid):
+    """Gibt es die App schon in anderer Form (z. B. als .deb statt als Flatpak)?"""
+    dirs = [HOME + "/.local/share", "/usr/local/share", "/usr/share", HOME + "/.local/share/flatpak/exports/share",
+            "/var/lib/flatpak/exports/share"]
+    return bool(appid) and any(os.path.exists(f"{d}/applications/{appid}.desktop") for d in dirs)
 
 
 def app_name(appid):
@@ -1121,7 +1464,7 @@ def main():
             when = time.strftime("%d.%m.%Y %H:%M", time.localtime(remote.get("updated") or 0))
             box, bar = self.frame(T["offer_h"], T["offer_t"].format(host=dev.get("host", "?"), model=model, t=when))
             plan = apps_plan(remote)
-            names = [app_name(a["id"]) for a in plan["flatpak"]] + plan["debian"]
+            names = [app_name(a["id"]) for a in plan["flatpak"] + plan["launcher"]] + plan["debian"]
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             card.add_css_class("card")
             card.append(label("✓  " + T["offer_settings"], "body"))
@@ -1135,8 +1478,11 @@ def main():
                 self.c_sources = Gtk.CheckButton(label=T["offer_sources"].format(hosts=", ".join(hosts)), active=True)
                 box.append(self.c_sources)
 
+            following = acc.get("profile") == "on"
+
             def no():
-                acc["profile"] = "off"
+                if not following:  # „Nicht jetzt“ beim Nachinstallieren schaltet den Abgleich nicht ab
+                    acc["profile"] = "off"
                 save_account(acc)
                 self.show_status(acc)
             self.button(bar, T["offer_no"], no)
@@ -1147,20 +1493,36 @@ def main():
             with_sources = self.c_sources.get_active() if self.c_sources else False
 
             def work():
-                password = secret_lookup(acc["login"])
-                try:
-                    apply_settings(acc, password, remote)
-                except (urllib.error.URLError, OSError, ValueError):
-                    pass
+                # Erst die Apps, dann die Einstellungen: Dock und Launchpad verweisen auf Apps; fehlen sie
+                # noch, räumt die Oberfläche ihre Einträge weg (und der Mac sichert diesen Stand).
+                self.pending_profile = remote
                 acc["profile"] = "on"
-                acc["profile_hash"] = None
                 plan = apps_plan(remote, include_sources=with_sources)
                 save_account(acc)
+                self.craft = [a["id"] for a in plan["launcher"]]
+                keep = acc.get("keep_apps") or {}
+                ids = {a["id"] for a in keep.get("flatpak") or []}
+                keep["flatpak"] = (keep.get("flatpak") or []) + [a for a in plan["launcher"] if a["id"] not in ids]
+                acc["keep_apps"] = keep
                 if plan["debian"] or plan["flatpak"]:
                     ui(self.install_apps, acc, plan)
                 else:
+                    self.finish_profile(acc)
                     ui(self.show_done, acc, [])
             threading.Thread(target=work, daemon=True).start()
+
+        def finish_profile(self, acc):
+            """Einstellungen fürs nächste Anmelden vormerken (nach den Apps); bis dahin nichts sichern."""
+            remote = getattr(self, "pending_profile", None)
+            if not remote:
+                return
+            self.pending_profile = None
+            try:
+                queue_settings(acc, secret_lookup(acc["login"]), remote)
+            except (urllib.error.URLError, OSError, ValueError):
+                pass
+            # Nicht zurücksichern, bis die Einstellungen beim Anmelden eingespielt sind.
+            save_account(acc)
 
         def install_apps(self, acc, plan):
             box, bar = self.frame(T["installing_h"], T["installing_t"])
@@ -1180,6 +1542,7 @@ def main():
                     proc = subprocess.Popen(["pkexec", "/usr/lib/rekindle/connect-apps", plan_file],
                                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
                 except OSError:
+                    self.finish_profile(acc)
                     return ui(self.show_done, acc, None)
                 for line in proc.stdout:
                     got_any = True
@@ -1193,14 +1556,16 @@ def main():
                         ui(self.st_bar.set_fraction, min(1.0, done / total))
                 proc.wait()
                 if not got_any:  # Passwortabfrage abgebrochen
+                    self.finish_profile(acc)
                     return ui(self.show_done, acc, None)
                 # Nicht installierbare Apps im Profil behalten
                 keep = {"debian": [p for p in plan["debian"] if p in failed],
-                        "flatpak": [a for a in plan["flatpak"] if a["id"] in failed],
+                        "flatpak": [a for a in plan["flatpak"] if a["id"] in failed] + plan["launcher"],
                         "sources": [x for x in plan["sources"]
                                     if any(f.startswith(f"Quelle {x['name']}") for f in failed)]}
                 acc["keep_apps"] = keep
                 save_account(acc)
+                self.finish_profile(acc)
                 ui(self.show_done, acc, [f for f in failed if not f.startswith("Quelle ")])
             threading.Thread(target=work, daemon=True).start()
 
@@ -1211,7 +1576,11 @@ def main():
                 box, bar = self.frame(T["done_h"], T["done_t"])
                 if failed:
                     box.append(label(T["done_fail"].format(names=", ".join(failed)), "note"))
-            threading.Thread(target=lambda: (backup_profile(acc), save_account(acc)), daemon=True).start()
+            craft = [c for c in getattr(self, "craft", []) if not desktop_present(c)]
+            if craft and shutil.which("artcraft-launcher"):
+                box.append(label(T["done_craft"].format(names=", ".join(app_name(c) for c in craft)), "note"))
+                self.button(bar, T["craft_open"], lambda: subprocess.Popen(["artcraft-launcher"],
+                                                                         start_new_session=True))
             self.button(bar, T["later"], lambda: self.show_status(acc))
             self.button(bar, T["logout"], logout, primary=True)
 
@@ -1240,6 +1609,31 @@ def main():
                 r.append(v)
                 card.append(r)
             box.append(card)
+            dd = Gtk.Box(spacing=12, margin_top=10)
+            ddt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            ddt.set_hexpand(True)
+            ddt.append(label(T["dd_row"], "rowname"))
+            has_files = bool(acc.get("files")) and bool(nc_local_dir())
+            ddt.append(label(T["dd_sub"] if has_files else T["dd_nofiles"], "note"))
+            dd.append(ddt)
+            sw = Gtk.Switch(active=cloud_dirs_on(), valign=Gtk.Align.CENTER, sensitive=has_files)
+
+            def toggled(widget, _param):
+                on = widget.get_active()
+                if on == cloud_dirs_on():
+                    return
+                widget.set_sensitive(False)
+
+                def work():
+                    try:
+                        enable_cloud_dirs() if on else disable_cloud_dirs()
+                    except OSError as e:
+                        sys.stderr.write(f"Schreibtisch/Dokumente: {e}\n")
+                    ui(self.show_status, acc)
+                threading.Thread(target=work, daemon=True).start()
+            sw.connect("notify::active", toggled)
+            dd.append(sw)
+            box.append(dd)
             if synced:
                 result, ts = sync_state()
                 box.append(label(T["last_sync"].format(t=ts or T["never"]), "note"))
@@ -1255,6 +1649,8 @@ def main():
                     start_new_session=True))
             if acc.get("profile") != "on":
                 self.button(bar, T["offer_btn"], lambda: self.fetch_offer(acc))
+            else:
+                self.button(bar, T["apps_btn"], lambda: self.fetch_offer(acc))
             self.button(bar, T["sync_now"], lambda: self.sync_now(acc))
             self.button(bar, T["close"], self.close, primary=True)
 
@@ -1296,6 +1692,18 @@ def main():
     return app.run([sys.argv[0]])
 
 
+def notify_pull(remote, live=False):
+    host = (remote.get("device") or {}).get("host") or "?"
+    plan = apps_plan(remote, include_sources=False)
+    missing = [app_name(a["id"]) for a in plan["flatpak"] + plan["launcher"]] + plan["debian"]
+    body = T["pull_live" if live else "pull_t"].format(host=host)
+    if missing:
+        body += T["pull_apps"].format(names=", ".join(missing[:6]) + (" …" if len(missing) > 6 else ""))
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", "Rekindle Connect", "-i", "/usr/share/rekindle/connect/rekindle-connect.svg",
+                        "-t", "15000", T["pull_h"].format(host=host), body], capture_output=True, timeout=15)
+
+
 def main_sync():
     acc = load_account()
     if not acc:
@@ -1307,7 +1715,7 @@ def main_sync():
                 setup_immich(acc)   # Starter von 0.4 und älter: eigenes Fotos-Symbol
     rc = sync(acc) if os.path.exists(VDIR_CONF) else 0
     try:
-        backup_profile(acc)
+        sync_profile(acc)
     except (urllib.error.URLError, OSError, ValueError) as e:
         sys.stderr.write(f"Profil: {e}\n")
         rc = rc or 1
@@ -1316,4 +1724,6 @@ def main_sync():
 
 
 if __name__ == "__main__":
+    if "--apply-pending" in sys.argv[1:]:
+        sys.exit(apply_pending())
     sys.exit(main_sync() if "--sync" in sys.argv[1:] else main())

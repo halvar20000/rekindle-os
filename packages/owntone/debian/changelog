@@ -1,0 +1,6 @@
+owntone (29.4-0rekindle1) trixie; urgency=medium
+
+  * OwnTone 29.4 für Rekindle OS (AirPlay 2 an HomePods), ohne Spotify/Last.fm,
+    ohne Systemdienst.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 11:06:41 +0000

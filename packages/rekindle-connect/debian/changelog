@@ -1,3 +1,59 @@
+rekindle-connect (1.0) trixie; urgency=medium
+
+  * Dock und Launchpad übernehmen Änderungen anderer Macs sofort (Signal an
+    die Oberfläche, cutefish-compositor +rekindle7); der Rest des Profils
+    weiterhin beim nächsten Anmelden.
+  * Neu: „Schreibtisch und Dokumente in der Cloud“ wie bei iCloud. Die Ordner
+    liegen im Nextcloud-Ordner (Desktop, Documents), lokal bleibt ein Verweis;
+    der bisherige Inhalt weiterer Macs kommt in einen Unterordner
+    „Schreibtisch von <Modell>“. Ausschalten lässt die Dateien in der Cloud.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 15:28:45 +0000
+
+rekindle-connect (0.9) trixie; urgency=medium
+
+  * Profil wird zusammengeführt statt ersetzt (Drei-Wege-Abgleich gegen den
+    zuletzt abgeglichenen Stand): pro Einstellung gilt die Änderung des Macs,
+    der sie geändert hat; Dock- und Launchpad-Listen werden zusammengeführt
+    (Hinzufügen, Entfernen, Verschieben auf verschiedenen Macs bleibt erhalten).
+    Apps: alles, was irgendein Mac hat.
+  * Keine Wartezeit mehr nach dem Anmelden; Launchpad/newAppIds bleibt pro Mac.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 15:16:04 +0000
+
+rekindle-connect (0.8) trixie; urgency=medium
+
+  * Abgleich in beide Richtungen: Hat ein anderer Mac das Profil geändert,
+    holt jeder Mac beim Abgleich (alle 5 Minuten) dessen Stand und spielt ihn
+    beim nächsten Anmelden ein; Mitteilung mit dem Namen des Macs und
+    fehlenden Apps. Die letzte Änderung gilt.
+  * Neuer Knopf „Apps aus dem Profil …“ zum Nachinstallieren.
+  * Schlüsselbund: Zeitüberschreitung beim Speichern bzw. Lesen führt nicht
+    mehr zu einem endlos hängenden Fenster.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 15:01:06 +0000
+
+rekindle-connect (0.7) trixie; urgency=medium
+
+  * Profil-Einstellungen werden beim nächsten Anmelden eingespielt, bevor Dock,
+    Launchpad und Menüleiste starten (cutefish-wayland-session per dpkg-divert).
+    Bei laufender Oberfläche schrieb das Dock seinen alten Stand darüber.
+  * Craft-Apps (Flatpak-Bundles des ArtCraft Launchers) werden nicht mehr über
+    flatpak versucht: Hinweis und Knopf „ArtCraft Launcher öffnen“; sie bleiben
+    im Profil. Apps, die schon in anderer Form da sind (.deb), werden übersprungen.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 13:33:33 +0000
+
+rekindle-connect (0.6) trixie; urgency=medium
+
+  * Profil übernehmen: erst die Apps installieren, dann Einstellungen
+    einspielen. Fehlten Apps noch, räumte die Oberfläche ihre Dock- und
+    Launchpad-Einträge weg, und der Mac sicherte diesen Stand.
+  * Nach der Übernahme nicht sofort zurücksichern: Ausgangspunkt ist der Stand
+    nach dem erneuten Anmelden, gesichert werden erst eigene Änderungen.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sat, 12 Dec 2026 13:13:43 +0000
+
 rekindle-connect (0.5) unstable; urgency=medium
 
   * Fotos (Immich): eigenes Symbol statt folder-pictures; vorhandene Starter

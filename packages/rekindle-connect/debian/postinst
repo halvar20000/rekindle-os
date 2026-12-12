@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    dpkg-divert --package rekindle-connect --rename --divert /usr/bin/cutefish-wayland-session.real \
+        --add /usr/bin/cutefish-wayland-session >/dev/null
+    ln -sf /usr/lib/rekindle/connect-session /usr/bin/cutefish-wayland-session
+fi
+#DEBHELPER#

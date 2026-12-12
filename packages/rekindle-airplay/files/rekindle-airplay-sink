@@ -1,0 +1,30 @@
+#!/bin/sh
+# Lautsprecher "AirPlay" in PipeWire anlegen (load) oder entfernen (unload),
+# bzw. dessen Ton ohne Unterbrechung in OwnTones Pipe schreiben (feed).
+#
+# Ein Null-Sink mit eigenem Takt plus pw-record liefert einen gleichmäßigen
+# Datenstrom (auch Stille). Eine Pipe-Sink direkt reißt ab, sobald nichts
+# spielt; dann pausiert OwnTone und die HomePods brechen beim FLUSH ab.
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/rekindle-airplay"
+PIPE="$STATE/pipe/AirPlay"
+case "${1:-}" in
+load)
+    for i in $(seq 1 30); do pactl info >/dev/null 2>&1 && break; sleep 1; done
+    pactl list short sinks | grep -q rekindle_airplay && exit 0
+    pactl load-module module-null-sink sink_name=rekindle_airplay \
+        sink_properties='device.description=AirPlay monitor.channel-volumes=true' >/dev/null ;;
+unload)
+    for m in $(pactl list short modules | awk '/rekindle_airplay/ {print $1}'); do
+        pactl unload-module "$m"
+    done ;;
+feed)
+    mkdir -p "$(dirname "$PIPE")"
+    [ -p "$PIPE" ] || { rm -f "$PIPE"; mkfifo "$PIPE"; }
+    # node.name cutefish.internal.*: das Kontrollzentrum zeigt dafür kein
+    # "nimmt Systemton auf" an (es ist ja nur die Weitergabe an AirPlay).
+    exec pw-record --raw --target rekindle_airplay --rate 44100 --channels 2 --format s16 \
+        --latency 50ms \
+        -P '{ stream.capture.sink = true node.name = cutefish.internal.rekindle-airplay media.name = AirPlay }' \
+        - >"$PIPE" ;;
+*) echo "usage: $0 load|unload|feed" >&2; exit 2 ;;
+esac

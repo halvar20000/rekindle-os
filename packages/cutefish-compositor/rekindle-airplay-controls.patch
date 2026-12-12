@@ -1,0 +1,302 @@
+--- a/src/shell/controlcenter/control_center_services.h
++++ b/src/shell/controlcenter/control_center_services.h
+@@ -62,6 +62,15 @@
+     bool operator==(const AudioOutput &) const = default;
+ };
+ 
++// Rekindle: an AirPlay speaker from rekindle-airplay (org.rekindle.AirPlay).
++struct AirPlayDevice {
++    std::string id;
++    std::string name;
++    bool selected = false;
++
++    bool operator==(const AirPlayDevice &) const = default;
++};
++
+ struct MediaState {
+     // False when stopped; a paused player counts.
+     bool hasPlayer = false;
+@@ -143,6 +152,9 @@
+     virtual void setMuted(bool muted) = 0;
+     virtual std::vector<AudioOutput> outputs() const = 0;
+     virtual void setDefaultOutput(uint32_t id) = 0;
++    // Rekindle: AirPlay speakers; several may be selected at once.
++    virtual std::vector<AirPlayDevice> airplayDevices() const { return {}; }
++    virtual void setAirPlaySelected(const std::string &, bool) {}
+ 
+     virtual int chargePercent() const = 0;
+     virtual bool onBattery() const = 0;
+--- a/src/shell/controlcenter/control_center_view.cpp
++++ b/src/shell/controlcenter/control_center_view.cpp
+@@ -148,6 +148,8 @@
+     m_sound->setVisible(sink);
+     m_sound->slider()->setValue(sink ? m_services.volume() : 0);
+     m_sound->slider()->setIcon(panel::artwork(volumeIconName(sink, m_services.volume()), false));
++    // Rekindle: AirPlay at the end of the Sound slider, as on a Mac.
++    m_sound->setAccessory(m_services.airplayDevices().empty() ? std::string() : panel::artwork("airplay"));
+ 
+     requestLayout();
+     if (layoutHeight() != before && onHeightChanged)
+--- a/src/shell/controlcenter/level_slider.cpp
++++ b/src/shell/controlcenter/level_slider.cpp
+@@ -168,6 +168,19 @@
+     m_chevron = addChild<DetailChevron>();
+     m_chevron->setVisible(false);
+     m_slider = addChild<LevelSlider>();
++    m_accessory = addChild<SvgIcon>();
++    m_accessory->setVisible(false);
++}
++
++void TileSlider::setAccessory(std::string file)
++{
++    const bool visible = !file.empty();
++    if (visible)
++        m_accessory->setFile(std::move(file));
++    if (visible != m_accessory->isVisible()) {
++        m_accessory->setVisible(visible);
++        requestLayout();
++    }
+ }
+ 
+ void TileSlider::setTitle(std::string title)
+@@ -216,7 +229,16 @@
+         titleWidth -= size + ui::Theme::current().smallSpacing;
+     }
+     m_title->setGeometry({padding + 3, padding + labelTop, std::max(0.0, titleWidth), labelHeight});
+-    m_slider->setGeometry({padding, padding + labelTop + labelHeight + spacing, width, LevelSlider::kHeight});
++    double sliderWidth = width;
++    if (m_accessory->isVisible()) {
++        constexpr double kAccessory = 20;
++        sliderWidth -= kAccessory + ui::Theme::current().largeSpacing / 2;
++        m_accessory->setTint(panel::dark() ? ui::Color::rgb(0xFFFFFF) : ui::Color::rgb(0x383838));
++        m_accessory->setGeometry({padding + width - kAccessory,
++                                  padding + labelTop + labelHeight + spacing + (LevelSlider::kHeight - kAccessory) / 2,
++                                  kAccessory, kAccessory});
++    }
++    m_slider->setGeometry({padding, padding + labelTop + labelHeight + spacing, sliderWidth, LevelSlider::kHeight});
+ }
+ 
+ void TileSlider::paint(ui::Painter &painter)
+--- a/src/shell/controlcenter/level_slider.h
++++ b/src/shell/controlcenter/level_slider.h
+@@ -63,6 +63,8 @@
+     base::Timer m_settle;
+ };
+ 
++class SvgIcon;
++
+ class TileSlider : public ui::View
+ {
+ public:
+@@ -73,6 +75,8 @@
+     void setHasDetail(bool detail);
+     bool hasDetail() const { return m_hasDetail; }
+     DetailChevron *chevron() const { return m_chevron; }
++    // Rekindle: an icon at the end of the slider (AirPlay) that opens the detail.
++    void setAccessory(std::string file);
+     double heightForWidth(double width) const override;
+     ui::SizeF sizeHint() const override;
+ 
+@@ -92,6 +96,7 @@
+     ui::Label *m_title;
+     DetailChevron *m_chevron;
+     LevelSlider *m_slider;
++    SvgIcon *m_accessory;
+     bool m_hasDetail = false;
+     bool m_detailPressed = false;
+ };
+--- a/src/shell/controlcenter/session_services.cpp
++++ b/src/shell/controlcenter/session_services.cpp
+@@ -41,6 +41,8 @@
+ static const char kPrivacyInterface[] = "org.cutefish.Privacy";
+ // Read directly so that showing the switches starts no root process.
+ static const char kPrivacyState[] = "/var/lib/cutefish-privacy/";
++static const char kAirPlayService[] = "org.rekindle.AirPlay";
++static const char kAirPlayPath[] = "/org/rekindle/AirPlay";
+ 
+ struct PendingJoin {
+     std::string accessPoint;
+@@ -65,6 +67,7 @@
+         , m_appearance(shell->bus(), "org.cutefish.Services", "/org/cutefish/Services/Appearance",
+                        "org.cutefish.Services.Appearance")
+         , m_privacy(dbus::Connection::system(), kPrivacyService, kPrivacyPath, kPrivacyInterface)
++        , m_airplay(shell->bus(), kAirPlayService, kAirPlayPath, kAirPlayService)
+     {
+         const auto notify = [this] { scheduleChanged(); };
+         m_changedTimer.setSingleShot(true);
+@@ -106,6 +109,8 @@
+         m_subscriptions.push_back(m_menuBar.powerProfiles().profilesChanged.connect(notify));
+         m_subscriptions.push_back(m_menuBar.powerProfiles().activeProfileChanged.connect(notify));
+ 
++        m_matches.push_back(m_airplay.onSignal("Changed", [this](const dbus::Message &) { fetchAirPlay(); }));
++        fetchAirPlay();
+         m_matches.push_back(m_privacy.onSignal("cameraEnabledChanged", [this](const dbus::Message &message) {
+             bool enabled = true;
+             if (message.read(enabled) && enabled != m_cameraEnabled) {
+@@ -396,6 +401,13 @@
+         }
+     }
+ 
++    std::vector<AirPlayDevice> airplayDevices() const override { return m_airplayDevices; }
++
++    void setAirPlaySelected(const std::string &id, bool selected) override
++    {
++        m_airplay.send("SetSelected", id, selected);
++    }
++
+     int chargePercent() const override { return m_menuBar.battery().chargePercent(); }
+     bool onBattery() const override { return m_menuBar.battery().onBattery(); }
+     std::string batteryStatus() const override { return m_menuBar.battery().statusString(); }
+@@ -414,6 +426,30 @@
+     }
+ 
+ private:
++    void fetchAirPlay()
++    {
++        m_calls.track([&](std::function<void()> finished) {
++            return m_airplay.callAsync("Devices", [this, finished](const dbus::Reply &reply) {
++                std::vector<AirPlayDevice> devices;
++                if (!reply.isError() && !reply.arguments().empty()
++                    && reply.arguments()[0].signature() == "a(ssb)") {
++                    for (const auto &item : reply.arguments()[0].items()) {
++                        const auto &fields = item.items();
++                        if (fields.size() == 3)
++                            devices.push_back({fields[0].value<std::string>(std::string()),
++                                               fields[1].value<std::string>(std::string()),
++                                               fields[2].value<bool>(false)});
++                    }
++                }
++                if (devices != m_airplayDevices) {
++                    m_airplayDevices = std::move(devices);
++                    scheduleChanged();
++                }
++                finished();
++            });
++        });
++    }
++
+     void scheduleChanged()
+     {
+         if (!m_changedTimer.isActive())
+@@ -484,6 +520,8 @@
+     std::unique_ptr<audio::AudioModel> m_audio;
+     dbus::Proxy m_appearance;
+     dbus::Proxy m_privacy;
++    dbus::Proxy m_airplay;
++    std::vector<AirPlayDevice> m_airplayDevices;
+     PendingCalls m_calls;
+     base::Job m_privacyState;
+     bool m_cameraEnabled = true;
+--- a/src/shell/controlcenter/status_panel.cpp
++++ b/src/shell/controlcenter/status_panel.cpp
+@@ -769,28 +769,53 @@
+     m_slider->setIcon(panel::artwork(volumeIconName(sink, services.volume()), false));
+ 
+     std::vector<AudioOutput> outputs = services.outputs();
+-    if (outputs != m_outputs) {
+-        while (m_rows.size() > outputs.size()) {
++    // Rekindle: AirPlay speakers are listed one by one, like on a Mac; the
++    // "AirPlay" output that carries their sound is then left out.
++    std::vector<AirPlayDevice> airplay = services.airplayDevices();
++    if (!airplay.empty())
++        std::erase_if(outputs, [](const AudioOutput &output) { return output.name == "AirPlay"; });
++    if (outputs != m_outputs || airplay != m_airplay) {
++        const size_t count = outputs.size() + airplay.size();
++        while (m_rows.size() > count) {
+             body()->takeChild(m_rows.back());
+             m_rows.pop_back();
+         }
+-        while (m_rows.size() < outputs.size()) {
++        while (m_rows.size() < count) {
+             PanelRow *row = body()->addChild<PanelRow>();
+-            row->setGlyph("audio-volume-high");
+             const size_t index = m_rows.size();
+             row->onClicked = [this, index] {
+-                if (index < m_outputs.size() && !m_outputs[index].isDefault)
+-                    this->services().setDefaultOutput(m_outputs[index].id);
++                if (index < m_outputs.size()) {
++                    // Choosing the Mac's own output ends AirPlay, as on a Mac.
++                    for (const AirPlayDevice &device : m_airplay) {
++                        if (device.selected)
++                            this->services().setAirPlaySelected(device.id, false);
++                    }
++                    if (!m_outputs[index].isDefault)
++                        this->services().setDefaultOutput(m_outputs[index].id);
++                } else if (index - m_outputs.size() < m_airplay.size()) {
++                    const AirPlayDevice &device = m_airplay[index - m_outputs.size()];
++                    this->services().setAirPlaySelected(device.id, !device.selected);
++                }
+             };
+             m_rows.push_back(row);
+         }
++        const bool airplaySelected =
++                std::any_of(airplay.begin(), airplay.end(), [](const AirPlayDevice &d) { return d.selected; });
+         for (size_t i = 0; i < outputs.size(); ++i) {
++            m_rows[i]->setGlyph("audio-volume-high");
+             m_rows[i]->setText(outputs[i].name);
+-            m_rows[i]->setActive(outputs[i].isDefault);
++            m_rows[i]->setActive(outputs[i].isDefault && !airplaySelected);
++        }
++        for (size_t i = 0; i < airplay.size(); ++i) {
++            PanelRow *row = m_rows[outputs.size() + i];
++            row->setArtwork(panel::artwork("airplay"));
++            row->setText(airplay[i].name);
++            row->setActive(airplay[i].selected);
+         }
+         m_outputs = std::move(outputs);
++        m_airplay = std::move(airplay);
+     }
+-    m_heading->setVisible(!m_outputs.empty());
++    m_heading->setVisible(!m_rows.empty());
+     contentChanged();
+ }
+ 
+@@ -799,7 +824,7 @@
+ 
+ double VolumePanel::bodyInkInset() const
+ {
+-    if (!m_outputs.empty())
++    if (!m_rows.empty())
+         return kBadgeInset;
+     if (m_slider->isVisible())
+         return 0;
+@@ -813,7 +838,7 @@
+         heights.push_back(m_noOutput->sizeHint().height);
+     if (m_slider->isVisible())
+         heights.push_back(LevelSlider::kHeight);
+-    if (!m_outputs.empty()) {
++    if (!m_rows.empty()) {
+         heights.push_back(kOutputLineAbove - kSectionSpacing + 1 + kOutputLineBelow + m_heading->sizeHint().height);
+         double rows = 0;
+         for (const PanelRow *row : m_rows)
+@@ -841,8 +866,8 @@
+         m_slider->setGeometry({x, y, width, LevelSlider::kHeight});
+         y += LevelSlider::kHeight + kSectionSpacing;
+     }
+-    m_separator->setVisible(!m_outputs.empty());
+-    if (m_outputs.empty())
++    m_separator->setVisible(!m_rows.empty());
++    if (m_rows.empty())
+         return;
+     const double separator = snapToDevice(y - kSectionSpacing + kOutputLineAbove, windowScale(this));
+     m_separator->setGeometry({x, separator, width, 1});
+--- a/src/shell/controlcenter/status_panel.h
++++ b/src/shell/controlcenter/status_panel.h
+@@ -254,6 +254,7 @@
+     ui::View *m_separator;
+     std::vector<PanelRow *> m_rows;
+     std::vector<AudioOutput> m_outputs;
++    std::vector<AirPlayDevice> m_airplay;
+ };
+ 
+ class BatteryPanel : public StatusPanelView
+--- /dev/null
++++ b/data/shell/controlcenter/airplay.svg
+@@ -0,0 +1,7 @@
++<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
++<g stroke="#000" stroke-width="1.4" stroke-linecap="round">
++    <path d="M4.3 10.9A4.9 4.9 0 1 1 11.7 10.9"/>
++    <path d="M6 9.4A2.6 2.6 0 1 1 10 9.4"/>
++</g>
++<path d="M8 9.6L11.2 14H4.8Z" fill="#000"/>
++</svg>

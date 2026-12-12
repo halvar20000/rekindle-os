@@ -22,7 +22,23 @@ Neu: `src/shell/screenshot/capture_thumbnail.{h,cpp}`; angebunden in `screen_cap
 - Klick: Liste der Apps zum Starten (wie ein Stapel in Listenansicht am Mac); Rechtsklick zusätzlich „Aus dem Dock entfernen“.
 - Laufende Apps aus dem Ordner bekommen wie gewohnt ein eigenes Symbol mit Punkt.
 - Inhalt und Name pflegt das Launchpad; wird der Ordner dort aufgelöst, verschwindet er auch aus dem Dock.
-- Gespeichert als `folder:<n>` in `Dock/Pinned` (services.conf).
+- Gespeichert als `folder:<n>` in `Dock/Pinned` (shell.conf).
+- Angeheftete Apps, die (noch) nicht installiert sind, bleiben an ihrer Stelle in `Dock/Pinned` gespeichert und
+  erscheinen, sobald die App installiert ist (z. B. nach der Profil-Übernahme mit Rekindle Connect). Vorher
+  verschwanden sie, und die Oberfläche speicherte das Dock ohne sie. Dasselbe gilt für Launchpad-Ordner,
+  deren Apps noch fehlen: Ordner und Dock-Eintrag warten auf die Apps, statt sich aufzulösen.
+- Auf das D-Bus-Signal `org.rekindle.Connect.ProfileApplied` (Pfad `/org/rekindle/Connect`) laden Dock und Launchpad
+  ihren Stand neu aus `shell.conf`: Rekindle Connect übernimmt so Änderungen anderer Macs ohne Abmelden.
+
+**AirPlay im Ton-Menü und im Kontrollzentrum** (`rekindle-airplay-controls.patch`):
+
+- Läuft `rekindle-airplay`, listet das Ton-Menü der Menüleiste unter „Output“ die AirPlay-Geräte einzeln
+  (HomePods, Apple TV); ein Klick wählt sie an oder ab, mehrere gehen gleichzeitig. Die Ausgabe „AirPlay“, über
+  die ihr Ton läuft, wird dann nicht mehr angezeigt.
+- Wer die Lautsprecher des Macs wählt, beendet AirPlay (wie am Mac).
+- Im Kontrollzentrum steht am Ende des Lautstärkereglers ein AirPlay-Symbol; es öffnet dieselbe Liste.
+- Daten über D-Bus `org.rekindle.AirPlay` (`Devices` → `a(ssb)`, `SetSelected`, Signal `Changed`), angeboten von
+  `rekindle-airplay-menu`.
 
 Das Paket bringt `/etc/apt/preferences.d/rekindle-cutefish-compositor.pref` mit, damit Cutefish-Fassungen
 diese nicht überschreiben. Bauen im Build-chroot: `bash build.sh <ordner-mit-dsc>` (Quellpaket des

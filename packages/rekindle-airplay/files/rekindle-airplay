@@ -1,0 +1,12 @@
+#!/bin/sh
+# Rekindle AirPlay: startet OwnTone für den angemeldeten Benutzer.
+# OwnTone liest den Ton aus einer Pipe, in die PipeWire den Lautsprecher
+# "AirPlay" schreibt, und sendet ihn an die gewählten AirPlay-Geräte.
+set -eu
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/rekindle-airplay"
+PIPE_DIR="$STATE/pipe"
+mkdir -p "$PIPE_DIR" "$STATE/cache"
+[ -p "$PIPE_DIR/AirPlay" ] || { rm -f "$PIPE_DIR/AirPlay"; mkfifo "$PIPE_DIR/AirPlay"; }
+sed -e "s|@STATE@|$STATE|g" -e "s|@PIPE_DIR@|$PIPE_DIR|g" \
+    /usr/share/rekindle-airplay/owntone.conf.in > "$STATE/owntone.conf"
+exec /usr/sbin/owntone -f -c "$STATE/owntone.conf" -P "$STATE/owntone.pid"

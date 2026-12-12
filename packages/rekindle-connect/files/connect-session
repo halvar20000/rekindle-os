@@ -1,0 +1,8 @@
+#!/bin/sh
+# Rekindle Connect: eine vorgemerkte Profil-Übernahme einspielen, bevor Dock, Launchpad und Menüleiste
+# starten (sonst schreiben sie ihren alten Stand aus dem Speicher darüber). Ersetzt per dpkg-divert
+# /usr/bin/cutefish-wayland-session und startet danach die echte Sitzung.
+if [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/rekindle-connect/pending-profile.json" ] && [ -x /usr/bin/rekindle-connect ]; then
+    timeout 20 /usr/bin/rekindle-connect --apply-pending >/dev/null 2>&1 || true
+fi
+exec /usr/bin/cutefish-wayland-session.real "$@"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AirPlay
+Comment=AirPlay speakers in the menu bar
+Exec=/usr/lib/rekindle/rekindle-airplay-menu
+Icon=audio-speakers
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
