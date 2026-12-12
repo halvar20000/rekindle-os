@@ -32,6 +32,45 @@ Rekindle Connect baut das mit Open Source nach:
 | Entsperren | Apple Watch | eigene Wear-OS-App + PAM-Modul (siehe unten) | neu |
 | Backup | Time Machine | restic/Déjà Dup auf den Server | später |
 
+## Profil: sich auf jedem Mac sofort zu Hause fühlen
+
+Entschieden am 11.12.2026:
+
+- **Ort:** Ordner `Rekindle/` im bestehenden Nextcloud-Konto, keine zweite Instanz. Rekindle Connect spricht ihn
+  direkt über WebDAV an, ohne Nextcloud-Client und ohne Ordnerauswahl.
+- **Dateien:** standardmäßig aus. Option „Schreibtisch und Dokumente in der Cloud“ wie bei macOS; alles Weitere
+  richtet man selbst im Nextcloud-Client ein.
+- **Apps:** alle – Flatpaks, zusätzlich installierte Debian-Programme und deren zusätzliche Paketquellen (nach
+  Rückfrage, mit einmaliger Passwortabfrage).
+
+```
+Rekindle/
+  profil/profile.json     Einstellungen, Apps, Paketquellen
+  profil/wallpaper.*      eigenes Hintergrundbild
+  geraete/<name>.json     welcher Mac zuletzt gesichert hat
+```
+
+**Einstellungen** liegen bei Cutefish in `~/.config/cutefish/{services,compositor,shell}.conf` (INI). Übertragen
+werden ausgewählte Gruppen: `Appearance`, `Dock`, `Keyboard`, `Language`, `InputMethod`, `Launchpad`, `MenuBar`,
+`Mouse`, `Touchpad`, `Notifications`, `Desks` (ohne aktive Arbeitsfläche) und `Screenshot` (ohne Bildschirm-
+koordinaten). Auf dem Gerät bleiben `Audio`, `Video`, `Gdk`, `Xft`, `Touchscreen`, `ComputerControl`.
+Cutefish liest die Datei vor jedem Speichern neu ein und schreibt nur eigene Änderungen zurück
+(`base::Settings::sync`), übernommene Werte bleiben also erhalten. Manche Werte wirken erst nach erneutem
+Anmelden.
+
+**Ablauf:** Gibt es noch kein Profil, legt der erste Mac es an. Gibt es eins, fragt Rekindle beim Verbinden
+„Profil von ‚…‘ übernehmen?“. Danach sichert jeder verbundene Mac Änderungen im Hintergrund (Abgleich alle
+5 Minuten, der zuletzt geänderte gewinnt). Ein Mac, der das Profil nicht übernommen hat, sichert nicht, damit er
+das Profil nicht mit seinen Standardwerten überschreibt.
+
+**Apps:** Flatpaks samt Quellen (`flatpak list`), Debian-Programme, die ein Benutzer selbst installiert hat
+(`/var/log/apt/history.log` mit `Requested-By`, nur noch installierte und manuell markierte), zusätzliche
+Paketquellen aus `/etc/apt/sources.list.d` samt Schlüssel. Installiert wird über ein Hilfsprogramm mit `pkexec`.
+Was keine Quelle hat (einzeln heruntergeladene `.deb`), wird aufgelistet.
+
+**Noch nicht:** Einstellungen einzelner Apps (Terminal, Texteditor …), Browserdaten (Chromium-Profil enthält
+Passwörter und Cookies – gesondert entscheiden), laufende Übernahme auf einem zweiten Mac ohne Neuanmeldung.
+
 ## Kalender: passt bereits
 
 Der Cutefish-Kalender speichert jeden Kalender als Ordner unter `~/.local/share/cutefish-calendar/calendars/`, darin
@@ -70,7 +109,7 @@ Bluetooth-Adresse. Deshalb:
 
 ## Reihenfolge
 
-1. **Konto, Dateien, Kalender, Kontakte, Einstellungen, App-Liste.** Größter Effekt.
+1. **Konto, Kalender, Kontakte, Fotos** (erledigt), dann **Profil: Einstellungen, Hintergrund, Dock, alle Apps**, dann die Option „Schreibtisch und Dokumente“.
 2. **Fotos (Immich)** und Passwörter (Vaultwarden).
 3. **Handy (KDE Connect, Android zuerst)** und Backup.
 4. **Entsperren mit der Uhr.**

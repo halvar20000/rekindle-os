@@ -7,6 +7,7 @@ import base64
 import json
 import locale
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -68,6 +69,23 @@ TEXT = {
         "disc_ok": "Disconnect",
         "flow_err": "Sign-in failed: {e}",
         "timeout": "Sign-in was not completed in time.",
+        "profile_opt": "Profile: settings, wallpaper, Dock and all apps",
+        "step_profile": "Checking your profile",
+        "row_profile": "Profile", "profile_saved": "Saved {t}", "profile_off": "Not used on this Mac",
+        "offer_h": "Use your profile?",
+        "offer_t": "Your server has the profile of “{host}”{model}, saved {t}. This Mac then looks and works "
+                   "like at home.",
+        "offer_settings": "Wallpaper, appearance, Dock, keyboard, trackpad and other settings",
+        "offer_apps": "{n} apps: {names}", "offer_noapps": "All apps of the profile are already installed",
+        "offer_sources": "Add these package sources for some apps: {hosts}",
+        "offer_yes": "Use Profile", "offer_no": "Not Now", "offer_btn": "Profile …",
+        "installing_h": "Installing apps …", "installing_t": "This can take a while. You can keep working.",
+        "st_sources": "Adding package sources", "st_update": "Updating package lists",
+        "st_debian": "Installing programs", "st_flatpak": "Installing apps from Flathub",
+        "done_h": "Welcome home", "done_t": "Log out and back in so that everything takes effect.",
+        "done_fail": "Could not be installed: {names}",
+        "logout": "Log Out Now", "later": "Later",
+        "auth_cancel": "Installing the apps was cancelled. You can do it later with “Profile …”.",
     },
     "de": {
         "title": "Rekindle Connect",
@@ -105,6 +123,25 @@ TEXT = {
         "disc_ok": "Abmelden",
         "flow_err": "Anmeldung fehlgeschlagen: {e}",
         "timeout": "Die Anmeldung wurde nicht rechtzeitig abgeschlossen.",
+        "profile_opt": "Profil: Einstellungen, Hintergrund, Dock und alle Apps",
+        "step_profile": "Profil prüfen",
+        "row_profile": "Profil", "profile_saved": "Gesichert {t}", "profile_off": "Auf diesem Mac nicht verwendet",
+        "offer_h": "Profil übernehmen?",
+        "offer_t": "Auf deinem Server liegt das Profil von „{host}“{model}, gesichert {t}. Danach sieht dieser Mac "
+                   "aus und funktioniert wie zu Hause.",
+        "offer_settings": "Hintergrund, Erscheinungsbild, Dock, Tastatur, Trackpad und weitere Einstellungen",
+        "offer_apps": "{n} Apps: {names}", "offer_noapps": "Alle Apps des Profils sind schon installiert",
+        "offer_sources": "Für einige Apps diese Paketquellen hinzufügen: {hosts}",
+        "offer_yes": "Übernehmen", "offer_no": "Nicht jetzt", "offer_btn": "Profil …",
+        "installing_h": "Apps werden installiert …", "installing_t": "Das kann eine Weile dauern. Du kannst "
+                                                                     "nebenher weiterarbeiten.",
+        "st_sources": "Paketquellen hinzufügen", "st_update": "Paketlisten aktualisieren",
+        "st_debian": "Programme installieren", "st_flatpak": "Apps von Flathub installieren",
+        "done_h": "Willkommen zu Hause", "done_t": "Melde dich einmal ab und wieder an, damit alles wirkt.",
+        "done_fail": "Nicht installiert werden konnten: {names}",
+        "logout": "Jetzt abmelden", "later": "Später",
+        "auth_cancel": "Die Installation der Apps wurde abgebrochen. Du kannst sie später über „Profil …“ "
+                       "nachholen.",
     },
 }
 
@@ -402,10 +439,14 @@ def ensure_autostart(acc):
     acc["autostart"] = True
 
 
-def setup_calendars(acc, password):
-    sync(acc, password, initial=True)
+def enable_timer():
     subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
     subprocess.run(["systemctl", "--user", "enable", "--now", TIMER], capture_output=True)
+
+
+def setup_calendars(acc, password):
+    sync(acc, password, initial=True)
+    enable_timer()
 
 
 def setup_files(acc, password):
@@ -501,6 +542,368 @@ def count_dirs(path):
         return 0
 
 
+# ---------- Profil ----------
+
+CF_DIR = HOME + "/.config/cutefish"
+CF_FILES = ("services", "compositor", "shell")
+PROFILE_DIR = DATA + "/profile"
+REMOTE_ROOT = "Rekindle"
+# Gruppen, die zum Profil gehören; None = ganze Gruppe, sonst ausgeschlossene Schlüssel
+PROFILE_GROUPS = {
+    "Appearance": None, "Dock": None, "Keyboard": None, "Language": None, "InputMethod": None,
+    "Launchpad": None, "MenuBar": None, "Mouse": None, "Touchpad": None, "Notifications": None,
+    "Desks": {"Active"}, "Screenshot": {"lastSelection", "toolbarGeometry", "customImageFolder",
+                                        "customVideoFolder"},
+}
+WALLPAPER_TOKEN = "@REKINDLE_WALLPAPER@"
+BASE_SOURCES = re.compile(r"(deb\.debian\.org|security\.debian\.org|cutefish\.org|rekindle)", re.I)
+
+
+def ini_read(path):
+    """INI wie base::Settings: Abschnitte mit Rohwerten (unverändert übernommen)."""
+    sections, cur = {}, "General"
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except OSError:
+        return sections
+    for line in lines:
+        t = line.strip()
+        if not t or t.startswith(("#", ";")):
+            continue
+        if t.startswith("[") and t.endswith("]"):
+            cur = t[1:-1]
+            sections.setdefault(cur, {})
+        elif "=" in line:
+            k, v = line.split("=", 1)
+            sections.setdefault(cur, {})[k.strip()] = v.strip()
+    return sections
+
+
+def ini_update(path, updates):
+    """Werte setzen, alles andere in der Datei unverändert lassen. updates: {Abschnitt: {Schlüssel: Rohwert}}"""
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except OSError:
+        lines = []
+    todo = {sec: dict(kv) for sec, kv in updates.items()}
+    out, cur = [], "General"
+
+    def flush(sec):
+        items = todo.pop(sec, {})
+        i = len(out)
+        while i > 0 and not out[i - 1].strip():  # vor die Leerzeile am Abschnittsende
+            i -= 1
+        out[i:i] = [f"{k}={v}" for k, v in items.items()]
+    for line in lines:
+        t = line.strip()
+        if t.startswith("[") and t.endswith("]"):
+            flush(cur)
+            cur = t[1:-1]
+            out.append(line)
+            continue
+        if "=" in line and not t.startswith(("#", ";")):
+            k = line.split("=", 1)[0].strip()
+            if k in todo.get(cur, {}):
+                out.append(f"{k}={todo[cur].pop(k)}")
+                continue
+        out.append(line)
+    flush(cur)
+    for sec in list(todo):
+        if todo[sec]:
+            out += ["", f"[{sec}]"]
+            flush(sec)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".rekindle-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(out).strip("\n") + "\n")
+    os.replace(tmp, path)
+
+
+def unquote_ini(raw):
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        return raw[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+    return raw
+
+
+def quote_ini(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def wallpaper_path(raw):
+    v = unquote_ini(raw)
+    if v.startswith("file://"):
+        v = urllib.parse.unquote(v[7:])
+    return v
+
+
+def capture_settings():
+    """Profilwerte aus den Cutefish-Dateien; eigenes Hintergrundbild wird durch einen Platzhalter ersetzt."""
+    settings, wallpaper = {}, None
+    for name in CF_FILES:
+        secs = ini_read(f"{CF_DIR}/{name}.conf")
+        for sec, kv in secs.items():
+            if sec not in PROFILE_GROUPS:
+                continue
+            skip = PROFILE_GROUPS[sec] or set()
+            vals = {k: v for k, v in kv.items() if k not in skip}
+            if sec == "Appearance" and "Wallpaper" in vals:
+                path = wallpaper_path(vals["Wallpaper"])
+                if path.startswith(HOME + "/") and os.path.isfile(path):
+                    wallpaper = path
+                    vals["Wallpaper"] = WALLPAPER_TOKEN
+            if vals:
+                settings.setdefault(name, {})[sec] = vals
+    return settings, wallpaper
+
+
+def user_debian_packages(logdir="/var/log/apt"):
+    """Debian-Programme, die ein Benutzer selbst installiert hat und die noch manuell installiert sind."""
+    import glob
+    import gzip
+    requested = []
+    logs = sorted(glob.glob(logdir + "/history.log*"), reverse=True)
+    for log in logs:
+        try:
+            text = (gzip.open(log, "rt", errors="replace") if log.endswith(".gz")
+                    else open(log, errors="replace")).read()
+        except OSError:
+            continue
+        for block in text.split("\n\n"):
+            if "Requested-By:" not in block and "packagekit" not in block.lower():
+                continue
+            for line in block.splitlines():
+                if line.startswith("Install: "):
+                    for m in re.finditer(r"([a-z0-9][a-z0-9+.-]*)(?::[a-z0-9]+)? \(([^)]*)\)", line[9:]):
+                        if "automatic" not in m.group(2):
+                            requested.append(m.group(1))
+    if not requested:
+        return []
+    p = subprocess.run(["apt-mark", "showmanual"], capture_output=True, text=True)
+    manual = set(p.stdout.split())
+    seen, result = set(), []
+    for pkg in requested:
+        if pkg in manual and pkg not in seen and not pkg.startswith("rekindle-"):
+            seen.add(pkg)
+            result.append(pkg)
+    return sorted(result)
+
+
+def extra_sources():
+    """Zusätzliche Paketquellen (nicht Debian, Cutefish, Rekindle) samt Schlüssel."""
+    import glob
+    result = []
+    for path in sorted(glob.glob("/etc/apt/sources.list.d/*.list") + glob.glob("/etc/apt/sources.list.d/*.sources")):
+        base = os.path.basename(path)
+        if base.startswith("rekindle-") or "cutefish" in base:
+            continue
+        try:
+            text = open(path).read()
+        except OSError:
+            continue
+        active = "\n".join(l for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#"))
+        if not active or BASE_SOURCES.search(active) or "file:" in active:
+            continue
+        key = None
+        m = re.search(r"signed-by=([^\s\]]+)", active) or re.search(r"(?mi)^Signed-By:\s*(/\S+)", active)
+        if m and os.path.isfile(m.group(1)):
+            try:
+                key = open(m.group(1), "rb").read().hex()
+            except OSError:
+                key = None
+        name = re.sub(r"[^A-Za-z0-9_.-]", "-", base.rsplit(".", 1)[0])[:60]
+        result.append({"name": name, "format": base.rsplit(".", 1)[1], "text": active, "key": key,
+                       "hosts": sorted({urllib.parse.urlparse(u).netloc
+                                        for u in re.findall(r"\w+://\S+", active)})})
+    return result
+
+
+def flatpak_apps():
+    apps, remotes = [], []
+    if not shutil.which("flatpak"):
+        return apps, remotes
+    p = subprocess.run(["flatpak", "list", "--app", "--columns=application,origin"], capture_output=True, text=True)
+    for line in p.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 2 and parts[0].count(".") >= 2:
+            apps.append({"id": parts[0].strip(), "origin": parts[1].strip()})
+    p = subprocess.run(["flatpak", "remotes", "--columns=name,url"], capture_output=True, text=True)
+    for line in p.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 2 and parts[1].startswith("https://"):
+            remotes.append({"name": parts[0].strip(), "url": parts[1].strip()})
+    return sorted(apps, key=lambda a: a["id"]), remotes
+
+
+def capture_profile(acc=None):
+    settings, wallpaper = capture_settings()
+    flat, remotes = flatpak_apps()
+    debian = user_debian_packages()
+    keep = (acc or {}).get("keep_apps") or {}
+    # Apps des Profils, die auf diesem Mac nicht installiert werden konnten, nicht aus dem Profil verlieren
+    debian = sorted(set(debian) | set(keep.get("debian") or []))
+    ids = {a["id"] for a in flat}
+    flat += [a for a in keep.get("flatpak") or [] if a.get("id") not in ids]
+    sources = extra_sources()
+    hosts = {h for x in sources for h in x["hosts"]}
+    sources += [x for x in keep.get("sources") or [] if not set(x.get("hosts") or []) <= hosts]
+    profile = {"version": 1, "settings": settings,
+               "apps": {"debian": debian, "sources": sources,
+                        "flatpak": sorted(flat, key=lambda a: a["id"]), "flatpak_remotes": remotes}}
+    return profile, wallpaper
+
+
+# --- WebDAV ---
+
+def dav_url(acc, *parts):
+    user = urllib.parse.quote(acc["login"])
+    path = "/".join(urllib.parse.quote(p) for p in (REMOTE_ROOT,) + parts)
+    return f"{acc['server']}/remote.php/dav/files/{user}/{path}"
+
+
+def dav(acc, password, method, url, data=None, ctype=None, timeout=60):
+    req = urllib.request.Request(url, data=data, method=method, headers={"User-Agent": UA})
+    req.add_header("Authorization", "Basic " + base64.b64encode(f"{acc['login']}:{password}".encode()).decode())
+    if ctype:
+        req.add_header("Content-Type", ctype)
+    if method == "PROPFIND":
+        req.add_header("Depth", "0")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def dav_get(acc, password, *parts):
+    try:
+        return dav(acc, password, "GET", dav_url(acc, *parts))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+
+
+def dav_mkdirs(acc, password, *parts):
+    for i in range(len(parts) + 1):
+        try:
+            dav(acc, password, "MKCOL", dav_url(acc, *parts[:i]))
+        except urllib.error.HTTPError as e:
+            if e.code not in (405, 409):  # 405: gibt es schon
+                raise
+
+
+def dav_put(acc, password, data, ctype, *parts):
+    dav(acc, password, "PUT", dav_url(acc, *parts), data=data, ctype=ctype, timeout=300)
+
+
+def remote_profile(acc, password):
+    data = dav_get(acc, password, "profil", "profile.json")
+    if not data:
+        return None
+    try:
+        return json.loads(data)
+    except ValueError:
+        return None
+
+
+def device_name():
+    try:
+        model = open("/sys/class/dmi/id/product_name").read().strip()
+    except OSError:
+        model = ""
+    return {"host": socket.gethostname(), "model": model}
+
+
+def backup_profile(acc, password=None, force=False):
+    """Profil hochladen, wenn es sich geändert hat (nur wenn dieser Mac dem Profil folgt)."""
+    if acc.get("profile") != "on" and not force:
+        return False
+    password = password or secret_lookup(acc["login"])
+    profile, wallpaper = capture_profile(acc)
+    import hashlib
+    whash = None
+    if wallpaper:
+        with open(wallpaper, "rb") as f:
+            wdata = f.read()
+        whash = hashlib.sha256(wdata).hexdigest()
+        profile["wallpaper"] = {"file": "wallpaper" + os.path.splitext(wallpaper)[1].lower()[:6], "sha256": whash}
+    digest = hashlib.sha256(json.dumps(profile, sort_keys=True).encode()).hexdigest()
+    if digest == acc.get("profile_hash") and not force:
+        return False
+    dav_mkdirs(acc, password, "profil")
+    dav_mkdirs(acc, password, "geraete")
+    if wallpaper and whash != acc.get("wallpaper_hash"):
+        dav_put(acc, password, wdata, "application/octet-stream", "profil", profile["wallpaper"]["file"])
+        acc["wallpaper_hash"] = whash
+    dev = device_name()
+    profile["device"] = dev
+    profile["updated"] = int(time.time())
+    dav_put(acc, password, json.dumps(profile, indent=1, ensure_ascii=False).encode(), "application/json",
+            "profil", "profile.json")
+    dav_put(acc, password, json.dumps({**dev, "updated": profile["updated"]}).encode(), "application/json",
+            "geraete", re.sub(r"[^A-Za-z0-9_.-]", "-", dev["host"]) + ".json")
+    acc["profile_hash"] = digest
+    acc["profile_updated"] = profile["updated"]
+    return True
+
+
+def apply_settings(acc, password, profile):
+    """Einstellungen und Hintergrundbild übernehmen (wirkt teils erst nach erneutem Anmelden)."""
+    settings = profile.get("settings") or {}
+    wp = profile.get("wallpaper") or {}
+    local_wp = None
+    if wp.get("file") and re.fullmatch(r"wallpaper\.[a-z0-9]{1,5}", wp["file"]):
+        data = dav_get(acc, password, "profil", wp["file"])
+        if data:
+            os.makedirs(PROFILE_DIR, exist_ok=True)
+            local_wp = os.path.join(PROFILE_DIR, wp["file"])
+            with open(local_wp, "wb") as f:
+                f.write(data)
+    for name, secs in settings.items():
+        if name not in CF_FILES or not isinstance(secs, dict):
+            continue
+        updates = {}
+        for sec, kv in secs.items():
+            if sec not in PROFILE_GROUPS or not isinstance(kv, dict):
+                continue
+            skip = PROFILE_GROUPS[sec] or set()
+            vals = {str(k): str(v) for k, v in kv.items() if k not in skip and "\n" not in str(v)}
+            if vals.get("Wallpaper") == WALLPAPER_TOKEN:
+                if local_wp:
+                    vals["Wallpaper"] = quote_ini(local_wp)
+                else:
+                    del vals["Wallpaper"]
+            if vals:
+                updates[sec] = vals
+        if updates:
+            ini_update(f"{CF_DIR}/{name}.conf", updates)
+
+
+def apps_plan(profile, include_sources=True):
+    """Was auf diesem Mac fehlt."""
+    apps = profile.get("apps") or {}
+    have_flat = {a["id"] for a in flatpak_apps()[0]}
+    p = subprocess.run(["dpkg-query", "-W", "-f", "${Package} ${db:Status-Status}\n"], capture_output=True, text=True)
+    installed = {l.split()[0] for l in p.stdout.splitlines() if l.endswith(" installed")}
+    local_hosts = {h for s in extra_sources() for h in s["hosts"]}
+    return {
+        "debian": [x for x in apps.get("debian") or [] if x not in installed],
+        "flatpak": [a for a in apps.get("flatpak") or [] if a.get("id") not in have_flat],
+        "flatpak_remotes": apps.get("flatpak_remotes") or [],
+        "sources": [s for s in apps.get("sources") or []
+                    if include_sources and not set(s.get("hosts") or []) <= local_hosts],
+    }
+
+
+def app_name(appid):
+    parts = appid.split(".")
+    generic = {"client", "desktop", "app", "application", "gui", "main", "browser"}
+    name = parts[-2] if parts[-1].lower() in generic and len(parts) > 2 else parts[-1]
+    return name[:1].upper() + name[1:]
+
+
+def logout():
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.cutefish.Session", "--object-path", "/Session",
+                    "--method", "org.cutefish.Session.logout"], capture_output=True, timeout=15)
+
+
 # ---------- Oberfläche ----------
 
 def main():
@@ -576,11 +979,13 @@ def main():
             box.append(label(T["server"], "rowname"))
             self.e_server = Gtk.Entry(placeholder_text=T["server_ph"], text=server)
             box.append(self.e_server)
-            self.c_files = Gtk.CheckButton(label=T["files"], active=bool(shutil.which("nextcloud")),
-                                           sensitive=bool(shutil.which("nextcloud")))
+            self.c_profile = Gtk.CheckButton(label=T["profile_opt"], active=True)
             self.c_cal = Gtk.CheckButton(label=T["calendars"], active=True)
-            box.append(self.c_files)
+            self.c_files = Gtk.CheckButton(label=T["files"], active=False,
+                                           sensitive=bool(shutil.which("nextcloud")))
+            box.append(self.c_profile)
             box.append(self.c_cal)
+            box.append(self.c_files)
             box.append(label(T["immich"], "rowname"))
             self.e_immich = Gtk.Entry(placeholder_text=T["immich_ph"], text=immich)
             box.append(self.e_immich)
@@ -594,7 +999,8 @@ def main():
             server, immich = normalize(self.e_server.get_text()), normalize(self.e_immich.get_text())
             if not server:
                 return
-            self.opts = {"files": self.c_files.get_active(), "cal": self.c_cal.get_active()}
+            self.opts = {"files": self.c_files.get_active(), "cal": self.c_cal.get_active(),
+                         "profile": self.c_profile.get_active()}
             self.b_connect.set_sensitive(False)
             self.msg.remove_css_class("err")
             self.msg.set_label(T["checking"])
@@ -671,8 +1077,142 @@ def main():
                     step(T["step_immich"])
                     setup_immich(acc)
                 save_account(acc)
+                enable_timer()
+                if not opts.get("profile"):
+                    return ui(self.show_status, acc)
+                step(T["step_profile"])
+                try:
+                    remote = remote_profile(acc, password)
+                    if remote is None:
+                        acc["profile"] = "on"
+                        backup_profile(acc, password, force=True)
+                        save_account(acc)
+                        return ui(self.show_status, acc)
+                except (urllib.error.URLError, OSError, ValueError):
+                    return ui(self.show_status, acc)
+                ui(self.show_offer, acc, remote)
+            threading.Thread(target=work, daemon=True).start()
+
+        # --- Profil ---
+        def fetch_offer(self, acc):
+            self.frame(T["setting_up"])
+
+            def work():
+                try:
+                    remote = remote_profile(acc, secret_lookup(acc["login"]))
+                except (urllib.error.URLError, OSError, ValueError):
+                    remote = None
+                if remote:
+                    return ui(self.show_offer, acc, remote)
+                # Noch kein Profil auf dem Server: dieser Mac legt es an
+                acc["profile"] = "on"
+                try:
+                    backup_profile(acc, force=True)
+                except (urllib.error.URLError, OSError, ValueError):
+                    pass
+                save_account(acc)
                 ui(self.show_status, acc)
             threading.Thread(target=work, daemon=True).start()
+
+        def show_offer(self, acc, remote):
+            dev = remote.get("device") or {}
+            model = f" ({dev['model']})" if dev.get("model") else ""
+            when = time.strftime("%d.%m.%Y %H:%M", time.localtime(remote.get("updated") or 0))
+            box, bar = self.frame(T["offer_h"], T["offer_t"].format(host=dev.get("host", "?"), model=model, t=when))
+            plan = apps_plan(remote)
+            names = [app_name(a["id"]) for a in plan["flatpak"]] + plan["debian"]
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            card.add_css_class("card")
+            card.append(label("✓  " + T["offer_settings"], "body"))
+            card.append(label("✓  " + (T["offer_apps"].format(n=len(names), names=", ".join(names[:12])
+                                                               + (" …" if len(names) > 12 else ""))
+                                      if names else T["offer_noapps"]), "body"))
+            box.append(card)
+            self.c_sources = None
+            if plan["sources"]:
+                hosts = sorted({h for x in plan["sources"] for h in x.get("hosts") or []})
+                self.c_sources = Gtk.CheckButton(label=T["offer_sources"].format(hosts=", ".join(hosts)), active=True)
+                box.append(self.c_sources)
+
+            def no():
+                acc["profile"] = "off"
+                save_account(acc)
+                self.show_status(acc)
+            self.button(bar, T["offer_no"], no)
+            self.button(bar, T["offer_yes"], lambda: self.take_profile(acc, remote), primary=True)
+
+        def take_profile(self, acc, remote):
+            box, bar = self.frame(T["setting_up"])
+            with_sources = self.c_sources.get_active() if self.c_sources else False
+
+            def work():
+                password = secret_lookup(acc["login"])
+                try:
+                    apply_settings(acc, password, remote)
+                except (urllib.error.URLError, OSError, ValueError):
+                    pass
+                acc["profile"] = "on"
+                acc["profile_hash"] = None
+                plan = apps_plan(remote, include_sources=with_sources)
+                save_account(acc)
+                if plan["debian"] or plan["flatpak"]:
+                    ui(self.install_apps, acc, plan)
+                else:
+                    ui(self.show_done, acc, [])
+            threading.Thread(target=work, daemon=True).start()
+
+        def install_apps(self, acc, plan):
+            box, bar = self.frame(T["installing_h"], T["installing_t"])
+            self.st_label = label("", "body")
+            self.st_bar = Gtk.ProgressBar(show_text=False)
+            box.append(self.st_label)
+            box.append(self.st_bar)
+            total = max(1, len(plan["debian"]) + len(plan["flatpak"]) + len(plan["sources"]))
+            os.makedirs(DATA, mode=0o700, exist_ok=True)
+            plan_file = DATA + "/apps-plan.json"
+            with open(plan_file, "w") as f:
+                json.dump(plan, f)
+
+            def work():
+                done, failed, got_any = 0, [], False
+                try:
+                    proc = subprocess.Popen(["pkexec", "/usr/lib/rekindle/connect-apps", plan_file],
+                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                except OSError:
+                    return ui(self.show_done, acc, None)
+                for line in proc.stdout:
+                    got_any = True
+                    kind, _, arg = line.strip().partition(" ")
+                    if kind == "STEP":
+                        ui(self.st_label.set_label, T.get("st_" + arg, arg))
+                    elif kind in ("OK", "FAIL"):
+                        done += 1
+                        if kind == "FAIL":
+                            failed.append(arg)
+                        ui(self.st_bar.set_fraction, min(1.0, done / total))
+                proc.wait()
+                if not got_any:  # Passwortabfrage abgebrochen
+                    return ui(self.show_done, acc, None)
+                # Nicht installierbare Apps im Profil behalten
+                keep = {"debian": [p for p in plan["debian"] if p in failed],
+                        "flatpak": [a for a in plan["flatpak"] if a["id"] in failed],
+                        "sources": [x for x in plan["sources"]
+                                    if any(f.startswith(f"Quelle {x['name']}") for f in failed)]}
+                acc["keep_apps"] = keep
+                save_account(acc)
+                ui(self.show_done, acc, [f for f in failed if not f.startswith("Quelle ")])
+            threading.Thread(target=work, daemon=True).start()
+
+        def show_done(self, acc, failed):
+            if failed is None:
+                box, bar = self.frame(T["done_h"], T["auth_cancel"])
+            else:
+                box, bar = self.frame(T["done_h"], T["done_t"])
+                if failed:
+                    box.append(label(T["done_fail"].format(names=", ".join(failed)), "note"))
+            threading.Thread(target=lambda: (backup_profile(acc), save_account(acc)), daemon=True).start()
+            self.button(bar, T["later"], lambda: self.show_status(acc))
+            self.button(bar, T["logout"], logout, primary=True)
 
         # --- Status ---
         def show_status(self, acc):
@@ -687,6 +1227,9 @@ def main():
                 (T["row_cal"], plural("cal", len(acc.get("calendars", []))) if synced else T["off"]),
                 (T["row_contacts"], plural("contacts", len(acc.get("books") or [])) if synced else T["off"]),
                 (T["row_photos"], urllib.parse.urlparse(acc["immich"]).netloc if acc.get("immich") else T["off"]),
+                (T["row_profile"], T["profile_saved"].format(t=time.strftime("%d.%m. %H:%M", time.localtime(
+                    acc["profile_updated"]))) if acc.get("profile") == "on" and acc.get("profile_updated")
+                 else T["profile_off"] if acc.get("profile") != "on" else T["never"]),
             ]
             for name, value in rows:
                 r = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8)
@@ -709,8 +1252,9 @@ def main():
                 self.button(bar, T["open_photos"], lambda: subprocess.Popen(
                     ["/usr/bin/chromium", f"--app={acc['immich']}/", "--no-default-browser-check"],
                     start_new_session=True))
-            if synced:
-                self.button(bar, T["sync_now"], lambda: self.sync_now(acc))
+            if acc.get("profile") != "on":
+                self.button(bar, T["offer_btn"], lambda: self.fetch_offer(acc))
+            self.button(bar, T["sync_now"], lambda: self.sync_now(acc))
             self.button(bar, T["close"], self.close, primary=True)
 
         def sync_now(self, acc):
@@ -756,7 +1300,12 @@ def main_sync():
     if not acc:
         return 0
     ensure_autostart(acc)
-    rc = sync(acc)
+    rc = sync(acc) if os.path.exists(VDIR_CONF) else 0
+    try:
+        backup_profile(acc)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        sys.stderr.write(f"Profil: {e}\n")
+        rc = rc or 1
     save_account(acc)
     return rc
 

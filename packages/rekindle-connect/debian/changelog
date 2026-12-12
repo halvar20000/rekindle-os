@@ -1,3 +1,14 @@
+rekindle-connect (0.4) unstable; urgency=medium
+
+  * Profil: Einstellungen (Erscheinungsbild, Dock, Tastatur, Trackpad,
+    Launchpad, Menüleiste …), eigenes Hintergrundbild und alle Apps (Flatpaks,
+    selbst installierte Debian-Programme, zusätzliche Paketquellen) werden im
+    Ordner Rekindle/ der Nextcloud gesichert und auf einem neuen Mac
+    übernommen. Installation über pkexec (connect-apps).
+  * Dateien standardmäßig aus.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Fri, 11 Dec 2026 21:00:00 +0100
+
 rekindle-connect (0.3) unstable; urgency=medium
 
   * Kalender-Abonnements aus Nextcloud (z. B. Google über die iCal-Adresse)

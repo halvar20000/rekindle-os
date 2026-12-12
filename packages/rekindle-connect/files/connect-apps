@@ -1,0 +1,132 @@
+#!/usr/bin/python3 -I
+# Rekindle Connect – Apps aus dem Profil installieren (läuft über pkexec als root).
+# Aufruf: pkexec /usr/lib/rekindle/connect-apps <plan.json>
+# Der Plan kommt von rekindle-connect: {"sources": [...], "debian": [...], "flatpak_remotes": [...], "flatpak": [...]}
+# Ausgabe zeilenweise für die Fortschrittsanzeige: "STEP <text>", "OK <name>", "FAIL <name>", "DONE".
+# GPL-3.0-or-later
+import json
+import os
+import re
+import subprocess
+import sys
+import signal
+import urllib.parse
+
+PKG = re.compile(r"^[a-z0-9][a-z0-9+.-]{0,99}$")
+APPID = re.compile(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){2,}$")
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+SRC_DIR = "/etc/apt/sources.list.d"
+KEY_DIR = "/etc/apt/keyrings"
+ENV = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LC_ALL="C.UTF-8", PATH="/usr/sbin:/usr/bin:/sbin:/bin")
+
+
+def out(*a):
+    # Schließt jemand das Fenster, läuft die Installation trotzdem zu Ende
+    try:
+        print(*a, flush=True)
+    except (BrokenPipeError, OSError):
+        pass
+
+
+def run(cmd, timeout=3600):
+    return subprocess.run(cmd, env=ENV, capture_output=True, text=True, timeout=timeout)
+
+
+def https_host(url):
+    u = urllib.parse.urlparse(url)
+    return u.netloc if u.scheme == "https" and u.netloc else None
+
+
+def add_sources(sources):
+    """Zusätzliche Paketquellen: nur https, Schlüssel nach /etc/apt/keyrings, Datei rekindle-<name>."""
+    added = False
+    for s in sources:
+        name, fmt, text, key = s.get("name", ""), s.get("format", ""), s.get("text", ""), s.get("key")
+        if not NAME.match(name) or fmt not in ("list", "sources") or len(text) > 8000:
+            out("FAIL", f"Quelle {name}")
+            continue
+        urls = re.findall(r"(?:^|\s)(\w+://\S+)", text)
+        if not urls or any(not https_host(u) for u in urls):
+            out("FAIL", f"Quelle {name} (nur https)")
+            continue
+        keypath = None
+        if key:
+            data = bytes.fromhex(key) if re.fullmatch(r"[0-9a-f]+", key) else None
+            if not data or len(data) > 200_000:
+                out("FAIL", f"Schlüssel {name}")
+                continue
+            os.makedirs(KEY_DIR, mode=0o755, exist_ok=True)
+            keypath = f"{KEY_DIR}/rekindle-{name}.{'asc' if data.lstrip().startswith(b'-----') else 'gpg'}"
+            with open(keypath, "wb") as f:
+                f.write(data)
+            os.chmod(keypath, 0o644)
+        # signed-by auf den neuen Schlüssel umbiegen
+        if keypath:
+            text = re.sub(r"signed-by=[^\s\]]+", f"signed-by={keypath}", text)
+            text = re.sub(r"(?mi)^Signed-By:.*$", f"Signed-By: {keypath}", text)
+        path = f"{SRC_DIR}/rekindle-{name}.{fmt}"
+        with open(path, "w") as f:
+            f.write(text if text.endswith("\n") else text + "\n")
+        os.chmod(path, 0o644)
+        out("OK", f"Quelle {name}")
+        added = True
+    return added
+
+
+def main():
+    signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    with open(sys.argv[1]) as f:
+        plan = json.load(f)
+    sources = plan.get("sources") or []
+    debian = [p for p in plan.get("debian") or [] if isinstance(p, str) and PKG.match(p)]
+    remotes = plan.get("flatpak_remotes") or []
+    flatpaks = [a for a in plan.get("flatpak") or [] if isinstance(a, dict) and APPID.match(a.get("id", ""))]
+
+    if sources:
+        out("STEP", "sources")
+        add_sources(sources)
+    if debian:
+        out("STEP", "update")
+        run(["apt-get", "update"])
+        out("STEP", "debian")
+        todo = []
+        for p in debian:
+            pol = run(["apt-cache", "policy", p]).stdout
+            cand = re.search(r"Candidate:\s*(\S+)", pol)
+            inst = re.search(r"Installed:\s*(\S+)", pol)
+            if inst and inst.group(1) != "(none)":
+                out("OK", p)
+            elif cand and cand.group(1) != "(none)":
+                todo.append(p)
+            else:
+                out("FAIL", p)
+        if todo:
+            r = run(["apt-get", "install", "-y", "-q"] + todo)
+            if r.returncode != 0:  # einzeln versuchen, damit ein kaputtes Paket nicht alle aufhält
+                for p in todo:
+                    out("OK" if run(["apt-get", "install", "-y", "-q", p]).returncode == 0 else "FAIL", p)
+            else:
+                for p in todo:
+                    out("OK", p)
+    if flatpaks:
+        out("STEP", "flatpak")
+        for r in remotes:
+            name, url = r.get("name", ""), r.get("url", "")
+            if not (NAME.match(name) and https_host(url)):
+                continue
+            # flatpak remotes liefert die Repo-Adresse; zum Hinzufügen braucht es die .flatpakrepo-Datei
+            repo = "https://dl.flathub.org/repo/flathub.flatpakrepo" if name == "flathub" else \
+                (url if url.endswith(".flatpakrepo") else url.rstrip("/") + "/" + name + ".flatpakrepo")
+            run(["flatpak", "remote-add", "--system", "--if-not-exists", name, repo], timeout=300)
+        for a in flatpaks:
+            origin = a.get("origin") or "flathub"
+            if not NAME.match(origin):
+                origin = "flathub"
+            r = run(["flatpak", "install", "--system", "-y", "--noninteractive", origin, a["id"]])
+            out("OK" if r.returncode == 0 else "FAIL", a["id"])
+    out("DONE")
+
+
+if __name__ == "__main__":
+    main()
