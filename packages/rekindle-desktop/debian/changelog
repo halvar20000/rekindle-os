@@ -1,3 +1,10 @@
+rekindle-desktop (0.12) unstable; urgency=medium
+
+  * Farbige Fensterknöpfe (rot/gelb/grün) für neue Konten, wie am Mac
+    (Einstellungen › Erscheinungsbild › Farbige Fenstertasten).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sun, 13 Dec 2026 15:53:39 +0000
+
 rekindle-desktop (0.11) unstable; urgency=medium
 
   * Dock: volle Glas-Tönung für neue Konten (GlassTint=1), damit die Punkte
