@@ -2,6 +2,8 @@ rekindle-desktop (0.12) unstable; urgency=medium
 
   * Farbige Fensterknöpfe (rot/gelb/grün) für neue Konten, wie am Mac
     (Einstellungen › Erscheinungsbild › Farbige Fenstertasten).
+  * Chromium: für neue Konten „System-Titelleiste und Rahmen verwenden“, damit
+    auch Chromium die farbigen Knöpfe des Systems zeigt.
 
  -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sun, 13 Dec 2026 15:53:39 +0000
 

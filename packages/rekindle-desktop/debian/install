@@ -17,3 +17,4 @@ files/rekindle-whatsapp.desktop usr/share/applications/
 files/icons/rekindle-whatsapp.svg usr/share/rekindle-desktop/icons/
 files/xdg/mimeapps.list etc/xdg/
 files/icons/rekindle-systeminfo.svg usr/share/rekindle-desktop/icons/
+files/skel/.config/chromium/Default/Preferences etc/skel/.config/chromium/Default/
