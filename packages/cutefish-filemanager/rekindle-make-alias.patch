@@ -1,16 +1,19 @@
-Description: „Alias erstellen“ im Kontextmenü und im Menü Datei; mit ⌥⌘ ziehen legt einen Alias an
+Description: „Alias erstellen“ im Kontextmenü und im Menü Datei; mit ⌥⌘ oder Strg+Umschalt ziehen legt einen Alias an
  Ein Alias ist ein symbolischer Link. Neben dem Original heißt er „Name Alias“ (Endung bleibt),
- anderswo trägt er den Namen des Originals; belegte Namen bekommen eine Nummer.
- Beim Ziehen meldet der Compositor (rekindle-drag-alias.patch in cutefish-compositor) für ⌥⌘
- die Wayland-Aktion „ask“; Files legt dann Aliasse an statt zu kopieren oder zu bewegen.
+ anderswo trägt er den Namen des Originals; belegte Namen bekommen eine Nummer. In Ordnern, die
+ sich nicht ändern lassen (/mnt, Server), kommt der Alias auf den Schreibtisch.
+ Ziehen: Sind die Tasten beim Start gedrückt, trägt der Zug den Typ application/x-rekindle-alias
+ und Files legt am Ziel Aliasse an. Während des Ziehens sieht nur der Compositor die Tasten; er
+ meldet sie als Wayland-Aktion „ask“ (rekindle-drag-alias.patch in cutefish-compositor).
+ Fehlersuche: „rekindle-alias:“-Zeilen auf stderr (Journal) bei Zugbeginn und Ablegen.
 Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
 Forwarded: no
 ---
 diff --git a/po/cutefish-filemanager.pot b/po/cutefish-filemanager.pot
-index 5326c91..14da08a 100644
+index 5326c91..714cc64 100644
 --- a/po/cutefish-filemanager.pot
 +++ b/po/cutefish-filemanager.pot
-@@ -1041,6 +1041,20 @@ msgstr ""
+@@ -1041,6 +1041,28 @@ msgstr ""
  msgid "Compress Items"
  msgstr ""
  
@@ -28,14 +31,22 @@ index 5326c91..14da08a 100644
 +msgid "Could not make an alias of “{name}”."
 +msgstr ""
 +
++#: src/model/foldermodel.cpp
++msgid "An alias can’t be made here."
++msgstr ""
++
++#: src/model/foldermodel.cpp
++msgid "This folder can’t be changed, so the alias is on the desktop."
++msgstr ""
++
  #: src/model/foldermodel.cpp
  msgid "Hide Hidden Files"
  msgstr ""
 diff --git a/po/de.po b/po/de.po
-index 95d7af0..0a8232c 100644
+index 95d7af0..51638a5 100644
 --- a/po/de.po
 +++ b/po/de.po
-@@ -1040,6 +1040,20 @@ msgstr "„{name}“ komprimieren"
+@@ -1040,6 +1040,28 @@ msgstr "„{name}“ komprimieren"
  msgid "Compress Items"
  msgstr "Objekte komprimieren"
  
@@ -53,14 +64,22 @@ index 95d7af0..0a8232c 100644
 +msgid "Could not make an alias of “{name}”."
 +msgstr "Für „{name}“ konnte kein Alias erstellt werden."
 +
++#: src/model/foldermodel.cpp
++msgid "An alias can’t be made here."
++msgstr "Hier kann kein Alias erstellt werden."
++
++#: src/model/foldermodel.cpp
++msgid "This folder can’t be changed, so the alias is on the desktop."
++msgstr "Dieser Ordner kann nicht geändert werden, daher liegt der Alias auf dem Schreibtisch."
++
  #: src/model/foldermodel.cpp
  msgid "Hide Hidden Files"
  msgstr "Versteckte Dateien ausblenden"
 diff --git a/po/fr.po b/po/fr.po
-index 2b62b21..8c08228 100644
+index 2b62b21..596e734 100644
 --- a/po/fr.po
 +++ b/po/fr.po
-@@ -1040,6 +1040,20 @@ msgstr "Compresser « {name} »"
+@@ -1040,6 +1040,28 @@ msgstr "Compresser « {name} »"
  msgid "Compress Items"
  msgstr "Compresser les éléments"
  
@@ -78,11 +97,19 @@ index 2b62b21..8c08228 100644
 +msgid "Could not make an alias of “{name}”."
 +msgstr "Impossible de créer un alias de « {name} »."
 +
++#: src/model/foldermodel.cpp
++msgid "An alias can’t be made here."
++msgstr "Impossible de créer un alias ici."
++
++#: src/model/foldermodel.cpp
++msgid "This folder can’t be changed, so the alias is on the desktop."
++msgstr "Ce dossier ne peut pas être modifié, l’alias a donc été placé sur le bureau."
++
  #: src/model/foldermodel.cpp
  msgid "Hide Hidden Files"
  msgstr "Masquer les fichiers cachés"
 diff --git a/src/model/foldermodel.cpp b/src/model/foldermodel.cpp
-index c136af7..0e06f05 100644
+index c136af7..6b17cef 100644
 --- a/src/model/foldermodel.cpp
 +++ b/src/model/foldermodel.cpp
 @@ -130,6 +130,31 @@ static std::string uniquePath(const std::string& directory, const std::string& n
@@ -117,25 +144,19 @@ index c136af7..0e06f05 100644
  // The folder a URL is in; empty past the root.
  static std::string upUrl(const std::string& url)
  {
-@@ -1684,6 +1709,75 @@ void FolderModel::drop(const std::vector<std::string>& urls, int row, uint32_t a
+@@ -1684,6 +1709,97 @@ void FolderModel::drop(const std::vector<std::string>& urls, int row, uint32_t a
      }
  }
  
-+bool FolderModel::canMakeAliases(const std::vector<std::string>& urls, int row) const
++// Rekindle: aliases of urls may go into targetPath, a folder that can change.
++static bool aliasesFit(const std::vector<std::string>& urls, const std::string& targetPath)
 +{
-+    if (urls.empty())
-+        return false;
-+    const std::string targetUrl = dropTargetUrl(row);
-+    if (targetUrl.empty() || !base::url::isLocalFile(targetUrl))
-+        return false;
-+    const std::string targetPath = cleanPath(localPathOf(targetUrl));
 +    struct stat st;
-+    if (targetPath.empty() || ::stat(targetPath.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)
++    if (urls.empty() || targetPath.empty() || ::stat(targetPath.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)
 +        || !files::LocalFileSystem::canChange(targetPath))
 +        return false;
 +    for (const std::string& url : urls) {
-+        if (!base::url::isLocalFile(url))
-+            return false;
++        // Files on a server count while it is mounted: the alias leads to its mount.
 +        const std::string sourcePath = cleanPath(localPathOf(url));
 +        // An alias of a folder inside that folder would only lead in circles.
 +        if (sourcePath.empty() || sourcePath == targetPath || targetPath.starts_with(sourcePath + '/'))
@@ -144,12 +165,28 @@ index c136af7..0e06f05 100644
 +    return true;
 +}
 +
++static std::string aliasDesktopPath()
++{
++    const std::string path = base::paths::userDirectory(base::paths::UserDirectory::Desktop);
++    return cleanPath(path.empty() ? homePath() + "/Desktop" : path);
++}
++
++bool FolderModel::canMakeAliases(const std::vector<std::string>& urls, int row) const
++{
++    const std::string targetUrl = dropTargetUrl(row);
++    if (targetUrl.empty() || targetUrl.starts_with("trash:"))
++        return false;
++    return aliasesFit(urls, cleanPath(localPathOf(targetUrl)));
++}
++
 +std::vector<std::string> FolderModel::makeAliases(const std::vector<std::string>& urls, const std::string& directory)
 +{
 +    std::vector<std::string> made;
 +    std::string failed;
 +    for (const std::string& url : urls) {
 +        const std::string source = cleanPath(localPathOf(url));
++        if (source.empty())
++            continue;
 +        const std::string alias = aliasPath(source, directory);
 +        if (::symlink(source.c_str(), alias.c_str()) == 0) {
 +            made.push_back(alias);
@@ -185,15 +222,27 @@ index c136af7..0e06f05 100644
 +void FolderModel::makeAliasesOfSelection()
 +{
 +    const std::vector<std::string> urls = selectedUrls();
-+    if (urls.empty() || isTrash() || m_lister.isSearching() || !canMakeAliases(urls, -1))
++    if (urls.empty() || isTrash() || m_lister.isSearching())
 +        return;
-+    makeAliases(urls, cleanPath(rootItem().path));
++    const std::string here = cleanPath(rootItem().path);
++    if (aliasesFit(urls, here)) {
++        makeAliases(urls, here);
++        return;
++    }
++    // A folder that can't change, as /mnt or a server's, gets its aliases on the desktop.
++    const std::string desktop = aliasDesktopPath();
++    if (!aliasesFit(urls, desktop)) {
++        notification.emit(tr("An alias can’t be made here."));
++        return;
++    }
++    if (!makeAliases(urls, desktop).empty())
++        notification.emit(tr("This folder can’t be changed, so the alias is on the desktop."));
 +}
 +
  void FolderModel::setDragging(bool dragging)
  {
      if (m_dragging == dragging)
-@@ -1726,6 +1820,7 @@ void FolderModel::createActions()
+@@ -1726,6 +1842,7 @@ void FolderModel::createActions()
          {"openWith", tr("Open with")},
          {"showInFolder", tr("Show in Enclosing Folder")},
          {"compress", tr("Compress")},
@@ -201,12 +250,13 @@ index c136af7..0e06f05 100644
          {"cut", tr("Cut")},
          {"copy", tr("Copy")},
          {"paste", tr("Paste")},
-@@ -1803,6 +1898,9 @@ void FolderModel::updateActions()
+@@ -1803,6 +1920,10 @@ void FolderModel::updateActions()
                                           ? format(tr("Compress “{name}”"), {{"name", items.front()->name}})
                                           : std::string(tr("Compress Items"));
  
 +    // Rekindle: Make Alias, beside the selected items.
-+    set("makeAlias", !rows.empty() && !trash && !searching, !hasRemoteFiles && rootItem().isWritable);
++    // Where the folder can't change, the alias goes on the desktop.
++    set("makeAlias", !rows.empty() && !trash && !searching, !hasRemoteFiles);
 +
      set("newFolder", !trash && !searching, rootItem().isWritable);
      set("newTextFile", !trash && !searching, rootItem().isWritable);
@@ -257,10 +307,44 @@ index d8c1bb4..7db467a 100644
      separator(selection
                && (model.action("cut").visible || model.action("copy").visible || model.action("trash").visible
 diff --git a/src/views/folderview.cpp b/src/views/folderview.cpp
-index 3afb40f..715baa4 100644
+index 3afb40f..8b5a1c4 100644
 --- a/src/views/folderview.cpp
 +++ b/src/views/folderview.cpp
-@@ -737,6 +737,31 @@ void FolderView::dropAt(const std::vector<std::string>& urls, uint32_t action, u
+@@ -22,6 +22,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdio>
+ #include <utility>
+ 
+ namespace fm {
+@@ -493,6 +494,7 @@ void FolderView::pointerMoved(const ui::PointerEvent& event)
+ {
+     const ui::PointF view = fromContent(event.position);
+     m_lastMouse = view;
++    m_pointerModifiers = event.modifiers;
+     m_ctrlPressed = event.modifiers & ui::ControlModifier;
+     m_shiftPressed = event.modifiers & ui::ShiftModifier;
+ 
+@@ -680,6 +682,17 @@ void FolderView::autoScroll(uint64_t now)
+ }
+ 
+ // A refused drop is still taken, and does nothing, as the highlight shows.
++// Rekindle: a drag carries this type when it started with the alias keys
++// held, for targets that can't see the keys while it runs.
++static constexpr char kAliasMimeType[] = "application/x-rekindle-alias";
++
++// Option-Command, or Ctrl-Shift as elsewhere on Linux.
++static bool aliasKeys(uint32_t modifiers)
++{
++    return ((modifiers & ui::AltModifier) && (modifiers & ui::SuperModifier))
++            || ((modifiers & ui::ControlModifier) && (modifiers & ui::ShiftModifier));
++}
++
+ static uint32_t takenWhenRefused(uint32_t answer, uint32_t sourceActions)
+ {
+     if (answer != ui::NoAction)
+@@ -737,6 +750,31 @@ void FolderView::dropAt(const std::vector<std::string>& urls, uint32_t action, u
      clearDropTarget();
  }
  
@@ -292,23 +376,35 @@ index 3afb40f..715baa4 100644
  bool FolderView::canDrop(const ui::DropOffer& offer) const
  {
      return !m_chooser && offer.hasMimeType("text/uri-list");
-@@ -763,7 +788,9 @@ uint32_t FolderView::dragUpdate(const ui::DragEvent& event)
+@@ -747,6 +785,7 @@ void FolderView::dragEnter(const ui::DragEvent& event)
+     m_dropUrls.clear();
+     m_dropUrlsKnown = false;
+     m_dropSourceActions = event.offer->sourceActions();
++    m_dropAliasMarked = event.offer->hasMimeType(kAliasMimeType);
+     event.offer->read("text/uri-list", [this, alive = m_alive](std::string data) {
+         if (!*alive)
+             return;
+@@ -763,7 +802,9 @@ uint32_t FolderView::dragUpdate(const ui::DragEvent& event)
      updateDragScrollPosition(event.position.y);
      if (!m_dropUrlsKnown)
          return ui::MoveAction;
 -    return takenWhenRefused(updateDropTarget(m_dropUrls, m_dropSourceActions, event.position), m_dropSourceActions);
 +    const uint32_t answer
 +            = takenWhenRefused(updateDropTarget(m_dropUrls, m_dropSourceActions, event.position), m_dropSourceActions);
-+    return withAliasAction(answer, event.offer->action(), event.position);
++    return withAliasAction(answer, m_dropAliasMarked ? uint32_t(ui::AskAction) : event.offer->action(), event.position);
  }
  
  void FolderView::dragLeave()
-@@ -775,6 +802,12 @@ void FolderView::dragLeave()
+@@ -775,6 +816,16 @@ void FolderView::dragLeave()
  uint32_t FolderView::drop(const ui::DragEvent& event)
  {
      stopDragScroll();
-+    // Rekindle: Option-Command held, the compositor's AskAction: aliases.
-+    if (event.offer->action() == ui::AskAction && (m_dropSourceActions & ui::AskAction)
++    // Rekindle: aliases for a drag started with the alias keys held, or one the
++    // compositor saw them during (its AskAction).
++    const bool alias = m_dropAliasMarked || event.offer->action() == ui::AskAction;
++    std::fprintf(stderr, "rekindle-alias: drop marked=%d action=%u source=%u\n", int(m_dropAliasMarked),
++                 unsigned(event.offer->action()), unsigned(m_dropSourceActions));
++    if (alias && (m_dropSourceActions & ui::AskAction)
 +        && m_model.canMakeAliases(m_dropUrls, dropRowAt(toContent(event.position)))) {
 +        dropAliasesAt(m_dropUrls, event.position);
 +        return ui::CopyAction;
@@ -316,8 +412,23 @@ index 3afb40f..715baa4 100644
      const uint32_t answer = m_model.dropActions(m_dropUrls, dropRowAt(toContent(event.position)), m_dropSourceActions);
      const uint32_t action = ui::takenDropAction(takenWhenRefused(answer, m_dropSourceActions), event.offer->action());
      dropAt(m_dropUrls, action, event.position);
+@@ -796,6 +847,14 @@ void FolderView::startDrag(ui::PointF view)
+         return data ? *data : std::string();
+     };
+     source.actions = ui::CopyAction | ui::MoveAction | ui::AskAction;
++    // Rekindle: started with the alias keys held, the drag makes aliases
++    // wherever Rekindle's Files takes it, and copies elsewhere.
++    if (aliasKeys(m_pointerModifiers)) {
++        source.mimeTypes.push_back(kAliasMimeType);
++        source.actions = ui::CopyAction | ui::AskAction;
++    }
++    std::fprintf(stderr, "rekindle-alias: drag keys=%u alias=%d\n", unsigned(m_pointerModifiers),
++                 int(aliasKeys(m_pointerModifiers)));
+     source.onFinished = [this, alive = m_alive](ui::DropAction) {
+         if (*alive)
+             m_model.setDragging(false);
 diff --git a/src/views/folderview.h b/src/views/folderview.h
-index 16e42b4..d055779 100644
+index 16e42b4..fdc3ea1 100644
 --- a/src/views/folderview.h
 +++ b/src/views/folderview.h
 @@ -100,6 +100,10 @@ public:
@@ -331,6 +442,17 @@ index 16e42b4..d055779 100644
  
      // The context menu for the selection, or the folder without one.
      std::function<void(ui::PointF windowPosition)> onContextMenu;
+@@ -261,6 +265,10 @@ private:
+     std::vector<std::string> m_dropUrls;
+     bool m_dropUrlsKnown = false;
+     uint32_t m_dropSourceActions = 0;
++    // Rekindle: the drag over the view was started with the alias keys held.
++    bool m_dropAliasMarked = false;
++    // The modifiers of the last pointer move, for a drag it starts.
++    uint32_t m_pointerModifiers = 0;
+ 
+     RenameEditor* m_editor = nullptr;
+     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 diff --git a/src/views/folderwindow.cpp b/src/views/folderwindow.cpp
 index 6900cf8..ec9dd09 100644
 --- a/src/views/folderwindow.cpp
