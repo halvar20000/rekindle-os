@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rekindle OS – Roadmap</title>
+  <meta name="description" content="Where Rekindle OS is going: backups, quick preview, phone integration, Rekindle Connect, security, local AI and support for more Macs.">
+  <link rel="canonical" href="https://rekindleos.org/roadmap.html">
+  <meta name="theme-color" content="#1c1917">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rekindle OS">
+  <meta property="og:title" content="Rekindle OS – Roadmap">
+  <meta property="og:description" content="Where Rekindle OS is going: backups, quick preview, phone integration, Rekindle Connect, security, local AI and support for more Macs.">
+  <meta property="og:url" content="https://rekindleos.org/roadmap.html">
+  <meta property="og:image" content="https://rekindleos.org/assets/img/og-image.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/img/rekindle-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/img/touch-icon.png">
+  <link rel="preload" href="assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="32" height="32">Rekindle OS</a>
+      <button class="menu-toggle" aria-expanded="false" aria-controls="nav">Menu</button>
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="index.html">Home</a>
+        <a href="hardware.html">Supported Macs</a>
+        <a href="install.html">Install guide</a>
+        <a href="faq.html">FAQ</a>
+        <a href="roadmap.html" aria-current="page">Roadmap</a>
+        <a href="https://github.com/halvar20000/rekindle-os">GitHub</a>
+        <a class="btn small" href="download.html">Download</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="page-head"><div class="wrap">
+      <h1>Roadmap</h1>
+      <p>Where Rekindle OS is going: the things Mac users miss most when they switch, the hardware we want to support next, and what is already done. Last updated December 2026.</p>
+    </div></div>
+
+    <section style="padding-top:1rem">
+      <div class="wrap">
+        <div class="notice">
+          <p><strong>How to read this page:</strong> phases are in priority order. A phase can start before the previous one is finished, and dates are deliberately left out. This is a hobby-sized project, and quality comes before speed.</p>
+          <p class="legend"><span class="status ok">Done</span> <span class="status warn">In progress</span> <span class="status plan">Planned</span> <span class="status idea">Exploring</span></p>
+        </div>
+
+        <h2 class="phase"><span class="phase-no">Phase 1</span>First public release for Intel Macs</h2>
+        <p class="section-intro">One installable ISO that runs well on the Macs we have tested, with hardware set up automatically.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>What</th><th>Status</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td>Automatic hardware setup per Mac model</td><td><span class="status ok">Done</span></td><td>Detects the model after installation and installs the right drivers</td></tr>
+              <tr><td>MacBook Pro 2016/2017 with Touch Bar (T1)</td><td><span class="status ok">Done</span></td><td>Touch Bar with F1–F12, Touch ID, sound, Wi-Fi, sleep with lock screen</td></tr>
+              <tr><td>Intel Macs up to 2015</td><td><span class="status ok">Done</span></td><td>Broadcom Wi-Fi, FaceTime HD camera, Bluetooth fixes</td></tr>
+              <tr><td>Safe next to macOS</td><td><span class="status ok">Done</span></td><td>The installer never deletes the Apple firmware folder on the EFI partition</td></tr>
+              <tr><td>Using an iMac as a display / multi-monitor polish</td><td><span class="status warn">In progress</span></td><td>Mouse pointer and Dock behaviour on a second screen still need work</td></tr>
+              <tr><td>Public ISO on GitHub Releases and a mirror</td><td><span class="status warn">In progress</span></td><td>The ISO builds; the first public release follows after more testing</td></tr>
+              <tr><td>More tested models</td><td><span class="status warn">In progress</span></td><td>iMac 27″ 5K and Mac Pro 5,1 are next. <a href="hardware.html#help">Help us test</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="phase"><span class="phase-no">Phase 2</span>Feel at home: what switchers miss most</h2>
+        <p class="section-intro">The small everyday things that make a Mac feel like a Mac. These are our top priorities after the first release.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>What</th><th>Status</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td>Mac keyboard shortcuts with <kbd>⌘</kbd></td><td><span class="status ok">Done</span></td><td>Copy, paste, <kbd>⌘</kbd><kbd>Tab</kbd>, <kbd>⌘</kbd><kbd>Q</kbd>, force quit, screenshots with <kbd>⌘</kbd><kbd>⇧</kbd><kbd>3</kbd>/<kbd>4</kbd>/<kbd>5</kbd>. A PC layout is one click away</td></tr>
+              <tr><td>Search with <kbd>⌘</kbd><kbd>Space</kbd></td><td><span class="status ok">Done</span></td><td>Find apps and files from anywhere, the file index updates every hour</td></tr>
+              <tr><td>Screenshot preview and Dock folders</td><td><span class="status ok">Done</span></td><td>Thumbnail after a screenshot that you can drag into any app; Launchpad folders in the Dock</td></tr>
+              <tr><td><strong>One-click backups with history</strong></td><td><span class="status plan">Planned</span></td><td>Back up to a USB disk or your own server without any setup, browse older versions and restore files. System snapshots before updates</td></tr>
+              <tr><td><strong>Quick preview with the space bar</strong></td><td><span class="status plan">Planned</span></td><td>Select a file in the file manager and press <kbd>Space</kbd> to see it without opening an app</td></tr>
+              <tr><td><strong>Phone integration</strong></td><td><span class="status plan">Planned</span></td><td>Shared clipboard, notifications, text messages and files between your phone and your Mac (Android first, iPhone with fewer features)</td></tr>
+              <tr><td>Window snapping</td><td><span class="status plan">Planned</span></td><td>Drag a window to an edge or use a shortcut to fill half or a quarter of the screen, no extra tools needed</td></tr>
+              <tr><td>Phone as webcam</td><td><span class="status idea">Exploring</span></td><td>Use your phone camera for video calls</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="phase"><span class="phase-no">Phase 3</span>Rekindle Connect: one account for all your devices</h2>
+        <p class="section-intro">Your own cloud instead of someone else’s. Rekindle Connect links every Rekindle Mac to a Nextcloud account, ideally on a server at home. Everything is optional and works with open standards, so your phone and other systems can join in.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>What</th><th>Status</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td>Sign in once with your Nextcloud account</td><td><span class="status ok">Done</span></td><td>Official Nextcloud login in the browser, Rekindle never sees your password</td></tr>
+              <tr><td>Files, Desktop and Documents in the cloud</td><td><span class="status ok">Done</span></td><td>Off by default, one switch to turn on</td></tr>
+              <tr><td>Calendars and subscriptions</td><td><span class="status ok">Done</span></td><td>Synced both ways with the built-in calendar</td></tr>
+              <tr><td>Your profile on every Mac</td><td><span class="status warn">In progress</span></td><td>Wallpaper, Dock, Launchpad, settings and installed apps follow you to every Mac</td></tr>
+              <tr><td>Photos</td><td><span class="status warn">In progress</span></td><td>Your Immich photo library as an app; automatic upload comes later</td></tr>
+              <tr><td>Contacts app</td><td><span class="status plan">Planned</span></td><td>Contacts already sync, an app to show and edit them is missing</td></tr>
+              <tr><td>Passwords</td><td><span class="status plan">Planned</span></td><td>Bitwarden-compatible, with your own Vaultwarden server as an option</td></tr>
+              <tr><td>Backups to your own server</td><td><span class="status plan">Planned</span></td><td>Builds on the one-click backups from phase 2</td></tr>
+              <tr><td>Unlock with your watch</td><td><span class="status idea">Exploring</span></td><td>A Wear OS app that unlocks your Mac securely when it is on your wrist, with the password as fallback</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="phase"><span class="phase-no">Phase 4</span>Secure and private by default</h2>
+        <p class="section-intro">No ads, no telemetry, no forced updates, no account required. We want the safety features to be on from the start, too.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>What</th><th>Status</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td>No telemetry, no ads, no account needed</td><td><span class="status ok">Done</span></td><td>Rekindle OS does not collect any data</td></tr>
+              <tr><td>Apps in a sandbox from Flathub</td><td><span class="status ok">Done</span></td><td>The app store installs Flatpak apps with limited permissions</td></tr>
+              <tr><td>Security updates from Debian</td><td><span class="status ok">Done</span></td><td>Debian 13 security updates, including the browser</td></tr>
+              <tr><td>Disk encryption in the installer</td><td><span class="status plan">Planned</span></td><td>Offer full disk encryption as an easy checkbox during installation</td></tr>
+              <tr><td>Firewall on by default</td><td><span class="status plan">Planned</span></td><td>Block incoming connections, with a simple switch in the settings</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="phase"><span class="phase-no">Phase 5</span>Creative work, gaming and local AI</h2>
+        <p class="section-intro">Ready-made setups you can add from the welcome window, without searching for packages.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>What</th><th>Status</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td>Apps from the welcome window</td><td><span class="status ok">Done</span></td><td>Firefox, LibreOffice, VLC, Steam, Bottles for Windows apps, RetroArch and more with one click</td></tr>
+              <tr><td>Wireless speakers</td><td><span class="status ok">Done</span></td><td>Send your Mac’s sound to wireless network speakers right from the sound menu</td></tr>
+              <tr><td>Sharing files with phones</td><td><span class="status ok">Done</span></td><td>LocalSend for iPhone and Android, Quick Share for Android without an extra app</td></tr>
+              <tr><td>Music and audio setup</td><td><span class="status plan">Planned</span></td><td>Low-latency audio preset plus a recording studio app as an option</td></tr>
+              <tr><td>Video editing</td><td><span class="status plan">Planned</span></td><td>A video editor offered in the welcome window</td></tr>
+              <tr><td>Local AI assistant</td><td><span class="status plan">Planned</span></td><td>Run small AI models privately on your Mac, with a friendly chat app. Older Macs are limited to small models</td></tr>
+              <tr><td>Developer tools</td><td><span class="status idea">Exploring</span></td><td>Containers run natively on Linux, faster than in a virtual machine on macOS</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="phase"><span class="phase-no">Phase 6</span>More Macs</h2>
+        <p class="section-intro">Bringing Rekindle OS to more hardware once the Intel release is solid.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>What</th><th>Status</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td>Intel Macs 2018–2020 with T2 chip</td><td><span class="status warn">In progress</span></td><td>Detection is in place, drivers are being prepared</td></tr>
+              <tr><td>Apple Silicon M1 and M2</td><td><span class="status idea">Exploring</span></td><td>Feasibility has been checked: possible on top of the Asahi Linux work for M1/M2. Newer chips are not realistic yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 style="margin-top:3rem">Have an idea?</h2>
+        <p>Tell us what you miss most on your old Mac. <a href="https://github.com/halvar20000/rekindle-os/issues/new">Open an issue on GitHub</a>; the most requested features move up.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div>
+        <a class="brand" href="index.html"><img src="assets/img/rekindle-logo-dark.svg" alt="" width="28" height="28">Rekindle OS</a>
+        <p>A free Linux system for Intel Macs that no longer get updates. Built on Debian 13 and the Cutefish desktop.</p>
+        <p class="disclaimer">Rekindle OS is an independent project and is not affiliated with, endorsed or sponsored by Apple Inc. Mac, MacBook, macOS and Touch ID are trademarks of Apple Inc., used here only to describe compatible hardware.</p>
+      </div>
+      <div>
+        <h4>Project</h4>
+        <ul>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="hardware.html">Supported Macs</a></li>
+          <li><a href="install.html">Install guide</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Community</h4>
+        <ul>
+          <li><a href="https://github.com/halvar20000/rekindle-os">Source code</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/issues">Report a problem</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/releases">All releases</a></li>
+          <li><a href="https://github.com/halvar20000/rekindle-os/blob/main/LICENSE">License (GPL-3.0)</a></li>
+        </ul>
+        <p>&copy; <span data-year>2026</span> Rekindle OS contributors</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
