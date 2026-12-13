@@ -40,6 +40,13 @@ Neu: `src/shell/screenshot/capture_thumbnail.{h,cpp}`; angebunden in `screen_cap
 - Daten über D-Bus `org.rekindle.AirPlay` (`Devices` → `a(ssb)`, `SetSelected`, Signal `Changed`), angeboten von
   `rekindle-airplay-menu`.
 
+**Alias beim Ziehen** (`rekindle-drag-alias.patch`, ab `+rekindle9`):
+
+- Mit ⌥⌘ oder Strg+Umschalt gedrückt ziehen wählt die Wayland-Aktion „ask“. Während des Ziehens sieht
+  nur der Compositor die Tasten, deshalb entscheidet er. Rekindles Files (`cutefish-filemanager` ab +rekindle2)
+  legt dafür einen Alias an, siehe `packages/cutefish-filemanager`.
+- Programme, die „ask“ nicht annehmen, bekommen wie bisher ihre bevorzugte Aktion (meist Kopieren).
+
 Das Paket bringt `/etc/apt/preferences.d/rekindle-cutefish-compositor.pref` mit, damit Cutefish-Fassungen
 diese nicht überschreiben. Bauen im Build-chroot: `bash build.sh <ordner-mit-dsc>` (Quellpaket des
 eingefrorenen Stands, siehe `packages/cutefish-freeze`).
