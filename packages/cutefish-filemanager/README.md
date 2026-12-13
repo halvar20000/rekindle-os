@@ -27,6 +27,23 @@ Löschen des Alias löscht nur den Link. Files und Schreibtisch zeigen ihn mit k
 - Farbige Fensterknöpfe kommen nicht aus Files, sondern aus Cutefish selbst (Einstellungen › Erscheinungsbild ›
   Farbige Fenstertasten); `rekindle-desktop` ab 0.12 schaltet sie für neue Konten ein.
 
+**Tags** (`rekindle-tags.patch`)
+
+- Sieben Farb-Tags wie im Finder: Rot, Orange, Gelb, Grün, Blau, Violett, Grau.
+- Vergeben: Rechtsklick → **Tags** → Farbe (Haken = alle ausgewählten Dateien haben sie, nochmal klicken nimmt
+  sie weg), oder der **Tag-Knopf** in der Werkzeugleiste (Etikett-Symbol zwischen Sortieren und Lupe; in schmalen
+  Fenstern verschwindet er zuerst). **Alle Tags entfernen** im selben Menü.
+- Anzeige: farbige Punkte hinter dem Namen in der Liste, vor dem Namen in der Symbolansicht und auf dem Schreibtisch.
+- Seitenleiste: Abschnitt **Tags** unter „Orte“. Ein Klick listet alle Dateien mit diesem Tag im Benutzerordner
+  (wie Suchergebnisse, versteckte Ordner ausgenommen; „Im Ordner zeigen“ führt zum Original). Dateien auf einen
+  Tag in der Seitenleiste ziehen vergibt ihn.
+- Gespeichert als erweitertes Attribut `user.xdg.tags`, kommagetrennt, wie bei KDE/Dolphin. Andere Tags im
+  Attribut bleiben erhalten, Farbnamen werden englisch geschrieben (`Red`, `Blue` …), gelesen auch deutsch/
+  französisch und klein geschrieben. Prüfen im Terminal: `getfattr -n user.xdg.tags Datei` (Paket `attr`).
+- Grenzen: Das Attribut reist nur mit, wo das Dateisystem es kann (ext4, btrfs, xfs ja; FAT/exFAT-USB-Sticks,
+  viele SMB-Freigaben und die Nextcloud-Synchronisierung nein, dort gehen Tags beim Kopieren verloren). macOS-
+  Finder-Tags von HFS+/APFS werden nicht gelesen. Ein Alias zeigt die Tags seines Originals.
+
 Wie das Ziehen die Tasten erfährt: Sind sie beim Start des Ziehens gedrückt, sieht Files sie selbst und markiert
 den Zug (Typ `application/x-rekindle-alias`). Während des Ziehens bekommt nur der Compositor die Tasten mit; ab
 `cutefish-compositor` +rekindle9 (`rekindle-drag-alias.patch`) meldet er sie als Wayland-Aktion „ask“, und Files
@@ -49,12 +66,12 @@ Ohne ISO, direkt aus dem Repo (das Quellpaket kommt per `tools/cutefish-source-f
 
 ```bash
 sudo apt install -y git xz-utils dpkg-dev devscripts equivs build-essential
-cd ~/rekindle-os && git fetch origin && git checkout rekindle-files-finder && git pull
+cd ~/rekindle-os && git fetch origin && git checkout main && git pull
 tools/cutefish-source-from-git.sh cutefish-filemanager ~/rekindle-build/src-filemanager
 tools/cutefish-source-from-git.sh cutefish-compositor  ~/rekindle-build/src-compositor
 sudo bash packages/cutefish-filemanager/build.sh ~/rekindle-build/src-filemanager ~/rekindle-build/filemanager
 sudo bash packages/cutefish-compositor/build.sh  ~/rekindle-build/src-compositor  ~/rekindle-build/compositor
-sudo apt install -y ~/rekindle-build/filemanager/cutefish-filemanager_*rekindle3_amd64.deb \
+sudo apt install -y ~/rekindle-build/filemanager/cutefish-filemanager_*rekindle4_amd64.deb \
                     ~/rekindle-build/compositor/cutefish-compositor_*rekindle9_amd64.deb
 ```
 
@@ -62,7 +79,7 @@ Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekind
 
 ## Test auf dem Mac
 
-1. `cutefish-compositor` (+rekindle9) und `cutefish-filemanager` (+rekindle3) installieren, ab- und wieder anmelden.
+1. `cutefish-compositor` (+rekindle9) und `cutefish-filemanager` (+rekindle4) installieren, ab- und wieder anmelden.
 2. In Files einen Ordner rechtsklicken → **Alias erstellen** → „Ordner Alias“ erscheint, ausgewählt, mit Pfeil.
 3. Den Alias auf den Schreibtisch ziehen (normal = bewegen), doppelklicken → das Original öffnet sich.
 4. ⌥⌘ drücken und halten, dann eine Datei aus Files auf den Schreibtisch ziehen → Alias mit gleichem Namen, Original bleibt.
@@ -74,3 +91,9 @@ Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekind
 10. Sortieren-Knopf → Menü, z. B. „Größe“ wählen → Liste sortiert sich um, Haken sitzt.
 11. Fenster schmal ziehen → die beiden Knopfgruppen verschwinden, der Pfad bleibt lesbar.
 12. Seitenleiste: Favoriten, dann „Orte“ mit Computer, ggf. Stick/Server, Papierkorb ganz unten.
+13. Datei rechtsklicken → **Tags** → Rot: roter Punkt erscheint hinter dem Namen (Liste) bzw. davor (Symbole).
+14. Mehrere Dateien auswählen, Tag-Knopf → Blau: alle bekommen Blau; Menü erneut öffnen → Haken bei Blau.
+15. Seitenleiste → Tags → Rot: die Datei aus 13 erscheint, auch wenn sie in einem Unterordner liegt.
+16. Eine Datei auf „Grün“ in der Seitenleiste ziehen → grüner Punkt.
+17. **Alle Tags entfernen** → Punkte weg; in der Tag-Ansicht verschwindet die Datei.
+18. `getfattr -n user.xdg.tags Datei` zeigt z. B. `user.xdg.tags="Red,Blue"`.
