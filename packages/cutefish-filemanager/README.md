@@ -28,6 +28,23 @@ Stands (`1.0~git20261207120608.4f5554f`). apt-Pin (`/etc/apt/preferences.d/rekin
 gegen die Cutefish-Fassung. Bei einem neuen Cutefish-Stand muss der Patch eventuell angepasst werden
 (`quilt push` bricht sonst ab).
 
+## Auf einem laufenden Rekindle-Mac bauen und installieren
+
+Ohne ISO, direkt aus dem Repo (das Quellpaket kommt per `tools/cutefish-source-from-git.sh` aus Git):
+
+```bash
+sudo apt install -y git xz-utils dpkg-dev devscripts equivs build-essential
+cd ~/rekindle-os && git fetch origin && git checkout rekindle-files-alias && git pull
+tools/cutefish-source-from-git.sh cutefish-filemanager ~/rekindle-build/src-filemanager
+tools/cutefish-source-from-git.sh cutefish-compositor  ~/rekindle-build/src-compositor
+sudo bash packages/cutefish-filemanager/build.sh ~/rekindle-build/src-filemanager ~/rekindle-build/filemanager
+sudo bash packages/cutefish-compositor/build.sh  ~/rekindle-build/src-compositor  ~/rekindle-build/compositor
+sudo apt install -y ~/rekindle-build/filemanager/cutefish-filemanager_*rekindle1_amd64.deb \
+                    ~/rekindle-build/compositor/cutefish-compositor_*rekindle8_amd64.deb
+```
+
+Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekindle-Pakete neu installieren.
+
 ## Test auf dem Mac
 
 1. `cutefish-compositor` (+rekindle8) und `cutefish-filemanager` (+rekindle1) installieren, ab- und wieder anmelden.

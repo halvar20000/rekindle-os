@@ -8,3 +8,6 @@ Rekindle nutzt nicht die tägliche Cutefish-Nightly, sondern einen geprüften St
 - Selbst gebaut und daher nicht übernommen: `cutefish-settings`, `cutefish-terminal`, `cutefish-installer`, `cutefish-compositor`, `cutefish-filemanager` (je `+rekindle1`, gebaut aus derselben Nightly).
 
 Neuen Stand übernehmen: Nightly prüfen (z. B. auf einem Testgerät), dann `tools/freeze-cutefish.sh`, die eigenen Pakete mit ihren `build.sh` neu bauen, `tools/apt-publish.sh`.
+
+Quellpaket eines eingefrorenen Pakets ohne Cutefish-Archiv (z. B. für die `build.sh` von Compositor und Files):
+`tools/cutefish-source-from-git.sh <paket> <ausgabeordner>` holt den Upstream-Commit aus `FREEZE.txt` und `debian/` aus github.com/cutefishos/packaging.
