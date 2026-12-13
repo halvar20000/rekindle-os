@@ -1,0 +1,868 @@
+Description: „Zuletzt benutzt“ ganz oben in der Seitenleiste, wie im Finder
+ recent:/// listet die zuletzt benutzten Dateien aus ~/.local/share/recently-used.xbel (GTK-/Qt-
+ Programme, und Files trägt jetzt selbst ein, was es öffnet) und die in den letzten 30 Tagen
+ geänderten Dateien im Benutzerordner und seinen Standardordnern, neueste zuerst, höchstens 300.
+ Läuft wie die Tag-Ansicht (Hintergrund-Scan, verhält sich wie Suchergebnisse). Die Zeile steht
+ fest an erster Stelle der Favoriten und lässt sich nicht verschieben oder entfernen.
+Author: Rekindle OS
+Forwarded: no
+Last-Update: 2026-12-13
+---
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ef96cbf..5bee670 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -113,6 +113,7 @@ add_library(fm-core STATIC
+     src/core/lister.cpp
+     src/core/notifications.cpp
+     src/core/preferences.cpp
++    src/core/recents.cpp
+     src/core/previewkeys.cpp
+     src/core/standardfolders.cpp
+     src/core/tags.cpp
+diff --git a/po/cutefish-filemanager.pot b/po/cutefish-filemanager.pot
+index 6288038..fc27099 100644
+--- a/po/cutefish-filemanager.pot
++++ b/po/cutefish-filemanager.pot
+@@ -1103,6 +1103,10 @@ msgstr ""
+ msgid "Tags can’t be changed on this volume."
+ msgstr ""
+ 
++#: src/core/recents.cpp
++msgid "Recents"
++msgstr ""
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr ""
+diff --git a/po/de.po b/po/de.po
+index 56450cb..9294e0c 100644
+--- a/po/de.po
++++ b/po/de.po
+@@ -1102,6 +1102,10 @@ msgstr "Alle Tags entfernen"
+ msgid "Tags can’t be changed on this volume."
+ msgstr "Auf diesem Volume lassen sich keine Tags ändern."
+ 
++#: src/core/recents.cpp
++msgid "Recents"
++msgstr "Zuletzt benutzt"
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr "Versteckte Dateien ausblenden"
+diff --git a/po/fr.po b/po/fr.po
+index 97fb2f7..bebfc66 100644
+--- a/po/fr.po
++++ b/po/fr.po
+@@ -1102,6 +1102,10 @@ msgstr "Supprimer tous les tags"
+ msgid "Tags can’t be changed on this volume."
+ msgstr "Impossible de modifier les tags sur ce volume."
+ 
++#: src/core/recents.cpp
++msgid "Recents"
++msgstr "Récents"
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr "Masquer les fichiers cachés"
+diff --git a/src/core/lister.cpp b/src/core/lister.cpp
+index 5fb8383..fb0a19d 100644
+--- a/src/core/lister.cpp
++++ b/src/core/lister.cpp
+@@ -4,6 +4,7 @@
+ #include "core/lister.h"
+ #include "core/config.h"
+ #include "core/standardfolders.h"
++#include "core/recents.h"
+ #include "core/tags.h"
+ 
+ #include "base/application_bundle.h"
+@@ -123,11 +124,11 @@ DirectoryLister::~DirectoryLister() = default;
+ void DirectoryLister::openUrl(const std::string& url)
+ {
+     m_rootItem = {};
+-    if (const int tag = tags::indexForUrl(url); tag >= 0) {
++    if (const int tag = tags::indexForUrl(url); tag >= 0 || recents::isRecentUrl(url)) {
+         m_lister.stop();
+         leaveTag();
+-        m_tag = tag;
+-        m_tagUrl = tags::urlFor(tag);
++        m_tag = tag >= 0 ? tag : kRecents;
++        m_tagUrl = tag >= 0 ? tags::urlFor(tag) : std::string(recents::kUrl);
+         scanTag();
+         return;
+     }
+@@ -143,7 +144,7 @@ void DirectoryLister::search(const std::string& rootUrl, const std::string& text
+ 
+ void DirectoryLister::refresh()
+ {
+-    if (isTagListing()) {
++    if (isVirtualListing()) {
+         scanTag();
+         return;
+     }
+@@ -152,7 +153,7 @@ void DirectoryLister::refresh()
+ 
+ void DirectoryLister::stop()
+ {
+-    if (isTagListing()) {
++    if (isVirtualListing()) {
+         if (m_tagCancelled)
+             m_tagCancelled->store(true);
+         m_tagJob.cancel();
+@@ -189,7 +190,10 @@ void DirectoryLister::scanTag()
+     m_tagJob = base::ThreadPool::global().run(
+             [tag = m_tag, home = homePath(), hidden = m_showHidden, cancelled]() {
+                 files::FileItemList items;
+-                for (const std::string& path : tags::find(tag, home, hidden, cancelled.get())) {
++                const std::vector<std::string> paths = tag == kRecents
++                        ? recents::find(home, hidden, cancelled.get())
++                        : tags::find(tag, home, hidden, cancelled.get());
++                for (const std::string& path : paths) {
+                     if (cancelled->load())
+                         break;
+                     files::FileItem item(files::Url::fromLocalFile(path));
+diff --git a/src/core/lister.h b/src/core/lister.h
+index c20a0fa..52c22d0 100644
+--- a/src/core/lister.h
++++ b/src/core/lister.h
+@@ -32,10 +32,10 @@ public:
+     DirectoryLister& operator=(const DirectoryLister&) = delete;
+ 
+     // As given to openUrl, or the trash's root.
+-    std::string url() const { return isTagListing() ? m_tagUrl : m_lister.url().toString(); }
+-    bool isListing() const { return isTagListing() ? m_tagBusy : m_lister.isListing(); }
++    std::string url() const { return isVirtualListing() ? m_tagUrl : m_lister.url().toString(); }
++    bool isListing() const { return isVirtualListing() ? m_tagBusy : m_lister.isListing(); }
+     const FileItem& rootItem() const { return m_rootItem; }
+-    const files::FileItemList& items() const { return isTagListing() ? m_tagItems : m_lister.items(); }
++    const files::FileItemList& items() const { return isVirtualListing() ? m_tagItems : m_lister.items(); }
+ 
+     void setShowHiddenFiles(bool show)
+     {
+@@ -45,11 +45,13 @@ public:
+     void setAutoUpdate(bool enabled) { m_lister.setAutoUpdate(enabled); }
+ 
+     // Rekindle: a tags:/// URL lists the files in the home folder with that
+-    // colour tag, the way a search lists what it finds.
++    // colour tag, the way a search lists what it finds; recent:/// the
++    // files used or changed lately (Recents).
+     void openUrl(const std::string& url);
+     void search(const std::string& rootUrl, const std::string& text);
+-    bool isSearching() const { return isTagListing() || m_lister.isSearching(); }
+-    bool isTagListing() const { return m_tag >= 0; }
++    bool isSearching() const { return isVirtualListing() || m_lister.isSearching(); }
++    bool isVirtualListing() const { return m_tag >= 0; }
++    bool isRecentListing() const { return m_tag == kRecents; }
+     void refresh();
+     void stop();
+ 
+@@ -74,7 +76,8 @@ private:
+     files::DirectoryLister m_lister;
+     FileItem m_rootItem;
+     bool m_showHidden = false;
+-    // The tag listed, -1 for a folder or search.
++    // The tag listed, kRecents for Recents, -1 for a folder or search.
++    static constexpr int kRecents = 1000;
+     int m_tag = -1;
+     std::string m_tagUrl;
+     files::FileItemList m_tagItems;
+diff --git a/src/core/recents.cpp b/src/core/recents.cpp
+new file mode 100644
+index 0000000..913d924
+--- /dev/null
++++ b/src/core/recents.cpp
+@@ -0,0 +1,378 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#include "core/recents.h"
++
++#include "base/i18n.h"
++#include "base/paths.h"
++#include "base/thread_pool.h"
++#include "base/url.h"
++
++#include <algorithm>
++#include <cstdio>
++#include <ctime>
++#include <filesystem>
++#include <fstream>
++#include <map>
++#include <mutex>
++#include <sstream>
++#include <system_error>
++
++#include <sys/stat.h>
++#include <unistd.h>
++
++using cutefish::i18n::tr;
++
++namespace fm::recents {
++
++namespace fs = std::filesystem;
++
++bool isRecentUrl(const std::string& url)
++{
++    return url.starts_with("recent:");
++}
++
++std::string displayName()
++{
++    return tr("Recents");
++}
++
++std::string bookmarkFile()
++{
++    return base::paths::dataHome() + "/recently-used.xbel";
++}
++
++int64_t parseTime(const std::string& text)
++{
++    int year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
++    if (std::sscanf(text.c_str(), "%d-%d-%dT%d:%d:%d", &year, &month, &day, &hour, &minute, &second) != 6)
++        return 0;
++    std::tm tm {};
++    tm.tm_year = year - 1900;
++    tm.tm_mon = month - 1;
++    tm.tm_mday = day;
++    tm.tm_hour = hour;
++    tm.tm_min = minute;
++    tm.tm_sec = second;
++    return int64_t(::timegm(&tm));
++}
++
++std::string formatTime(int64_t seconds)
++{
++    const std::time_t time = std::time_t(seconds);
++    std::tm tm {};
++    ::gmtime_r(&time, &tm);
++    char buffer[40];
++    std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%S.000000Z", &tm);
++    return buffer;
++}
++
++static std::string unescapeXml(const std::string& text)
++{
++    std::string result;
++    result.reserve(text.size());
++    for (size_t i = 0; i < text.size(); ++i) {
++        if (text[i] != '&') {
++            result += text[i];
++            continue;
++        }
++        static const std::pair<const char*, char> entities[] = {
++            {"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&apos;", '\''},
++        };
++        bool matched = false;
++        for (const auto& [entity, character] : entities) {
++            if (text.compare(i, std::char_traits<char>::length(entity), entity) == 0) {
++                result += character;
++                i += std::char_traits<char>::length(entity) - 1;
++                matched = true;
++                break;
++            }
++        }
++        if (!matched)
++            result += '&';
++    }
++    return result;
++}
++
++static std::string escapeXml(const std::string& text)
++{
++    std::string result;
++    for (const char c : text) {
++        switch (c) {
++        case '&': result += "&amp;"; break;
++        case '<': result += "&lt;"; break;
++        case '>': result += "&gt;"; break;
++        case '"': result += "&quot;"; break;
++        case '\'': result += "&apos;"; break;
++        default: result += c;
++        }
++    }
++    return result;
++}
++
++// The value of name="…" in an opening tag; empty without it.
++static std::string attribute(const std::string& tag, const std::string& name)
++{
++    const std::string key = name + "=\"";
++    size_t at = 0;
++    while ((at = tag.find(key, at)) != std::string::npos) {
++        // Not the tail of a longer name.
++        if (at == 0 || tag[at - 1] == ' ' || tag[at - 1] == '\t' || tag[at - 1] == '\n') {
++            const size_t start = at + key.size();
++            const size_t end = tag.find('"', start);
++            if (end == std::string::npos)
++                return {};
++            return tag.substr(start, end - start);
++        }
++        at += key.size();
++    }
++    return {};
++}
++
++// Sets name="value" in an opening tag, adding it when missing.
++static void setAttribute(std::string& tag, const std::string& name, const std::string& value)
++{
++    const std::string key = " " + name + "=\"";
++    const size_t at = tag.find(key);
++    if (at != std::string::npos) {
++        const size_t start = at + key.size();
++        const size_t end = tag.find('"', start);
++        if (end != std::string::npos) {
++            tag.replace(start, end - start, value);
++            return;
++        }
++    }
++    const size_t close = tag.rfind('>');
++    if (close == std::string::npos)
++        return;
++    const size_t insert = close > 0 && tag[close - 1] == '/' ? close - 1 : close;
++    tag.insert(insert, key + value + "\"");
++}
++
++static std::string readFile(const std::string& file)
++{
++    std::ifstream in(file, std::ios::binary);
++    if (!in)
++        return {};
++    std::ostringstream contents;
++    contents << in.rdbuf();
++    return contents.str();
++}
++
++struct Bookmark
++{
++    size_t start;
++    size_t end; // Past the opening tag's '>'.
++    std::string path;
++    int64_t time;
++};
++
++static std::vector<Bookmark> bookmarks(const std::string& xml)
++{
++    std::vector<Bookmark> result;
++    size_t at = 0;
++    while ((at = xml.find("<bookmark", at)) != std::string::npos) {
++        const char next = at + 9 < xml.size() ? xml[at + 9] : '\0';
++        // <bookmark:applications> and the like are other elements.
++        if (next != ' ' && next != '\t' && next != '\n' && next != '\r') {
++            at += 9;
++            continue;
++        }
++        const size_t close = xml.find('>', at);
++        if (close == std::string::npos)
++            break;
++        const std::string tag = xml.substr(at, close + 1 - at);
++        const std::string href = unescapeXml(attribute(tag, "href"));
++        Bookmark bookmark {at, close + 1, {}, 0};
++        if (const auto local = base::url::toLocalFile(href))
++            bookmark.path = *local;
++        for (const char* name : {"modified", "visited", "added"})
++            bookmark.time = std::max(bookmark.time, parseTime(attribute(tag, name)));
++        result.push_back(std::move(bookmark));
++        at = close + 1;
++    }
++    return result;
++}
++
++std::vector<std::pair<std::string, int64_t>> readBookmarks(const std::string& file)
++{
++    std::vector<std::pair<std::string, int64_t>> result;
++    for (const Bookmark& bookmark : bookmarks(readFile(file))) {
++        struct stat st;
++        if (bookmark.path.empty() || ::stat(bookmark.path.c_str(), &st) != 0 || !S_ISREG(st.st_mode))
++            continue;
++        result.emplace_back(bookmark.path, bookmark.time);
++    }
++    return result;
++}
++
++static bool isHiddenPath(const std::string& path, const std::string& home)
++{
++    // Only the part under home counts: /tmp/.x is not the user's hiding.
++    std::string relative = path;
++    if (!home.empty() && path.starts_with(home + '/'))
++        relative = path.substr(home.size() + 1);
++    return relative.starts_with('.') || relative.find("/.") != std::string::npos;
++}
++
++// Regular files changed since `since` under root, at most depth levels down.
++static void scan(const std::string& root, int depth, int64_t since, bool hidden, const std::atomic_bool* cancelled,
++                 std::map<std::string, int64_t>& found, size_t& visited)
++{
++    std::error_code error;
++    if (root.empty() || !fs::is_directory(root, error))
++        return;
++    fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error);
++    const fs::recursive_directory_iterator end;
++    while (!error && it != end) {
++        if ((cancelled && cancelled->load()) || ++visited > 200000)
++            return;
++        const std::string name = it->path().filename().string();
++        const bool hiddenEntry = name.starts_with('.') || name.ends_with('~');
++        if (!hidden && hiddenEntry) {
++            it.disable_recursion_pending();
++        } else {
++            if (it.depth() >= depth)
++                it.disable_recursion_pending();
++            struct stat st;
++            if (::lstat(it->path().c_str(), &st) == 0 && S_ISREG(st.st_mode) && int64_t(st.st_mtime) >= since) {
++                int64_t& time = found[it->path().string()];
++                time = std::max(time, int64_t(st.st_mtime));
++            }
++        }
++        it.increment(error);
++        if (error) {
++            error.clear();
++            if (it == end)
++                break;
++        }
++    }
++}
++
++std::vector<std::string> find(const std::string& home, bool hidden, const std::atomic_bool* cancelled)
++{
++    using base::paths::UserDirectory;
++    const int64_t now = int64_t(std::time(nullptr));
++    const int64_t since = now - int64_t(kDays) * 24 * 3600;
++    std::map<std::string, int64_t> found;
++
++    for (const auto& [path, time] : readBookmarks(bookmarkFile())) {
++        if (!hidden && isHiddenPath(path, home))
++            continue;
++        int64_t& known = found[path];
++        known = std::max(known, time);
++    }
++
++    size_t visited = 0;
++    // The home folder itself only at its top: below it lie the standard
++    // folders, and much that is no document.
++    scan(home, 0, since, hidden, cancelled, found, visited);
++    const std::string folders[] = {
++        base::paths::userDirectory(UserDirectory::Desktop),
++        base::paths::userDirectory(UserDirectory::Documents),
++        base::paths::userDirectory(UserDirectory::Downloads),
++        base::paths::userDirectory(UserDirectory::Pictures),
++        base::paths::userDirectory(UserDirectory::Music),
++        base::paths::userDirectory(UserDirectory::Videos),
++    };
++    for (const std::string& folder : folders) {
++        if (folder.empty() || folder == home)
++            continue;
++        scan(folder, 4, since, hidden, cancelled, found, visited);
++    }
++
++    std::vector<std::pair<std::string, int64_t>> sorted(found.begin(), found.end());
++    std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) {
++        return a.second != b.second ? a.second > b.second : a.first < b.first;
++    });
++    std::vector<std::string> result;
++    for (const auto& [path, time] : sorted) {
++        if (result.size() >= kLimit)
++            break;
++        result.push_back(path);
++    }
++    return result;
++}
++
++static std::mutex& recordMutex()
++{
++    static std::mutex mutex;
++    return mutex;
++}
++
++bool recordInto(const std::string& file, const std::string& path, const std::string& mimeType, int64_t now)
++{
++    if (path.empty())
++        return false;
++    std::lock_guard lock(recordMutex());
++    std::string xml = readFile(file);
++    const std::string stamp = formatTime(now);
++    const bool valid = xml.find("<xbel") != std::string::npos && xml.find("</xbel>") != std::string::npos;
++    if (!valid) {
++        // A file another program left broken is not ours to replace.
++        if (!xml.empty())
++            return false;
++        xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++              "<xbel version=\"1.0\"\n"
++              "      xmlns:bookmark=\"http://www.freedesktop.org/standards/desktop-bookmarks\"\n"
++              "      xmlns:mime=\"http://www.freedesktop.org/standards/shared-mime-info\"\n"
++              ">\n</xbel>\n";
++    }
++
++    bool updated = false;
++    for (const Bookmark& bookmark : bookmarks(xml)) {
++        if (bookmark.path != path)
++            continue;
++        std::string tag = xml.substr(bookmark.start, bookmark.end - bookmark.start);
++        setAttribute(tag, "modified", stamp);
++        setAttribute(tag, "visited", stamp);
++        xml.replace(bookmark.start, bookmark.end - bookmark.start, tag);
++        updated = true;
++        break;
++    }
++    if (!updated) {
++        const std::string href = escapeXml(base::url::fromLocalFile(path));
++        std::string entry = "  <bookmark href=\"" + href + "\" added=\"" + stamp + "\" modified=\"" + stamp
++                + "\" visited=\"" + stamp + "\">\n"
++                  "    <info>\n"
++                  "      <metadata owner=\"http://freedesktop.org\">\n";
++        if (!mimeType.empty())
++            entry += "        <mime:mime-type type=\"" + escapeXml(mimeType) + "\"/>\n";
++        entry += "        <bookmark:applications>\n"
++                 "          <bookmark:application name=\"Files\" exec=\"&apos;cutefish-filemanager %u&apos;\" modified=\""
++                + stamp + "\" count=\"1\"/>\n"
++                  "        </bookmark:applications>\n"
++                  "      </metadata>\n"
++                  "    </info>\n"
++                  "  </bookmark>\n";
++        xml.insert(xml.rfind("</xbel>"), entry);
++    }
++
++    std::error_code error;
++    fs::create_directories(fs::path(file).parent_path(), error);
++    const std::string temporary = file + ".rekindle-" + std::to_string(::getpid());
++    {
++        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
++        if (!out)
++            return false;
++        out << xml;
++        if (!out.good())
++            return false;
++    }
++    if (std::rename(temporary.c_str(), file.c_str()) != 0) {
++        std::remove(temporary.c_str());
++        return false;
++    }
++    return true;
++}
++
++void record(const std::string& path, const std::string& mimeType)
++{
++    if (path.empty())
++        return;
++    const std::string file = bookmarkFile();
++    const int64_t now = int64_t(std::time(nullptr));
++    base::ThreadPool::global().post([file, path, mimeType, now] { recordInto(file, path, mimeType, now); });
++}
++
++} // namespace fm::recents
+diff --git a/src/core/recents.h b/src/core/recents.h
+new file mode 100644
+index 0000000..f65243d
+--- /dev/null
++++ b/src/core/recents.h
+@@ -0,0 +1,48 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "core/common.h"
++
++#include <atomic>
++#include <cstdint>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace fm::recents {
++
++// Rekindle: "Recents" as in the Finder, the sidebar's first row. It lists the
++// files opened lately, as ~/.local/share/recently-used.xbel keeps them (GTK
++// and Qt applications write it, and Files does when it opens a file), and
++// the files changed in the last days in the home folder and its standard
++// folders, newest first.
++inline constexpr char kUrl[] = "recent:///";
++inline constexpr int kDays = 30;
++inline constexpr size_t kLimit = 300;
++
++bool isRecentUrl(const std::string& url);
++// The name shown.
++std::string displayName();
++
++// The bookmark file: $XDG_DATA_HOME/recently-used.xbel.
++std::string bookmarkFile();
++
++// What the bookmark file lists: local path and the last time it was used or
++// changed, in seconds since the epoch. Paths of files that are gone are left out.
++std::vector<std::pair<std::string, int64_t>> readBookmarks(const std::string& file);
++
++// The recent files, newest first, at most kLimit; any thread.
++std::vector<std::string> find(const std::string& home, bool hidden, const std::atomic_bool* cancelled);
++
++// Notes in the bookmark file that the file was opened now, on a worker.
++void record(const std::string& path, const std::string& mimeType);
++// The same, at once, into the given bookmark file; for tests and record().
++bool recordInto(const std::string& file, const std::string& path, const std::string& mimeType, int64_t now);
++
++// An ISO 8601 UTC time as the bookmark file writes it; 0 when unreadable.
++int64_t parseTime(const std::string& text);
++std::string formatTime(int64_t seconds);
++
++} // namespace fm::recents
+diff --git a/src/model/foldermodel.cpp b/src/model/foldermodel.cpp
+index 86140d4..a19eaf9 100644
+--- a/src/model/foldermodel.cpp
++++ b/src/model/foldermodel.cpp
+@@ -7,6 +7,7 @@
+ #include "core/launcher.h"
+ #include "core/mounts.h"
+ #include "core/preferences.h"
++#include "core/recents.h"
+ #include "core/standardfolders.h"
+ #include "core/tags.h"
+ #include "core/thumbnails.h"
+@@ -234,14 +235,14 @@ FolderModel::FolderModel(FolderModelHost* host, bool desktop)
+     }));
+     // Results are not watched; whatever a file operation changed shows once it ends.
+     m_subscriptions.push_back(OperationsClient::instance().activeTaskCountChanged.connect([this](int count) {
+-        if (count == 0 && m_lister.isTagListing())
++        if (count == 0 && m_lister.isVirtualListing())
+             m_lister.refresh();
+         else if (count == 0 && m_lister.isSearching())
+             m_contents.schedulePreparation();
+     }));
+     // Rekindle: tags changed here show at once, in every view of the process.
+     m_subscriptions.push_back(tags::changed().connect([this] {
+-        if (m_lister.isTagListing())
++        if (m_lister.isVirtualListing())
+             m_lister.refresh();
+         else
+             m_contents.retakeSnapshots();
+@@ -539,6 +540,8 @@ std::string FolderModel::folderName() const
+         return tr("Trash");
+     if (const int tag = tags::indexForUrl(m_url); tag >= 0)
+         return tags::displayName(tag);
++    if (recents::isRecentUrl(m_url))
++        return recents::displayName();
+     std::string path = m_url;
+     while (path.size() > 1 && path.back() == '/')
+         path.pop_back();
+@@ -1262,6 +1265,9 @@ void FolderModel::openSelected()
+             if (!recommended.empty())
+                 application = recommended.front();
+         }
++        // Rekindle: what Files opens shows under Recents, for every application.
++        if (file->isLocalFile())
++            recents::record(file->path, mimeType);
+         if (!application.empty()) {
+             launcher::launchApplication(application, file->path);
+             continue;
+@@ -1316,6 +1322,8 @@ bool FolderModel::openWithApplication(const std::string& desktopFile) const
+     if (rows.size() != 1 || desktopFile.empty())
+         return false;
+     const FileItemPtr file = item(rows.front());
++    if (file->isLocalFile())
++        recents::record(file->path, file->mimeType);
+     return launcher::launchApplication(desktopFile, file->isLocalFile() ? file->path : file->url);
+ }
+ 
+diff --git a/src/model/foldermodel.h b/src/model/foldermodel.h
+index 1932ceb..713e814 100644
+--- a/src/model/foldermodel.h
++++ b/src/model/foldermodel.h
+@@ -240,7 +240,9 @@ public:
+     void setSelectionTag(int tag, bool on);
+     void clearSelectionTags();
+     // A tags:/// place: the files with one colour tag.
+-    bool isTagListing() const { return m_lister.isTagListing(); }
++    bool isVirtualListing() const { return m_lister.isVirtualListing(); }
++    // Recents: the files used or changed lately, in the order found.
++    bool isRecentListing() const { return m_lister.isRecentListing(); }
+     // A drag of the selection out of this view is running.
+     bool dragging() const { return m_dragging; }
+     void setDragging(bool dragging);
+diff --git a/src/model/pathbarmodel.cpp b/src/model/pathbarmodel.cpp
+index 7516d8f..22b053b 100644
+--- a/src/model/pathbarmodel.cpp
++++ b/src/model/pathbarmodel.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+ #include "model/pathbarmodel.h"
++#include "core/recents.h"
+ #include "core/tags.h"
+ #include "core/common.h"
+ #include "core/mounts.h"
+@@ -38,6 +39,10 @@ std::vector<Crumb> pathCrumbs(const std::string& url, std::string* resolved)
+         crumbs.push_back({tags::displayName(tag), path});
+         return crumbs;
+     }
++    if (recents::isRecentUrl(path)) {
++        crumbs.push_back({recents::displayName(), path});
++        return crumbs;
++    }
+ 
+     const std::string home = homePath();
+     std::string directory = cleanPath(path.starts_with('/') ? path : "/" + path);
+diff --git a/src/model/places.cpp b/src/model/places.cpp
+index 6947059..64fbc03 100644
+--- a/src/model/places.cpp
++++ b/src/model/places.cpp
+@@ -5,6 +5,7 @@
+ #include "core/config.h"
+ #include "core/mounts.h"
+ #include "core/preferences.h"
++#include "core/recents.h"
+ #include "core/standardfolders.h"
+ #include "core/tags.h"
+ #include "ops/operations.h"
+@@ -130,6 +131,15 @@ PlacesModel::PlacesModel(bool volumes, std::string settingsFile, base::dbus::Con
+     }
+     for (Place& place : m_items)
+         place.category = kFavorites;
++    // Rekindle: Recents first, as in the Finder; not in the tests' models.
++    if (volumes) {
++        Place recent;
++        recent.name = recents::displayName();
++        recent.url = recents::kUrl;
++        recent.iconName = "document-open-recent-symbolic";
++        recent.category = kFavorites;
++        m_items.insert(m_items.begin(), recent);
++    }
+ 
+     if (volumes) {
+         m_volumes = volumeBus ? std::make_unique<files::VolumeManager>(volumeBus)
+@@ -209,6 +219,10 @@ void PlacesModel::retranslate()
+             place.name = tags::displayName(tag);
+             continue;
+         }
++        if (recents::isRecentUrl(place.url)) {
++            place.name = recents::displayName();
++            continue;
++        }
+         const std::string standard = standardFolderName(place.path());
+         if (!standard.empty())
+             place.name = standard;
+@@ -229,6 +243,11 @@ void PlacesModel::setVolume(Place& place, const files::Volume& volume)
+     place.url = place.accessible ? base::url::fromLocalFile(volume.mountPoints.front()) : std::string();
+ }
+ 
++int PlacesModel::firstMovableFavorite() const
++{
++    return !m_items.empty() && recents::isRecentUrl(m_items.front().url) ? 1 : 0;
++}
++
+ int PlacesModel::favoriteCount() const
+ {
+     int count = 0;
+@@ -424,6 +443,7 @@ bool PlacesModel::addFavorites(const std::vector<std::string>& urls, int before)
+ {
+     if (before < 0 || before > favoriteCount() || !canAddFavorites(urls))
+         return false;
++    before = std::max(before, firstMovableFavorite());
+     for (const std::string& input : urls) {
+         const std::string path = cleanPath(*base::url::toLocalFile(input));
+         const std::string url = base::url::fromLocalFile(path);
+@@ -444,8 +464,9 @@ bool PlacesModel::addFavorites(const std::vector<std::string>& urls, int before)
+ bool PlacesModel::moveFavorite(int from, int before)
+ {
+     const int count = favoriteCount();
+-    if (from < 0 || from >= count || before < 0 || before > count)
++    if (from < 0 || from >= count || before < 0 || before > count || isFixedFavorite(from))
+         return false;
++    before = std::max(before, firstMovableFavorite());
+     if (before == from || before == from + 1)
+         return true;
+     Place place = m_items[size_t(from)];
+@@ -548,7 +569,7 @@ bool PlacesModel::dropInto(const std::vector<std::string>& urls, int row, uint32
+ 
+ void PlacesModel::removeFavorite(int row)
+ {
+-    if (row < 0 || row >= favoriteCount())
++    if (row < 0 || row >= favoriteCount() || isFixedFavorite(row))
+         return;
+     m_items.erase(m_items.begin() + row);
+     saveFavorites();
+@@ -558,7 +579,7 @@ void PlacesModel::removeFavorite(int row)
+ void PlacesModel::saveFavorites()
+ {
+     std::vector<std::string> urls;
+-    for (int row = 0; row < favoriteCount(); ++row)
++    for (int row = firstMovableFavorite(); row < favoriteCount(); ++row)
+         urls.push_back(m_items[size_t(row)].url);
+     base::Settings settings(m_settingsFile);
+     settings.setValue("Sidebar/favorites", urls);
+diff --git a/src/model/places.h b/src/model/places.h
+index ba90c46..f7752da 100644
+--- a/src/model/places.h
++++ b/src/model/places.h
+@@ -67,6 +67,10 @@ public:
+     // The standard folders' and the trash's names in the language of now.
+     void retranslate();
+     int favoriteCount() const;
++    // Rekindle: Recents, the first favourite of the real sidebar; it stays
++    // first and can't be removed, moved or saved.
++    int firstMovableFavorite() const;
++    bool isFixedFavorite(int row) const { return row >= 0 && row < firstMovableFavorite(); }
+ 
+     bool canAddFavorites(const std::vector<std::string>& urls) const;
+     bool addFavorites(const std::vector<std::string>& urls, int before);
+diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
+index f40c681..51386ab 100644
+--- a/src/views/folderpage.cpp
++++ b/src/views/folderpage.cpp
+@@ -47,6 +47,11 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+     const auto applySort = [this] {
+         const Preferences& preferences = Preferences::instance();
+         const bool trash = m_model->isTrash();
++        // Rekindle: Recents keep their order, the last used first.
++        if (m_model->isRecentListing()) {
++            m_model->setSortMode(-1);
++            return;
++        }
+         m_model->setSortMode(trash ? preferences.trashSortMode() : preferences.sortMode());
+         m_model->setSortDesc(trash ? preferences.trashSortDesc() : preferences.sortDesc());
+     };
+diff --git a/src/views/pathbar.cpp b/src/views/pathbar.cpp
+index 329adbc..1c04e02 100644
+--- a/src/views/pathbar.cpp
++++ b/src/views/pathbar.cpp
+@@ -458,7 +458,7 @@ PathBar::~PathBar() = default;
+ bool PathBar::isPath(const std::string& text)
+ {
+     // File names cannot hold a slash, so text with one is a path to go to.
+-    static const std::regex scheme("^(trash|file|tags):");
++    static const std::regex scheme("^(trash|file|tags|recent):");
+     return text.find('/') != std::string::npos || text.starts_with('~') || std::regex_search(text, scheme);
+ }
+ 
+diff --git a/src/views/sidebar.cpp b/src/views/sidebar.cpp
+index 9603da3..7cef277 100644
+--- a/src/views/sidebar.cpp
++++ b/src/views/sidebar.cpp
+@@ -297,6 +297,7 @@ protected:
+ 
+         // A favourite dragged up or down the list is pinned elsewhere.
+         if (m_pressedRow >= 0 && m_press && m_pressedRow < m_sidebar->places().favoriteCount()
++            && !m_sidebar->places().isFixedFavorite(m_pressedRow)
+             && std::abs(event.position.y - m_press->y) > 10)
+             m_dragRow = m_pressedRow;
+         if (m_dragRow >= 0) {
+@@ -369,7 +370,7 @@ protected:
+         PlacesModel& places = m_sidebar->places();
+         const PlacesModel::Place place = places.at(row);
+         const std::string target = !place.path().empty() ? place.path() : place.url;
+-        const bool favorite = row < places.favoriteCount();
++        const bool favorite = row < places.favoriteCount() && !places.isFixedFavorite(row);
+         const bool eject = place.isDevice() && place.canEject;
+         const bool unmount = place.isDevice() && !place.setupNeeded() && !place.path().empty() && place.path() != "/";
+ 
+@@ -504,7 +505,11 @@ private:
+ 
+         double boundary = m_favorites->geometry().y + m_favorites->geometry().height;
+         m_dropIndex = count;
+-        for (int i = 0; i < count; ++i) {
++        // Rekindle: nothing goes above Recents.
++        const int first = places.firstMovableFavorite();
++        if (first > 0 && first <= count)
++            boundary = m_rows[size_t(first - 1)].rect.y + m_rows[size_t(first - 1)].rect.height;
++        for (int i = first; i < count; ++i) {
+             const ui::RectF& rect = m_rows[size_t(i)].rect;
+             if (y < rect.y + rect.height / 2) {
+                 m_dropIndex = i;
