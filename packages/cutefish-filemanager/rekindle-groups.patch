@@ -1,0 +1,1029 @@
+Description: Gruppieren nach Art oder Datum, wie „Gruppen verwenden“ im Finder
+ Im Sortieren-Knopf und unter Ansicht › Sortieren: Keine Gruppen / Nach Art / Nach Datum
+ (Einstellung groupBy in filemanager.conf). Art: Ordner, Programme, Dokumente, Bilder, Musik,
+ Filme, Archive, Andere. Datum (Änderung): Heute, Gestern, Letzte 7 Tage, Letzte 30 Tage,
+ Früher in diesem Jahr, Älter. Innerhalb der Gruppen gilt die gewählte Sortierung. Liste und
+ Symbolansicht zeigen fette Gruppentitel; die Symbolansicht beginnt jede Gruppe in einer neuen
+ Zeile (wie eine Anordnung, Pfeiltasten nach Lage). Nicht auf dem Schreibtisch, nicht in
+ Ordnern mit eigener .DS_Store-Anordnung (Symbolansicht) und nicht in „Zuletzt benutzt“.
+Author: Rekindle OS
+Forwarded: no
+Last-Update: 2026-12-13
+---
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5bee670..6724c6e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -123,6 +123,7 @@ add_library(fm-core STATIC
+     src/model/foldercontents.cpp
+     src/model/foldermodel.cpp
+     src/model/foldersizecache.cpp
++    src/model/grouping.cpp
+     src/model/pathbarmodel.cpp
+     src/model/pathhistory.cpp
+     src/model/places.cpp
+diff --git a/po/cutefish-filemanager.pot b/po/cutefish-filemanager.pot
+index a1dafa8..3ecfe8b 100644
+--- a/po/cutefish-filemanager.pot
++++ b/po/cutefish-filemanager.pot
+@@ -1127,6 +1127,58 @@ msgstr ""
+ msgid "Copy Paths"
+ msgstr ""
+ 
++#: src/model/grouping.cpp
++msgid "Folders"
++msgstr ""
++
++#: src/model/grouping.cpp
++msgid "Images"
++msgstr ""
++
++#: src/model/grouping.cpp
++msgid "Movies"
++msgstr ""
++
++#: src/model/grouping.cpp
++msgid "Archives"
++msgstr ""
++
++#: src/model/grouping.cpp
++msgid "Today"
++msgstr ""
++
++#: src/model/grouping.cpp
++msgid "Yesterday"
++msgstr ""
++
++#: src/model/grouping.cpp
++msgid "Previous 7 Days"
++msgstr ""
++
++#: src/model/grouping.cpp
++msgid "Previous 30 Days"
++msgstr ""
++
++#: src/model/grouping.cpp
++msgid "Earlier This Year"
++msgstr ""
++
++#: src/model/grouping.cpp
++msgid "Older"
++msgstr ""
++
++#: src/views/folderwindow.cpp
++msgid "No Groups"
++msgstr ""
++
++#: src/views/folderwindow.cpp
++msgid "Group by Kind"
++msgstr ""
++
++#: src/views/folderwindow.cpp
++msgid "Group by Date"
++msgstr ""
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr ""
+diff --git a/po/de.po b/po/de.po
+index 63e5cb8..0a3f93e 100644
+--- a/po/de.po
++++ b/po/de.po
+@@ -1126,6 +1126,58 @@ msgstr "Pfad kopieren"
+ msgid "Copy Paths"
+ msgstr "Pfade kopieren"
+ 
++#: src/model/grouping.cpp
++msgid "Folders"
++msgstr "Ordner"
++
++#: src/model/grouping.cpp
++msgid "Images"
++msgstr "Bilder"
++
++#: src/model/grouping.cpp
++msgid "Movies"
++msgstr "Filme"
++
++#: src/model/grouping.cpp
++msgid "Archives"
++msgstr "Archive"
++
++#: src/model/grouping.cpp
++msgid "Today"
++msgstr "Heute"
++
++#: src/model/grouping.cpp
++msgid "Yesterday"
++msgstr "Gestern"
++
++#: src/model/grouping.cpp
++msgid "Previous 7 Days"
++msgstr "Letzte 7 Tage"
++
++#: src/model/grouping.cpp
++msgid "Previous 30 Days"
++msgstr "Letzte 30 Tage"
++
++#: src/model/grouping.cpp
++msgid "Earlier This Year"
++msgstr "Früher in diesem Jahr"
++
++#: src/model/grouping.cpp
++msgid "Older"
++msgstr "Älter"
++
++#: src/views/folderwindow.cpp
++msgid "No Groups"
++msgstr "Keine Gruppen"
++
++#: src/views/folderwindow.cpp
++msgid "Group by Kind"
++msgstr "Nach Art gruppieren"
++
++#: src/views/folderwindow.cpp
++msgid "Group by Date"
++msgstr "Nach Datum gruppieren"
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr "Versteckte Dateien ausblenden"
+diff --git a/po/fr.po b/po/fr.po
+index 5e728bf..948706e 100644
+--- a/po/fr.po
++++ b/po/fr.po
+@@ -1126,6 +1126,58 @@ msgstr "Copier le chemin"
+ msgid "Copy Paths"
+ msgstr "Copier les chemins"
+ 
++#: src/model/grouping.cpp
++msgid "Folders"
++msgstr "Dossiers"
++
++#: src/model/grouping.cpp
++msgid "Images"
++msgstr "Images"
++
++#: src/model/grouping.cpp
++msgid "Movies"
++msgstr "Films"
++
++#: src/model/grouping.cpp
++msgid "Archives"
++msgstr "Archives"
++
++#: src/model/grouping.cpp
++msgid "Today"
++msgstr "Aujourd’hui"
++
++#: src/model/grouping.cpp
++msgid "Yesterday"
++msgstr "Hier"
++
++#: src/model/grouping.cpp
++msgid "Previous 7 Days"
++msgstr "7 jours précédents"
++
++#: src/model/grouping.cpp
++msgid "Previous 30 Days"
++msgstr "30 jours précédents"
++
++#: src/model/grouping.cpp
++msgid "Earlier This Year"
++msgstr "Plus tôt cette année"
++
++#: src/model/grouping.cpp
++msgid "Older"
++msgstr "Plus ancien"
++
++#: src/views/folderwindow.cpp
++msgid "No Groups"
++msgstr "Aucun groupe"
++
++#: src/views/folderwindow.cpp
++msgid "Group by Kind"
++msgstr "Grouper par type"
++
++#: src/views/folderwindow.cpp
++msgid "Group by Date"
++msgstr "Grouper par date"
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr "Masquer les fichiers cachés"
+diff --git a/src/core/preferences.cpp b/src/core/preferences.cpp
+index a4fc497..9ce5c87 100644
+--- a/src/core/preferences.cpp
++++ b/src/core/preferences.cpp
+@@ -29,6 +29,9 @@ Preferences::Preferences(const std::string& path)
+     m_sortDesc = s.boolValue("sortDesc", m_sortDesc);
+     m_trashSortMode = int(s.intValue("trashSortMode", m_trashSortMode));
+     m_trashSortDesc = s.boolValue("trashSortDesc", m_trashSortDesc);
++    m_groupBy = int(s.intValue("groupBy", m_groupBy));
++    if (m_groupBy < 0 || m_groupBy > 2)
++        m_groupBy = 0;
+     m_listOriginColumnWidth = s.doubleValue("listOriginColumnWidth", m_listOriginColumnWidth);
+     m_listDateColumnWidth = s.doubleValue("listDateColumnWidth", m_listDateColumnWidth);
+     m_listSizeColumnWidth = s.doubleValue("listSizeColumnWidth", m_listSizeColumnWidth);
+@@ -57,6 +60,7 @@ void Preferences::save()
+     s.setValue("sortDesc", m_sortDesc);
+     s.setValue("trashSortMode", m_trashSortMode);
+     s.setValue("trashSortDesc", m_trashSortDesc);
++    s.setValue("groupBy", m_groupBy);
+     s.setValue("listOriginColumnWidth", m_listOriginColumnWidth);
+     s.setValue("listDateColumnWidth", m_listDateColumnWidth);
+     s.setValue("listSizeColumnWidth", m_listSizeColumnWidth);
+@@ -95,6 +99,14 @@ void Preferences::setSort(int mode, bool descending)
+     save();
+ }
+ 
++void Preferences::setGroupBy(int mode)
++{
++    if (mode < 0 || mode > 2 || m_groupBy == mode)
++        return;
++    m_groupBy = mode;
++    save();
++}
++
+ void Preferences::setTrashSort(int mode, bool descending)
+ {
+     if (m_trashSortMode == mode && m_trashSortDesc == descending)
+diff --git a/src/core/preferences.h b/src/core/preferences.h
+index b950e9d..6eee0b8 100644
+--- a/src/core/preferences.h
++++ b/src/core/preferences.h
+@@ -51,6 +51,9 @@ public:
+     int trashSortMode() const { return m_trashSortMode; }
+     bool trashSortDesc() const { return m_trashSortDesc; }
+     void setTrashSort(int mode, bool descending);
++    // Rekindle: a grouping::Mode, for every folder but the desktop.
++    int groupBy() const { return m_groupBy; }
++    void setGroupBy(int mode);
+ 
+     double listOriginColumnWidth() const { return m_listOriginColumnWidth; }
+     double listDateColumnWidth() const { return m_listDateColumnWidth; }
+@@ -96,6 +99,7 @@ private:
+     bool m_sortDesc = false;
+     int m_trashSortMode = DeletionTime;
+     bool m_trashSortDesc = true;
++    int m_groupBy = 0;
+     double m_listOriginColumnWidth = 200;
+     double m_listDateColumnWidth = 180;
+     double m_listSizeColumnWidth = 96;
+diff --git a/src/model/foldercontents.cpp b/src/model/foldercontents.cpp
+index 4e74c8b..cb64ff5 100644
+--- a/src/model/foldercontents.cpp
++++ b/src/model/foldercontents.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+ #include "model/foldercontents.h"
++#include "model/grouping.h"
+ #include "core/lister.h"
+ #include "core/preferences.h"
+ #include "core/standardfolders.h"
+@@ -25,6 +26,7 @@ struct SortEntry
+     int64_t deleted = 0;
+     uint64_t size = 0;
+     bool dir = false;
++    int group = 0;
+ };
+ 
+ struct Cancelled
+@@ -250,6 +252,7 @@ void FolderContents::prepare()
+                     if (query.column >= 0) {
+                         base::Collator collator;
+                         collator.setNumericMode(true);
++                        const grouping::DateBounds bounds = grouping::DateBounds::now();
+ 
+                         std::vector<SortEntry> entries(incoming.size());
+                         for (size_t i = 0; i < incoming.size(); ++i) {
+@@ -258,6 +261,8 @@ void FolderContents::prepare()
+                             SortEntry& entry = entries[i];
+                             entry.dir = item.isDir;
+                             entry.nameKey = &item.sortKey;
++                            if (query.group)
++                                entry.group = grouping::key(item, query.group, bounds);
+                             if (query.column == Preferences::Size)
+                                 entry.size = item.size;
+                             else if (query.column == Preferences::ModifiedTime)
+@@ -274,6 +279,9 @@ void FolderContents::prepare()
+                             const SortEntry& left = entries[a];
+                             const SortEntry& right = entries[b];
+ 
++                            // Rekindle: the groups in their own order, whichever way the rows sort.
++                            if (left.group != right.group)
++                                return left.group < right.group;
+                             if ((query.directoriesFirst || query.column == Preferences::Size) && left.dir != right.dir)
+                                 return left.dir;
+ 
+diff --git a/src/model/foldercontents.h b/src/model/foldercontents.h
+index cba8327..404bd79 100644
+--- a/src/model/foldercontents.h
++++ b/src/model/foldercontents.h
+@@ -30,6 +30,8 @@ struct SortQuery
+     int column = 0;
+     bool descending = false;
+     bool directoriesFirst = true;
++    // Rekindle: a grouping::Mode; the groups come first, each sorted as above.
++    int group = 0;
+ };
+ 
+ // What one update of the rows did, for views that keep state per file.
+diff --git a/src/model/foldermodel.cpp b/src/model/foldermodel.cpp
+index a19eaf9..d5c73cc 100644
+--- a/src/model/foldermodel.cpp
++++ b/src/model/foldermodel.cpp
+@@ -252,6 +252,7 @@ FolderModel::FolderModel(FolderModelHost* host, bool desktop)
+         setStatus(Status::Listing);
+     }));
+     m_subscriptions.push_back(m_contents.rowsChanged.connect([this](const ContentsChange& change) {
++        m_groupsDirty = true;
+         for (const auto& [from, to] : change.renamed) {
+             m_renamingNames.erase(from);
+             if (m_selection.erase(from) > 0)
+@@ -270,6 +271,7 @@ FolderModel::FolderModel(FolderModelHost* host, bool desktop)
+         updateActions();
+     }));
+     m_subscriptions.push_back(m_contents.reset.connect([this] {
++        m_groupsDirty = true;
+         m_renamingNames.clear();
+         m_currentIndex = -1;
+         syncSelectionRows();
+@@ -296,7 +298,39 @@ FolderModel::~FolderModel()
+ 
+ void FolderModel::rebuildContents()
+ {
+-    m_contents.setQuery({m_sortMode, m_sortDesc, m_sortDirsFirst});
++    m_groupsDirty = true;
++    m_contents.setQuery({m_sortMode, m_sortDesc, m_sortDirsFirst, isGrouped() ? m_groupBy : 0});
++}
++
++void FolderModel::setGroupBy(int mode)
++{
++    if (mode == m_groupBy)
++        return;
++    m_groupBy = mode;
++    rebuildContents();
++    sortChanged.emit();
++}
++
++const std::vector<grouping::Group>& FolderModel::groups() const
++{
++    if (!m_groupsDirty)
++        return m_groups;
++    m_groupsDirty = false;
++    m_groups.clear();
++    if (!isGrouped())
++        return m_groups;
++    const grouping::DateBounds bounds = grouping::DateBounds::now();
++    int current = -1;
++    for (int row = 0; row < count(); ++row) {
++        const FileItemPtr file = item(row);
++        const int key = file ? grouping::key(*file, m_groupBy, bounds) : -1;
++        if (m_groups.empty() || key != current) {
++            m_groups.push_back({row, 0, grouping::name(m_groupBy, key)});
++            current = key;
++        }
++        ++m_groups.back().count;
++    }
++    return m_groups;
+ }
+ 
+ void FolderModel::setStatus(Status status)
+diff --git a/src/model/foldermodel.h b/src/model/foldermodel.h
+index 713e814..e74cf96 100644
+--- a/src/model/foldermodel.h
++++ b/src/model/foldermodel.h
+@@ -8,6 +8,7 @@
+ #include "core/lister.h"
+ #include "model/foldercontents.h"
+ #include "model/foldersizecache.h"
++#include "model/grouping.h"
+ #include "model/pathhistory.h"
+ #include "ops/operations.h"
+ 
+@@ -114,6 +115,13 @@ public:
+     void setSortMode(int mode);
+     bool sortDesc() const { return m_sortDesc; }
+     void setSortDesc(bool descending);
++    // Rekindle: groups by kind or date (grouping::Mode); none on the desktop
++    // or where the rows keep their own order.
++    int groupBy() const { return m_groupBy; }
++    void setGroupBy(int mode);
++    bool isGrouped() const { return m_groupBy != grouping::None && m_sortMode >= 0 && !m_isDesktop; }
++    // The groups in row order; empty when not grouped.
++    const std::vector<grouping::Group>& groups() const;
+     void setSortDirsFirst(bool first)
+     {
+         m_sortDirsFirst = first;
+@@ -324,6 +332,9 @@ private:
+     int m_sortMode = 0;
+     bool m_sortDesc = false;
+     bool m_sortDirsFirst = true;
++    int m_groupBy = grouping::None;
++    mutable std::vector<grouping::Group> m_groups;
++    mutable bool m_groupsDirty = true;
+     bool m_showHiddenFiles = false;
+     std::string m_searchText;
+     bool m_searchHome = true;
+diff --git a/src/model/grouping.cpp b/src/model/grouping.cpp
+new file mode 100644
+index 0000000..4072134
+--- /dev/null
++++ b/src/model/grouping.cpp
+@@ -0,0 +1,132 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#include "model/grouping.h"
++
++#include "base/i18n.h"
++
++#include <ctime>
++
++using cutefish::i18n::tr;
++using cutefish::i18n::trNoop;
++
++namespace fm::grouping {
++
++enum KindKey { Folders, Applications, Documents, Images, Music, Movies, Archives, Other };
++
++static const char* const kKindNames[] = {
++    trNoop("Folders"), trNoop("Applications"), trNoop("Documents"), trNoop("Images"),
++    trNoop("Music"),   trNoop("Movies"),       trNoop("Archives"),  trNoop("Other"),
++};
++
++static const char* const kDateNames[] = {
++    trNoop("Today"),
++    trNoop("Yesterday"),
++    trNoop("Previous 7 Days"),
++    trNoop("Previous 30 Days"),
++    trNoop("Earlier This Year"),
++    trNoop("Older"),
++};
++
++DateBounds DateBounds::now()
++{
++    const std::time_t current = std::time(nullptr);
++    std::tm local {};
++    ::localtime_r(&current, &local);
++    local.tm_hour = 0;
++    local.tm_min = 0;
++    local.tm_sec = 0;
++    local.tm_isdst = -1;
++    const auto at = [](std::tm tm, int daysBack) {
++        tm.tm_mday -= daysBack;
++        tm.tm_isdst = -1;
++        return int64_t(std::mktime(&tm)) * 1000;
++    };
++    DateBounds bounds;
++    bounds.today = at(local, 0);
++    bounds.yesterday = at(local, 1);
++    bounds.week = at(local, 7);
++    bounds.month = at(local, 30);
++    std::tm january = local;
++    january.tm_mon = 0;
++    january.tm_mday = 1;
++    bounds.year = at(january, 0);
++    return bounds;
++}
++
++static bool startsWithAny(const std::string& text, std::initializer_list<const char*> prefixes)
++{
++    for (const char* prefix : prefixes) {
++        if (text.starts_with(prefix))
++            return true;
++    }
++    return false;
++}
++
++static int kindKey(const FileItem& item)
++{
++    if (item.isDir)
++        return Folders;
++    const std::string& type = item.mimeType;
++    if (item.isBundle || type == "application/x-desktop" || type == "application/x-executable"
++        || type == "application/vnd.appimage" || type == "application/x-iso9660-appimage"
++        || type == "application/x-shellscript" || type == "application/vnd.debian.binary-package")
++        return Applications;
++    if (type.starts_with("image/"))
++        return Images;
++    if (type.starts_with("audio/"))
++        return Music;
++    if (type.starts_with("video/"))
++        return Movies;
++    if (startsWithAny(type, {"application/zip", "application/x-tar", "application/x-compressed-tar",
++                             "application/x-7z", "application/gzip", "application/x-gzip", "application/x-xz",
++                             "application/x-bzip", "application/x-rar", "application/vnd.rar",
++                             "application/x-zstd", "application/zstd", "application/x-apple-diskimage"}))
++        return Archives;
++    if (type.starts_with("text/")
++        || startsWithAny(type, {"application/pdf", "application/vnd.oasis.opendocument", "application/msword",
++                                "application/vnd.openxmlformats", "application/vnd.ms-", "application/rtf",
++                                "application/epub", "application/json", "application/xml", "application/x-iwork",
++                                "application/vnd.apple"}))
++        return Documents;
++    return Other;
++}
++
++static int dateKey(const FileItem& item, const DateBounds& bounds)
++{
++    const int64_t time = item.modified;
++    if (time >= bounds.today)
++        return 0;
++    if (time >= bounds.yesterday)
++        return 1;
++    if (time >= bounds.week)
++        return 2;
++    if (time >= bounds.month)
++        return 3;
++    if (time >= bounds.year)
++        return 4;
++    return 5;
++}
++
++int key(const FileItem& item, int mode, const DateBounds& bounds)
++{
++    switch (mode) {
++    case Kind:
++        return kindKey(item);
++    case Date:
++        return dateKey(item, bounds);
++    default:
++        return 0;
++    }
++}
++
++std::string name(int mode, int key)
++{
++    if (mode == Kind && key >= 0 && key < int(std::size(kKindNames)))
++        return tr(kKindNames[key]);
++    if (mode == Date && key >= 0 && key < int(std::size(kDateNames)))
++        return tr(kDateNames[key]);
++    return {};
++}
++
++} // namespace fm::grouping
+diff --git a/src/model/grouping.h b/src/model/grouping.h
+new file mode 100644
+index 0000000..24414b4
+--- /dev/null
++++ b/src/model/grouping.h
+@@ -0,0 +1,48 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "core/common.h"
++#include "core/fileitem.h"
++
++#include <cstdint>
++#include <string>
++#include <vector>
++
++namespace fm::grouping {
++
++// Rekindle: groups as in the Finder's "Use Groups": the rows of a folder in
++// sections by kind or by the date they changed, each sorted as the folder is.
++enum Mode {
++    None = 0,
++    Kind = 1,
++    Date = 2,
++};
++
++// The starts of today, yesterday and so on in local time, in milliseconds
++// since the epoch as FileItem keeps times; taken once per sort.
++struct DateBounds
++{
++    int64_t today = 0;
++    int64_t yesterday = 0;
++    int64_t week = 0;
++    int64_t month = 0;
++    int64_t year = 0;
++
++    static DateBounds now();
++};
++
++// The section of a file: smaller keys come first.
++int key(const FileItem& item, int mode, const DateBounds& bounds);
++// The section's title, translated.
++std::string name(int mode, int key);
++
++struct Group
++{
++    int first = 0;
++    int count = 0;
++    std::string name;
++};
++
++} // namespace fm::grouping
+diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
+index 51386ab..385359e 100644
+--- a/src/views/folderpage.cpp
++++ b/src/views/folderpage.cpp
+@@ -53,6 +53,7 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+             return;
+         }
+         m_model->setSortMode(trash ? preferences.trashSortMode() : preferences.sortMode());
++        m_model->setGroupBy(preferences.groupBy());
+         m_model->setSortDesc(trash ? preferences.trashSortDesc() : preferences.sortDesc());
+     };
+     m_subscriptions.push_back(Preferences::instance().changed.connect([this, applySort] {
+diff --git a/src/views/folderwindow.cpp b/src/views/folderwindow.cpp
+index 8132e75..38923f5 100644
+--- a/src/views/folderwindow.cpp
++++ b/src/views/folderwindow.cpp
+@@ -1435,6 +1435,17 @@ void FolderWindow::fillSortMenu(ui::Menu* sort)
+     if (!trash)
+         sortItem(tr("Type"), Preferences::Type);
+     sortItem(tr("Size"), Preferences::Size);
++
++    // Rekindle: groups, as the Finder's Use Groups.
++    sort->addSeparator();
++    const int groupBy = preferences.groupBy();
++    const auto groupItem = [&](const std::string& text, int mode) {
++        const size_t index = sort->addItem(text, [mode] { Preferences::instance().setGroupBy(mode); });
++        sort->setItemChecked(index, groupBy == mode);
++    };
++    groupItem(tr("No Groups"), grouping::None);
++    groupItem(tr("Group by Kind"), grouping::Kind);
++    groupItem(tr("Group by Date"), grouping::Date);
+ }
+ 
+ void FolderWindow::showSortMenu()
+diff --git a/src/views/gridview.cpp b/src/views/gridview.cpp
+index 6d62348..fcf5ed1 100644
+--- a/src/views/gridview.cpp
++++ b/src/views/gridview.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+ #include "views/gridview.h"
++#include "views/groupheaders.h"
+ #include "core/preferences.h"
+ #include "model/foldermodel.h"
+ #include "views/style.h"
+@@ -184,6 +185,14 @@ FolderGridView::FolderGridView(FolderModel& model)
+ {
+     setName("FolderGridView");
+     m_iconSize = Preferences::instance().gridIconSize();
++    m_groupHeaders = std::make_unique<GroupHeaders>();
++    m_groupsChanged = model.sortChanged.connect([this] {
++        if (!m_arrangement)
++            m_arrangedCells.clear();
++        contentView()->requestLayout();
++        requestLayout();
++        updateItems();
++    });
+     updateMetrics();
+ }
+ 
+@@ -245,6 +254,10 @@ void FolderGridView::updateMetrics()
+         arrangeCells();
+         return;
+     }
++    if (grouped()) {
++        groupCells();
++        return;
++    }
+     if (fromRowHeight > 0)
+         reflow(fromColumns, fromRowHeight);
+ }
+@@ -283,6 +296,36 @@ void FolderGridView::arrangeCells()
+     }
+ }
+ 
++bool FolderGridView::grouped() const
++{
++    return !m_arrangement && !model().groups().empty();
++}
++
++void FolderGridView::groupCells()
++{
++    const int count = model().count();
++    m_arrangedCells.assign(size_t(count), {});
++    m_groupTitles.clear();
++    const ui::Window* window = this->window();
++    const double scale = window ? window->scale() : 1;
++    const int columns = std::max(1, m_grid.count);
++    double y = topMargin();
++    for (const grouping::Group& group : model().groups()) {
++        m_groupTitles.emplace_back(group.name, ui::RectF {m_grid.x(0) + kSmallSpacing, y,
++                                                          std::max(0.0, geometry().width - 2 * m_grid.x(0)),
++                                                          GroupHeaders::kHeight});
++        y += GroupHeaders::kHeight;
++        for (int i = 0; i < group.count; ++i) {
++            const int index = group.first + i;
++            if (index < 0 || index >= count)
++                continue;
++            const double x = std::floor(m_grid.x(i % columns) * scale) / scale;
++            m_arrangedCells[size_t(index)] = {x, y + (i / columns) * m_cellHeight, m_grid.cellWidth, m_cellHeight};
++        }
++        y += ((group.count + columns - 1) / columns) * m_cellHeight;
++    }
++}
++
+ int FolderGridView::arrangedIndexAt(ui::PointF content) const
+ {
+     // Later cells are drawn over earlier ones.
+@@ -334,7 +377,7 @@ void FolderGridView::layout()
+ 
+ double FolderGridView::minimumContentHeight() const
+ {
+-    if (m_arrangement) {
++    if (usesCells()) {
+         double bottom = 0;
+         for (const ui::RectF& cell : m_arrangedCells)
+             bottom = std::max(bottom, cell.y + cell.height);
+@@ -347,7 +390,7 @@ double FolderGridView::minimumContentHeight() const
+ 
+ ui::RectF FolderGridView::cellRect(int index) const
+ {
+-    if (m_arrangement)
++    if (usesCells())
+         return index >= 0 && size_t(index) < m_arrangedCells.size() ? m_arrangedCells[size_t(index)] : ui::RectF {};
+     const int column = index % m_grid.count;
+     const int row = index / m_grid.count;
+@@ -369,7 +412,7 @@ int FolderGridView::columnAt(double x) const
+ 
+ int FolderGridView::indexAt(ui::PointF content) const
+ {
+-    if (m_arrangement)
++    if (usesCells())
+         return arrangedIndexAt(content);
+     const double y = content.y - topMargin();
+     const int column = columnAt(content.x);
+@@ -382,7 +425,7 @@ int FolderGridView::indexAt(ui::PointF content) const
+ 
+ void FolderGridView::rectangleSelect(const ui::RectF& band)
+ {
+-    if (m_arrangement) {
++    if (usesCells()) {
+         std::vector<int> indices;
+         for (int index = 0; index < int(m_arrangedCells.size()); ++index) {
+             const ui::RectF cell = m_arrangedCells[size_t(index)];
+@@ -453,8 +496,18 @@ void FolderGridView::updateItems()
+     const int count = model().count();
+     const double top = scrollPosition().y;
+     const double bottom = top + geometry().height;
+-    if (m_arrangement) {
+-        if (int(m_arrangedCells.size()) != count)
++    std::vector<std::pair<std::string, ui::RectF>> titles;
++    if (grouped()) {
++        groupCells();
++        const ui::RectF visible {0, top, geometry().width, geometry().height};
++        for (const auto& title : m_groupTitles) {
++            if (overlaps(title.second, visible))
++                titles.push_back(title);
++        }
++    }
++    m_groupHeaders->show(contentView(), titles);
++    if (usesCells()) {
++        if (m_arrangement && int(m_arrangedCells.size()) != count)
+             arrangeCells();
+         const ui::RectF visible {0, top, geometry().width, geometry().height};
+         recycleItems([this, visible](int index) {
+@@ -519,6 +572,12 @@ bool FolderGridView::navigateArranged(int dx, int dy, uint32_t modifiers)
+ 
+ bool FolderGridView::navigate(const ui::KeyEvent& event)
+ {
++    if (grouped() && (event.key == ui::key::Left || event.key == ui::key::Right || event.key == ui::key::Up
++                      || event.key == ui::key::Down)) {
++        const int dx = event.key == ui::key::Left ? -1 : event.key == ui::key::Right ? 1 : 0;
++        const int dy = event.key == ui::key::Up ? -1 : event.key == ui::key::Down ? 1 : 0;
++        return navigateArranged(dx, dy, event.modifiers);
++    }
+     if (m_arrangement) {
+         if (event.key == ui::key::Left)
+             return navigateArranged(-1, 0, event.modifiers);
+diff --git a/src/views/gridview.h b/src/views/gridview.h
+index 67eafc9..907fce4 100644
+--- a/src/views/gridview.h
++++ b/src/views/gridview.h
+@@ -94,6 +94,14 @@ private:
+     // Each index's cell as the arrangement places it; the items it does not
+     // place in rows under the others.
+     void arrangeCells();
++    // Rekindle: groups lay the cells out row by row under each title, in
++    // m_arrangedCells, as an arrangement does; an arrangement wins.
++    bool grouped() const;
++    bool usesCells() const { return m_arrangement || grouped(); }
++    void groupCells();
++    std::vector<std::pair<std::string, ui::RectF>> m_groupTitles;
++    std::unique_ptr<class GroupHeaders> m_groupHeaders;
++    base::Subscription m_groupsChanged;
+     int arrangedIndexAt(ui::PointF content) const;
+     bool navigateArranged(int dx, int dy, uint32_t modifiers);
+     // A new icon size moves every row; the one at the top of the view stays
+diff --git a/src/views/groupheaders.h b/src/views/groupheaders.h
+new file mode 100644
+index 0000000..566cc82
+--- /dev/null
++++ b/src/views/groupheaders.h
+@@ -0,0 +1,53 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "core/common.h"
++#include "views/style.h"
++
++#include "ui/label.h"
++#include "ui/theme.h"
++#include "ui/view.h"
++
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace fm {
++
++// Rekindle: the titles of a grouped folder's sections, laid out by the view
++// in its content; made as needed and kept for reuse.
++class GroupHeaders
++{
++public:
++    static constexpr double kHeight = 32;
++
++    void show(ui::View* content, const std::vector<std::pair<std::string, ui::RectF>>& headers)
++    {
++        const ui::Theme& theme = ui::Theme::current();
++        while (m_labels.size() < headers.size()) {
++            ui::Label* label = content->addChild<ui::Label>();
++            label->setWeight(700);
++            label->setElide(ui::Label::Elide::Right);
++            label->setVerticallyCentered(true);
++            m_labels.push_back(label);
++        }
++        for (size_t i = 0; i < m_labels.size(); ++i) {
++            ui::Label* label = m_labels[i];
++            if (i >= headers.size()) {
++                label->setVisible(false);
++                continue;
++            }
++            label->setText(headers[i].first);
++            label->setColor(theme.text);
++            label->setGeometry(headers[i].second);
++            label->setVisible(true);
++        }
++    }
++
++private:
++    std::vector<ui::Label*> m_labels;
++};
++
++} // namespace fm
+diff --git a/src/views/listview.cpp b/src/views/listview.cpp
+index 16a6081..7387290 100644
+--- a/src/views/listview.cpp
++++ b/src/views/listview.cpp
+@@ -4,6 +4,7 @@
+ #include "views/colors.h"
+ #include "views/listview.h"
+ #include "views/tagdots.h"
++#include "views/groupheaders.h"
+ #include "core/preferences.h"
+ #include "core/thumbnails.h"
+ #include "model/foldermodel.h"
+@@ -606,6 +607,12 @@ FolderListView::FolderListView(FolderModel& model)
+         loadColumns();
+         requestLayout();
+     });
++    m_groupHeaders = std::make_unique<GroupHeaders>();
++    m_groupsChanged = model.sortChanged.connect([this] {
++        contentView()->requestLayout();
++        requestLayout();
++        updateItems();
++    });
+ }
+ 
+ FolderListView::~FolderListView() = default;
+@@ -676,14 +683,42 @@ void FolderListView::layout()
+ 
+ double FolderListView::minimumContentHeight() const
+ {
++    const double groups = double(model().groups().size()) * GroupHeaders::kHeight;
+     return std::max(geometry().height,
+-                    topMargin() + model().count() * ListColumns::rowHeight() + bottomMargin());
++                    topMargin() + model().count() * ListColumns::rowHeight() + groups + bottomMargin());
++}
++
++// Rekindle: the titles above the row, as many as groups begin at or before it.
++double FolderListView::groupOffset(int index) const
++{
++    const auto& groups = model().groups();
++    if (groups.empty())
++        return 0;
++    const auto after = std::upper_bound(groups.begin(), groups.end(), index,
++                                        [](int row, const grouping::Group& group) { return row < group.first; });
++    return double(after - groups.begin()) * GroupHeaders::kHeight;
++}
++
++// The first row whose bottom is below y, in content coordinates; count() for none.
++int FolderListView::firstIndexBelow(double y) const
++{
++    int low = 0;
++    int high = model().count();
++    while (low < high) {
++        const int middle = (low + high) / 2;
++        const ui::RectF row = rowRect(middle);
++        if (row.y + row.height <= y)
++            low = middle + 1;
++        else
++            high = middle;
++    }
++    return low;
+ }
+ 
+ ui::RectF FolderListView::rowRect(int index) const
+ {
+-    return {leftMargin(), topMargin() + index * ListColumns::rowHeight(), m_columns.availableWidth,
+-            ListColumns::rowHeight()};
++    return {leftMargin(), topMargin() + index * ListColumns::rowHeight() + groupOffset(index),
++            m_columns.availableWidth, ListColumns::rowHeight()};
+ }
+ 
+ int FolderListView::indexAt(ui::PointF content) const
+@@ -692,6 +727,12 @@ int FolderListView::indexAt(ui::PointF content) const
+     const double x = content.x - leftMargin();
+     if (y < 0 || x < 0 || x > m_columns.availableWidth)
+         return -1;
++    if (!model().groups().empty()) {
++        const int index = firstIndexBelow(content.y);
++        if (index >= model().count() || !rowRect(index).contains(content))
++            return -1;
++        return index;
++    }
+     const int index = int(std::floor(y / ListColumns::rowHeight()));
+     return index < model().count() ? index : -1;
+ }
+@@ -716,8 +757,14 @@ void FolderListView::rectangleSelect(const ui::RectF& band)
+     const double rowHeight = ListColumns::rowHeight();
+     const double y = band.y - topMargin();
+     std::vector<int> indices;
+-    const int first = std::max(0, int(std::floor(y / rowHeight)));
+-    const int last = std::min(model().count() - 1, int(std::floor((y + band.height) / rowHeight)));
++    int first = std::max(0, int(std::floor(y / rowHeight)));
++    int last = std::min(model().count() - 1, int(std::floor((y + band.height) / rowHeight)));
++    if (!model().groups().empty()) {
++        first = firstIndexBelow(band.y);
++        last = std::min(model().count(), firstIndexBelow(band.y + band.height) + 1) - 1;
++        while (last >= first && rowRect(last).y >= band.y + band.height)
++            --last;
++    }
+     for (int i = first; i <= last; ++i)
+         indices.push_back(i);
+     applyRectangleSelection(indices);
+@@ -800,8 +847,23 @@ void FolderListView::updateItems()
+     const int count = model().count();
+     const double top = scrollPosition().y - topMargin();
+     const double bottom = top + geometry().height;
+-    const int first = std::clamp(int(std::floor(top / rowHeight)), 0, count);
+-    const int last = std::clamp(int(std::ceil(bottom / rowHeight)), 0, count);
++    int first = std::clamp(int(std::floor(top / rowHeight)), 0, count);
++    int last = std::clamp(int(std::ceil(bottom / rowHeight)), 0, count);
++    // Rekindle: with groups the rows sit lower; their titles go between them.
++    const auto& groups = model().groups();
++    std::vector<std::pair<std::string, ui::RectF>> headers;
++    if (!groups.empty()) {
++        first = firstIndexBelow(scrollPosition().y);
++        last = std::min(count, firstIndexBelow(scrollPosition().y + geometry().height) + 1);
++        for (const grouping::Group& group : groups) {
++            const ui::RectF row = rowRect(group.first);
++            const ui::RectF title {row.x + ListColumns::cellPadding, row.y - GroupHeaders::kHeight,
++                                   std::max(0.0, row.width - 2 * ListColumns::cellPadding), GroupHeaders::kHeight};
++            if (title.y + title.height >= scrollPosition().y && title.y <= scrollPosition().y + geometry().height)
++                headers.emplace_back(group.name, title);
++        }
++    }
++    m_groupHeaders->show(content, headers);
+ 
+     for (auto it = m_rows.begin(); it != m_rows.end();) {
+         if (it->first < first || it->first >= last) {
+diff --git a/src/views/listview.h b/src/views/listview.h
+index 678d448..2710897 100644
+--- a/src/views/listview.h
++++ b/src/views/listview.h
+@@ -6,6 +6,7 @@
+ #include "views/folderview.h"
+ 
+ #include <map>
++#include <memory>
+ #include <vector>
+ 
+ namespace fm {
+@@ -97,6 +98,11 @@ private:
+     std::map<int, ListRow*> m_rows;
+     std::vector<ListRow*> m_spare;
+     base::Subscription m_preferences;
++    // Rekindle: the groups' titles, and the space above each group's rows.
++    double groupOffset(int index) const;
++    int firstIndexBelow(double y) const;
++    std::unique_ptr<class GroupHeaders> m_groupHeaders;
++    base::Subscription m_groupsChanged;
+ };
+ 
+ } // namespace fm
