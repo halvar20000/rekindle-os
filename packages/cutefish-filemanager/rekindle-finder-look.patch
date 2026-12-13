@@ -1,0 +1,341 @@
+Description: Files näher am Finder: Ansichts- und Sortierknöpfe in der Werkzeugleiste, ⌘1/⌘2, Seitenleiste mit „Orte“
+ Werkzeugleiste: rechts vor der Suche zwei Knöpfe Symbole/Liste (der aktive ist hinterlegt) und ein
+ Sortieren-Knopf mit dem Menü aus Ansicht › Sortieren nach. Bei schmalen Fenstern weichen sie dem Pfad.
+ Ansicht › Als Symbole/Als Liste bekommen ⌘1/⌘2 (PC: Strg+1/Strg+2).
+ Seitenleiste: nach den Favoriten ein Abschnitt „Orte“ wie im Finder: Wechseldatenträger und Telefone,
+ interne Laufwerke („Computer“), Server, zuletzt der Papierkorb (bisher „Interne Laufwerke“/„Netzwerk“
+ als eigene Abschnitte und der Papierkorb unter den Favoriten).
+ Keine neuen Texte, die Übersetzungen bleiben vollständig. Nur öffentliche Toolkit-Header und -Glyphen
+ (der Sortieren-Knopf zeigt den Chevron des Toolkits).
+Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Forwarded: not-needed
+Last-Update: 2026-12-13
+---
+diff --git a/src/model/places.cpp b/src/model/places.cpp
+index 247de9e..ba7f8f3 100644
+--- a/src/model/places.cpp
++++ b/src/model/places.cpp
+@@ -34,8 +34,8 @@ using cutefish::i18n::trNoop;
+ 
+ static constexpr const char* kFavorites = trNoop("Favorites");
+ static constexpr const char* kLocations = trNoop("Locations");
+-static constexpr const char* kInternalDrives = trNoop("Internal Drives");
+-static constexpr const char* kNetwork = trNoop("Network");
++// Rekindle: one Locations section as in the Finder, ordered by Place::order.
++enum LocationOrder { kDriveOrder = 1, kInternalDriveOrder = 2, kNetworkOrder = 3, kTrashOrder = 4 };
+ 
+ static std::string settingsPath()
+ {
+@@ -162,7 +162,7 @@ PlacesModel::PlacesModel(bool volumes, std::string settingsFile, base::dbus::Con
+     trash.name = tr("Trash");
+     trash.url = "trash:///";
+     trash.iconName = "user-trash";
+-    m_items.push_back(trash);
++    insertLocation(trash, kTrashOrder);
+ 
+     m_subscriptions.push_back(MountsClient::instance().mountsChanged.connect([this] { syncMounts(); }));
+     syncMounts();
+@@ -236,7 +236,7 @@ void PlacesModel::syncMounts()
+         }
+         Place place;
+         setVolume(place, volume);
+-        insertLocation(place, mount.network ? kNetwork : kLocations);
++        insertLocation(place, mount.network ? kNetworkOrder : kDriveOrder);
+     }
+ 
+     std::erase_if(m_items, [&present](const Place& place) {
+@@ -245,22 +245,13 @@ void PlacesModel::syncMounts()
+     changed.emit();
+ }
+ 
+-// Sections need their rows together: Locations, then Internal Drives, then Network.
+-static int sectionOrder(const std::string& category)
++// Locations follow the favorites: drives, the computer's own, servers, the Trash.
++void PlacesModel::insertLocation(Place place, int order)
+ {
+-    if (category == kNetwork)
+-        return 3;
+-    if (category == kInternalDrives)
+-        return 2;
+-    return category == kLocations ? 1 : 0;
+-}
+-
+-void PlacesModel::insertLocation(Place place, const std::string& category)
+-{
+-    place.category = category;
+-    const auto at = std::find_if(m_items.begin(), m_items.end(), [&category](const Place& existing) {
+-        return sectionOrder(existing.category) > sectionOrder(category);
+-    });
++    place.category = kLocations;
++    place.order = order;
++    const auto at = std::find_if(m_items.begin(), m_items.end(),
++                                 [order](const Place& existing) { return existing.order > order; });
+     m_items.insert(at, std::move(place));
+ }
+ 
+@@ -280,7 +271,7 @@ void PlacesModel::deviceAdded(const std::string& id)
+     }
+     Place place;
+     setVolume(place, volume);
+-    insertLocation(place, volume.system ? kInternalDrives : kLocations);
++    insertLocation(place, volume.system ? kInternalDriveOrder : kDriveOrder);
+     changed.emit();
+ }
+ 
+diff --git a/src/model/places.h b/src/model/places.h
+index dacc6dd..ba90c46 100644
+--- a/src/model/places.h
++++ b/src/model/places.h
+@@ -21,9 +21,9 @@ struct Volume;
+ namespace fm {
+ 
+ // PlacesModel: the sidebar's rows. Favourites (kept in filemanager.conf
+-// [Sidebar] favorites), the trash, removable disks under Locations, internal
+-// ones under Internal Drives, and the phones and servers cutefish-mountd
+-// serves, under Locations and Network.
++// [Sidebar] favorites), then, as in the Finder, one Locations section:
++// removable disks and phones, internal disks, the servers cutefish-mountd
++// serves, and the trash last.
+ class PlacesModel
+ {
+ public:
+@@ -34,6 +34,10 @@ public:
+         // file:// or trash:///; empty for a disk that is not mounted.
+         std::string url;
+         std::string category;
++        // Rekindle: the order within the sidebar's sections, Favorites 0,
++        // then Locations as in the Finder: drives 1, the computer's own 2,
++        // servers 3, the Trash 4.
++        int order = 0;
+         // A disk's UDisks object path, or a mount's URL; empty for a folder.
+         std::string udi;
+         bool opticalDisc = false;
+@@ -112,7 +116,7 @@ private:
+ 
+     void saveFavorites();
+     void syncMounts();
+-    void insertLocation(Place place, const std::string& category);
++    void insertLocation(Place place, int order);
+     void mountLocation(const std::string& address);
+     void addRecentServer(const std::string& address);
+     void deviceAdded(const std::string& id);
+diff --git a/src/views/folderwindow.cpp b/src/views/folderwindow.cpp
+index ec9dd09..651b9b0 100644
+--- a/src/views/folderwindow.cpp
++++ b/src/views/folderwindow.cpp
+@@ -282,6 +282,17 @@ public:
+         forward = navigation->forward();
+         forward->setName("forwardButton");
+         pathBar = addChild<PathBar>();
++        // Rekindle: as in the Finder, the view's buttons and a sort menu
++        // before the search.
++        viewPlate = addChild<ui::HeaderButtonGroup>();
++        iconsButton = viewPlate->addButton("grid");
++        iconsButton->setName("iconsButton");
++        listButton = viewPlate->addButton("list");
++        listButton->setName("listButton");
++        sortPlate = addChild<ui::HeaderButtonGroup>();
++        // The toolkit's own glyphs only: a drop-down's chevron.
++        sortButton = sortPlate->addButton("chevron-down");
++        sortButton->setName("sortButton");
+         searchPlate = addChild<ui::HeaderButtonGroup>();
+         search = searchPlate->addButton("search");
+         search->setName("searchButton");
+@@ -298,6 +309,8 @@ public:
+         navigation->setVisible(!titleOnly);
+         pathBar->setVisible(!titleOnly);
+         searchPlate->setVisible(!titleOnly);
++        viewPlate->setVisible(!titleOnly);
++        sortPlate->setVisible(!titleOnly);
+         title->setVisible(titleOnly);
+         requestLayout();
+     }
+@@ -308,6 +321,11 @@ public:
+     PathBar* pathBar;
+     ui::HeaderButtonGroup* searchPlate;
+     ui::HeaderButton* search;
++    ui::HeaderButtonGroup* viewPlate;
++    ui::HeaderButton* iconsButton;
++    ui::HeaderButton* listButton;
++    ui::HeaderButtonGroup* sortPlate;
++    ui::HeaderButton* sortButton;
+     ui::Label* title;
+     double sidebarWidth = SideBar::kDefaultWidth;
+ 
+@@ -331,7 +349,23 @@ protected:
+         const double searchX = end - (kButtonSize + searchPlateSize.width) / 2;
+         searchPlate->setGeometry({searchX, kButtonsTopMargin + (kButtonSize - searchPlateSize.height) / 2,
+                                   searchPlateSize.width, searchPlateSize.height});
+-        const double pathEnd = searchX - ui::window_controls::kSpacing;
++        // Rekindle: the sort and view plates before the search, while the
++        // path keeps room for a few folders; narrower, they give way.
++        double pathEnd = searchX - ui::window_controls::kSpacing;
++        const ui::SizeF sortSize = sortPlate->sizeHint();
++        const ui::SizeF viewSize = viewPlate->sizeHint();
++        const bool plates = pathEnd - x - sortSize.width - viewSize.width - 2 * kLargeSpacing >= 220;
++        sortPlate->setVisible(!m_titleOnly && plates);
++        viewPlate->setVisible(!m_titleOnly && plates);
++        if (plates) {
++            pathEnd -= sortSize.width;
++            sortPlate->setGeometry({pathEnd, kButtonsTopMargin + (kButtonSize - sortSize.height) / 2,
++                                    sortSize.width, sortSize.height});
++            pathEnd -= kLargeSpacing + viewSize.width;
++            viewPlate->setGeometry({pathEnd, kButtonsTopMargin + (kButtonSize - viewSize.height) / 2,
++                                    viewSize.width, viewSize.height});
++            pathEnd -= kLargeSpacing;
++        }
+         pathBar->setGeometry({x, kButtonsTopMargin, std::max(0.0, pathEnd - x), kButtonSize});
+     }
+ 
+@@ -574,6 +608,9 @@ FolderWindow::FolderWindow(FileManagerHost* host, const FolderPage::Start& start
+             page->goForward();
+     };
+     m_root->row->search->onClicked = [this] { m_pathBar->openSearch(); };
++    m_root->row->iconsButton->onClicked = [] { Preferences::instance().setViewMethod(Preferences::Grid); };
++    m_root->row->listButton->onClicked = [] { Preferences::instance().setViewMethod(Preferences::List); };
++    m_root->row->sortButton->onClicked = [this] { showSortMenu(); };
+ 
+     m_pathBar->onItemClicked = [this](const std::string& path) {
+         if (FolderPage* page = currentPage())
+@@ -1034,6 +1071,9 @@ void FolderWindow::updateHeader()
+     FolderModel& model = page->model();
+     m_back->setEnabled(model.canGoBack());
+     m_forward->setEnabled(model.canGoForward());
++    const int viewMethod = Preferences::instance().viewMethod();
++    m_root->row->iconsButton->setChecked(viewMethod == Preferences::Grid);
++    m_root->row->listButton->setChecked(viewMethod == Preferences::List);
+ 
+     // A tab being dragged out or in keeps the bar up even with one tab, so
+     // it can be dragged back.
+@@ -1226,6 +1266,9 @@ void FolderWindow::buildMainMenu()
+     ui::Menu* view = m_mainMenu->addSubmenu(tr("View"));
+     const size_t icons = view->addItem(tr("as Icons"), [] { Preferences::instance().setViewMethod(Preferences::Grid); });
+     const size_t list = view->addItem(tr("as List"), [] { Preferences::instance().setViewMethod(Preferences::List); });
++    // Rekindle: ⌘1 and ⌘2 as in the Finder.
++    view->setItemKeyEquivalent(icons, "1", ui::ControlModifier);
++    view->setItemKeyEquivalent(list, "2", ui::ControlModifier);
+     view->addSeparator();
+     ui::Menu* sort = view->addSubmenu(tr("Sort By"));
+     view->addSeparator();
+@@ -1243,30 +1286,7 @@ void FolderWindow::buildMainMenu()
+         else
+             view->setItemKeyEquivalent(hidden, "h", ui::ControlModifier);
+     };
+-    sort->onAboutToShow = [this, sort] {
+-        sort->clear();
+-        FolderPage* page = currentPage();
+-        const bool trash = page && page->model().isTrash();
+-        Preferences& preferences = Preferences::instance();
+-        const int sortMode = trash ? preferences.trashSortMode() : preferences.sortMode();
+-        const auto sortItem = [&](const std::string& text, int mode) {
+-            const size_t index = sort->addItem(text, [trash, mode] {
+-                Preferences& preferences = Preferences::instance();
+-                if (trash)
+-                    preferences.setTrashSort(mode, preferences.trashSortDesc());
+-                else
+-                    preferences.setSort(mode, preferences.sortDesc());
+-            });
+-            sort->setItemChecked(index, sortMode == mode);
+-        };
+-        sortItem(tr("Name"), Preferences::Name);
+-        if (trash)
+-            sortItem(tr("Original Location"), Preferences::OriginalPath);
+-        sortItem(trash ? tr("Date Deleted") : tr("Date"), trash ? Preferences::DeletionTime : Preferences::ModifiedTime);
+-        if (!trash)
+-            sortItem(tr("Type"), Preferences::Type);
+-        sortItem(tr("Size"), Preferences::Size);
+-    };
++    sort->onAboutToShow = [this, sort] { fillSortMenu(sort); };
+ 
+     ui::Menu* go = m_mainMenu->addSubmenu(tr("Go"));
+     const size_t back = go->addItem(tr("Back"), onPage([](FolderPage& page) { page.goBack(); }));
+@@ -1317,6 +1337,43 @@ void FolderWindow::buildMainMenu()
+     m_window->setMainMenu(m_mainMenu.get());
+ }
+ 
++// Rekindle: the View menu's Sort By, also under the header's sort button.
++void FolderWindow::fillSortMenu(ui::Menu* sort)
++{
++    sort->clear();
++    FolderPage* page = currentPage();
++    const bool trash = page && page->model().isTrash();
++    Preferences& preferences = Preferences::instance();
++    const int sortMode = trash ? preferences.trashSortMode() : preferences.sortMode();
++    const auto sortItem = [&](const std::string& text, int mode) {
++        const size_t index = sort->addItem(text, [trash, mode] {
++            Preferences& preferences = Preferences::instance();
++            if (trash)
++                preferences.setTrashSort(mode, preferences.trashSortDesc());
++            else
++                preferences.setSort(mode, preferences.sortDesc());
++        });
++        sort->setItemChecked(index, sortMode == mode);
++    };
++    sortItem(tr("Name"), Preferences::Name);
++    if (trash)
++        sortItem(tr("Original Location"), Preferences::OriginalPath);
++    sortItem(trash ? tr("Date Deleted") : tr("Date"), trash ? Preferences::DeletionTime : Preferences::ModifiedTime);
++    if (!trash)
++        sortItem(tr("Type"), Preferences::Type);
++    sortItem(tr("Size"), Preferences::Size);
++}
++
++void FolderWindow::showSortMenu()
++{
++    m_menu = std::make_unique<ui::Menu>();
++    fillSortMenu(m_menu.get());
++    ui::HeaderButton* button = m_root->row->sortButton;
++    button->setChecked(true);
++    m_menu->onClosed = [button] { button->setChecked(false); };
++    m_menu->popupFor(m_root->row->sortPlate);
++}
++
+ void FolderWindow::openFolders(const std::vector<std::string>& paths)
+ {
+     m_host->openFolders(paths);
+diff --git a/src/views/folderwindow.h b/src/views/folderwindow.h
+index d820b06..2148408 100644
+--- a/src/views/folderwindow.h
++++ b/src/views/folderwindow.h
+@@ -116,6 +116,9 @@ private:
+     void adoptTab(FolderWindow* source, int index);
+     void setIncoming(bool incoming);
+     void showTabMenu(int index, ui::PointF position);
++    // Rekindle: Sort By, from the View menu or the header's sort button.
++    void fillSortMenu(ui::Menu* sort);
++    void showSortMenu();
+     void syncNavigation();
+     void updateHeader();
+     void retranslate();
+diff --git a/tests/places_test.cpp b/tests/places_test.cpp
+index a22a113..0ae5c19 100644
+--- a/tests/places_test.cpp
++++ b/tests/places_test.cpp
+@@ -41,9 +41,10 @@ TEST(PlacesModelTest, FavoritesAddMoveRemoveAndPersist)
+     const std::string second = cutefish::base::url::fromLocalFile(folders.filePath("second"));
+ 
+     const auto checkTrash = [](const PlacesModel& places) {
+-        const PlacesModel::Place& trash = places.at(places.favoriteCount());
++        // Rekindle: the Trash ends the Locations, as in the Finder.
++        const PlacesModel::Place& trash = places.at(places.count() - 1);
+         EXPECT_EQ(trash.url, "trash:///");
+-        EXPECT_TRUE(trash.category.empty());
++        EXPECT_EQ(trash.category, "Locations");
+         EXPECT_FALSE(trash.isDevice());
+     };
+ 
+@@ -192,11 +193,12 @@ TEST(PlacesModelTest, EncryptedAndInternalDisks)
+     EXPECT_EQ(places.at(stickRow).category, "Locations");
+     EXPECT_TRUE(places.at(stickRow).locked);
+     EXPECT_TRUE(places.at(stickRow).setupNeeded());
+-    EXPECT_EQ(places.at(windowsRow).category, "Internal Drives");
++    EXPECT_EQ(places.at(windowsRow).category, "Locations");
+     EXPECT_TRUE(places.at(windowsRow).setupNeeded());
+     const int rootRow = rowOf(places, kRoot + "/block_devices/Root");
+     ASSERT_GE(rootRow, 0);
+-    EXPECT_EQ(places.at(rootRow).category, "Internal Drives");
++    EXPECT_EQ(places.at(rootRow).category, "Locations");
++    EXPECT_EQ(places.at(places.count() - 1).url, "trash:///");
+     EXPECT_EQ(places.at(rootRow).displayName(), "Computer");
+     EXPECT_EQ(rowOf(places, kRoot + "/block_devices/Boot"), -1);
+ 

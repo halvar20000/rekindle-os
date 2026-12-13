@@ -16,6 +16,17 @@ Löschen des Alias löscht nur den Link. Files und Schreibtisch zeigen ihn mit k
   des Originals, im selben Ordner „Name Alias“; belegte Namen bekommen eine Nummer („Projekte 1“).
 - Übersetzungen: Deutsch und Französisch im Patch, andere Sprachen zeigen Englisch („Make Alias“).
 
+**Näher am Finder** (`rekindle-finder-look.patch`)
+
+- Werkzeugleiste: rechts vor der Lupe zwei Knöpfe **Symbole / Liste** (der aktive ist hinterlegt) und ein
+  **Sortieren**-Knopf (Pfeil nach unten) mit Name, Datum, Art, Größe. In schmalen Fenstern weichen sie dem Pfad.
+- **⌘1** Symbole, **⌘2** Liste (PC-Tastatur: Strg+1/Strg+2), auch im Menü **Ansicht**.
+- Seitenleiste: nach den Favoriten ein Abschnitt **Orte** wie im Finder: USB-Sticks und Telefone, „Computer“
+  und interne Laufwerke, Server, ganz unten der **Papierkorb**.
+- Nur Bedienkonzept, eigene Symbole aus dem Cutefish-Satz; keine neuen Texte.
+- Farbige Fensterknöpfe kommen nicht aus Files, sondern aus Cutefish selbst (Einstellungen › Erscheinungsbild ›
+  Farbige Fenstertasten); `rekindle-desktop` ab 0.12 schaltet sie für neue Konten ein.
+
 Wie das Ziehen die Tasten erfährt: Sind sie beim Start des Ziehens gedrückt, sieht Files sie selbst und markiert
 den Zug (Typ `application/x-rekindle-alias`). Während des Ziehens bekommt nur der Compositor die Tasten mit; ab
 `cutefish-compositor` +rekindle9 (`rekindle-drag-alias.patch`) meldet er sie als Wayland-Aktion „ask“, und Files
@@ -38,12 +49,12 @@ Ohne ISO, direkt aus dem Repo (das Quellpaket kommt per `tools/cutefish-source-f
 
 ```bash
 sudo apt install -y git xz-utils dpkg-dev devscripts equivs build-essential
-cd ~/rekindle-os && git fetch origin && git checkout rekindle-files-alias && git pull
+cd ~/rekindle-os && git fetch origin && git checkout rekindle-files-finder && git pull
 tools/cutefish-source-from-git.sh cutefish-filemanager ~/rekindle-build/src-filemanager
 tools/cutefish-source-from-git.sh cutefish-compositor  ~/rekindle-build/src-compositor
 sudo bash packages/cutefish-filemanager/build.sh ~/rekindle-build/src-filemanager ~/rekindle-build/filemanager
 sudo bash packages/cutefish-compositor/build.sh  ~/rekindle-build/src-compositor  ~/rekindle-build/compositor
-sudo apt install -y ~/rekindle-build/filemanager/cutefish-filemanager_*rekindle2_amd64.deb \
+sudo apt install -y ~/rekindle-build/filemanager/cutefish-filemanager_*rekindle3_amd64.deb \
                     ~/rekindle-build/compositor/cutefish-compositor_*rekindle9_amd64.deb
 ```
 
@@ -51,7 +62,7 @@ Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekind
 
 ## Test auf dem Mac
 
-1. `cutefish-compositor` (+rekindle9) und `cutefish-filemanager` (+rekindle2) installieren, ab- und wieder anmelden.
+1. `cutefish-compositor` (+rekindle9) und `cutefish-filemanager` (+rekindle3) installieren, ab- und wieder anmelden.
 2. In Files einen Ordner rechtsklicken → **Alias erstellen** → „Ordner Alias“ erscheint, ausgewählt, mit Pfeil.
 3. Den Alias auf den Schreibtisch ziehen (normal = bewegen), doppelklicken → das Original öffnet sich.
 4. ⌥⌘ drücken und halten, dann eine Datei aus Files auf den Schreibtisch ziehen → Alias mit gleichem Namen, Original bleibt.
@@ -59,3 +70,7 @@ Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekind
 6. Alias löschen → Original ist noch da.
 7. In `/mnt` einen Server-Ordner → **Alias erstellen** → Alias liegt auf dem Schreibtisch.
 8. Dasselbe wie 4 mit Strg+Umschalt, und einmal die Tasten erst während des Ziehens drücken.
+9. Werkzeugleiste: Symbole/Liste umschalten (Knöpfe und ⌘1/⌘2), der aktive Knopf ist hinterlegt.
+10. Sortieren-Knopf → Menü, z. B. „Größe“ wählen → Liste sortiert sich um, Haken sitzt.
+11. Fenster schmal ziehen → die beiden Knopfgruppen verschwinden, der Pfad bleibt lesbar.
+12. Seitenleiste: Favoriten, dann „Orte“ mit Computer, ggf. Stick/Server, Papierkorb ganz unten.
