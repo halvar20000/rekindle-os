@@ -5,7 +5,8 @@ Description: Files näher am Finder: Ansichts- und Sortierknöpfe in der Werkzeu
  Seitenleiste: nach den Favoriten ein Abschnitt „Orte“ wie im Finder: Wechseldatenträger und Telefone,
  interne Laufwerke („Computer“), Server, zuletzt der Papierkorb (bisher „Interne Laufwerke“/„Netzwerk“
  als eigene Abschnitte und der Papierkorb unter den Favoriten).
- Keine neuen Texte, die Übersetzungen bleiben vollständig.
+ Keine neuen Texte, die Übersetzungen bleiben vollständig. Nur öffentliche Toolkit-Header und -Glyphen
+ (der Sortieren-Knopf zeigt den Chevron des Toolkits).
 Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
 Forwarded: not-needed
 Last-Update: 2026-12-13
@@ -119,18 +120,10 @@ index dacc6dd..ba90c46 100644
      void addRecentServer(const std::string& address);
      void deviceAdded(const std::string& id);
 diff --git a/src/views/folderwindow.cpp b/src/views/folderwindow.cpp
-index ec9dd09..e189dd7 100644
+index ec9dd09..651b9b0 100644
 --- a/src/views/folderwindow.cpp
 +++ b/src/views/folderwindow.cpp
-@@ -21,6 +21,7 @@
- #include "ui/dialog_window.h"
- #include "ui/header_button.h"
- #include "ui/header_button_group.h"
-+#include "ui/icon_loader.h"
- #include "ui/keys.h"
- #include "ui/label.h"
- #include "ui/menu.h"
-@@ -282,6 +283,16 @@ public:
+@@ -282,6 +282,17 @@ public:
          forward = navigation->forward();
          forward->setName("forwardButton");
          pathBar = addChild<PathBar>();
@@ -142,7 +135,8 @@ index ec9dd09..e189dd7 100644
 +        listButton = viewPlate->addButton("list");
 +        listButton->setName("listButton");
 +        sortPlate = addChild<ui::HeaderButtonGroup>();
-+        sortButton = sortPlate->addButton("rekindle-sort");
++        // The toolkit's own glyphs only: a drop-down's chevron.
++        sortButton = sortPlate->addButton("chevron-down");
 +        sortButton->setName("sortButton");
          searchPlate = addChild<ui::HeaderButtonGroup>();
          search = searchPlate->addButton("search");
@@ -193,37 +187,7 @@ index ec9dd09..e189dd7 100644
          pathBar->setGeometry({x, kButtonsTopMargin, std::max(0.0, pathEnd - x), kButtonSize});
      }
  
-@@ -523,6 +557,21 @@ private:
-     FolderWindow* m_window;
- };
- 
-+// Rekindle: the sort button's glyph, lines shortening downwards, drawn as
-+// the toolkit's own.
-+static void registerRekindleGlyphs()
-+{
-+    static bool registered = false;
-+    if (registered)
-+        return;
-+    registered = true;
-+    ui::IconLoader::instance().registerGlyph(
-+            "rekindle-sort",
-+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" "
-+            "fill=\"none\"><g stroke=\"currentColor\" stroke-linecap=\"round\"><path d=\"M2.5 4.5h11\"/>"
-+            "<path d=\"M4.5 8h7\"/><path d=\"M6.5 11.5h3\"/></g></svg>");
-+}
-+
- FolderWindow::FolderWindow(FileManagerHost* host, const FolderPage::Start& start, ui::SizeF size, Kind kind)
-     : m_host(host)
-     , m_kind(kind)
-@@ -559,6 +608,7 @@ FolderWindow::FolderWindow(FileManagerHost* host, const FolderPage::Start& start
-         m_root->header->setMaximizeEnabled(false);
-     m_sidebar = m_root->sidebar;
-     m_sidebar->setTitle(tr("Files"));
-+    registerRekindleGlyphs();
-     m_pathBar = m_root->row->pathBar;
-     m_tabBar = m_root->tabBar;
-     m_back = m_root->row->back;
-@@ -574,6 +624,9 @@ FolderWindow::FolderWindow(FileManagerHost* host, const FolderPage::Start& start
+@@ -574,6 +608,9 @@ FolderWindow::FolderWindow(FileManagerHost* host, const FolderPage::Start& start
              page->goForward();
      };
      m_root->row->search->onClicked = [this] { m_pathBar->openSearch(); };
@@ -233,7 +197,7 @@ index ec9dd09..e189dd7 100644
  
      m_pathBar->onItemClicked = [this](const std::string& path) {
          if (FolderPage* page = currentPage())
-@@ -1034,6 +1087,9 @@ void FolderWindow::updateHeader()
+@@ -1034,6 +1071,9 @@ void FolderWindow::updateHeader()
      FolderModel& model = page->model();
      m_back->setEnabled(model.canGoBack());
      m_forward->setEnabled(model.canGoForward());
@@ -243,7 +207,7 @@ index ec9dd09..e189dd7 100644
  
      // A tab being dragged out or in keeps the bar up even with one tab, so
      // it can be dragged back.
-@@ -1226,6 +1282,9 @@ void FolderWindow::buildMainMenu()
+@@ -1226,6 +1266,9 @@ void FolderWindow::buildMainMenu()
      ui::Menu* view = m_mainMenu->addSubmenu(tr("View"));
      const size_t icons = view->addItem(tr("as Icons"), [] { Preferences::instance().setViewMethod(Preferences::Grid); });
      const size_t list = view->addItem(tr("as List"), [] { Preferences::instance().setViewMethod(Preferences::List); });
@@ -253,7 +217,7 @@ index ec9dd09..e189dd7 100644
      view->addSeparator();
      ui::Menu* sort = view->addSubmenu(tr("Sort By"));
      view->addSeparator();
-@@ -1243,30 +1302,7 @@ void FolderWindow::buildMainMenu()
+@@ -1243,30 +1286,7 @@ void FolderWindow::buildMainMenu()
          else
              view->setItemKeyEquivalent(hidden, "h", ui::ControlModifier);
      };
@@ -285,7 +249,7 @@ index ec9dd09..e189dd7 100644
  
      ui::Menu* go = m_mainMenu->addSubmenu(tr("Go"));
      const size_t back = go->addItem(tr("Back"), onPage([](FolderPage& page) { page.goBack(); }));
-@@ -1317,6 +1353,43 @@ void FolderWindow::buildMainMenu()
+@@ -1317,6 +1337,43 @@ void FolderWindow::buildMainMenu()
      m_window->setMainMenu(m_mainMenu.get());
  }
  

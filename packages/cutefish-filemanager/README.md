@@ -19,7 +19,7 @@ Löschen des Alias löscht nur den Link. Files und Schreibtisch zeigen ihn mit k
 **Näher am Finder** (`rekindle-finder-look.patch`)
 
 - Werkzeugleiste: rechts vor der Lupe zwei Knöpfe **Symbole / Liste** (der aktive ist hinterlegt) und ein
-  **Sortieren**-Knopf mit Name, Datum, Art, Größe. In schmalen Fenstern weichen sie dem Pfad.
+  **Sortieren**-Knopf (Pfeil nach unten) mit Name, Datum, Art, Größe. In schmalen Fenstern weichen sie dem Pfad.
 - **⌘1** Symbole, **⌘2** Liste (PC-Tastatur: Strg+1/Strg+2), auch im Menü **Ansicht**.
 - Seitenleiste: nach den Favoriten ein Abschnitt **Orte** wie im Finder: USB-Sticks und Telefone, „Computer“
   und interne Laufwerke, Server, ganz unten der **Papierkorb**.
