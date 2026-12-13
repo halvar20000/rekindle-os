@@ -137,3 +137,6 @@ Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekind
 25. Sortieren-Knopf → **Nach Art gruppieren**: Abschnitte „Ordner“, „Dokumente“, „Bilder“ … in Liste und Symbolen.
 26. **Nach Datum gruppieren** in Downloads: „Heute“, „Gestern“ … ; Sortieren nach Name ändert nur die Reihenfolge innerhalb.
 27. Pfeiltasten und Rahmen-Auswahl in der gruppierten Symbolansicht; **Keine Gruppen** stellt alles zurück.
+28. Spalten-Knopf (drei Striche) oder ⌘3 in `~/Documents/…/Unterordner` → links Benutzerordner, Dokumente …, rechts der aktuelle Ordner.
+29. Einen Ordner anklicken → sein Inhalt erscheint als neue Spalte rechts; Pfeil rechts öffnet ihn, Pfeil links geht zurück.
+30. In einer linken Spalte einen anderen Ordner anklicken → die Spalten rechts davon wechseln; Fenster schmal ziehen → links fallen Spalten weg.

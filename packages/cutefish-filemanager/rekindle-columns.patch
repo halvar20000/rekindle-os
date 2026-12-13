@@ -1,0 +1,653 @@
+Description: Spaltenansicht wie im Finder (Darstellung › Als Spalten, ⌘3)
+ Dritter Knopf neben Symbole/Liste und Ansicht › Als Spalten (Strg+3). Die Ordner über dem
+ aktuellen Ordner (ab dem Benutzerordner, sonst ab /) stehen links als schmale Spalten, der
+ gewählte Unterordner erscheint rechts als nächste Spalte. Klick in eine Spalte wählt dort aus
+ und öffnet den Inhalt rechts daneben; Pfeil rechts öffnet den gewählten Ordner, Pfeil links
+ geht eine Ebene zurück. Ordner zeigen einen Pfeil am Zeilenende. Passt nicht alles ins
+ Fenster, entfallen links die obersten Ordner. Bei Suche, Papierkorb, Tags und „Zuletzt
+ benutzt“ nur eine Spalte. Keine Dateivorschau in der letzten Spalte (dafür Leertaste).
+Author: Rekindle OS
+Forwarded: no
+Last-Update: 2026-12-13
+---
+diff --git a/po/cutefish-filemanager.pot b/po/cutefish-filemanager.pot
+index 3ecfe8b..03d5ebf 100644
+--- a/po/cutefish-filemanager.pot
++++ b/po/cutefish-filemanager.pot
+@@ -1340,6 +1340,10 @@ msgstr ""
+ msgid "as List"
+ msgstr ""
+ 
++#: src/views/folderwindow.cpp
++msgid "as Columns"
++msgstr ""
++
+ #: src/views/folderwindow.cpp
+ msgid "Sort By"
+ msgstr ""
+diff --git a/po/de.po b/po/de.po
+index 0a3f93e..54301e6 100644
+--- a/po/de.po
++++ b/po/de.po
+@@ -1339,6 +1339,10 @@ msgstr "Als Symbole"
+ msgid "as List"
+ msgstr "Als Liste"
+ 
++#: src/views/folderwindow.cpp
++msgid "as Columns"
++msgstr "Als Spalten"
++
+ #: src/views/folderwindow.cpp
+ msgid "Sort By"
+ msgstr "Sortieren nach"
+diff --git a/po/fr.po b/po/fr.po
+index 948706e..0cedf06 100644
+--- a/po/fr.po
++++ b/po/fr.po
+@@ -1339,6 +1339,10 @@ msgstr "Par icônes"
+ msgid "as List"
+ msgstr "Par liste"
+ 
++#: src/views/folderwindow.cpp
++msgid "as Columns"
++msgstr "Par colonnes"
++
+ #: src/views/folderwindow.cpp
+ msgid "Sort By"
+ msgstr "Trier par"
+diff --git a/src/core/preferences.h b/src/core/preferences.h
+index 6eee0b8..1916514 100644
+--- a/src/core/preferences.h
++++ b/src/core/preferences.h
+@@ -25,6 +25,8 @@ public:
+     enum ViewMethod {
+         List = 0,
+         Grid = 1,
++        // Rekindle: the Finder's column view.
++        Columns = 2,
+     };
+ 
+     // Sort columns, the directory model's.
+diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
+index 385359e..0cda45e 100644
+--- a/src/views/folderpage.cpp
++++ b/src/views/folderpage.cpp
+@@ -5,6 +5,7 @@
+ #include "views/previewclient.h"
+ #include "core/mounts.h"
+ #include "core/preferences.h"
++#include "core/standardfolders.h"
+ #include "model/foldermodel.h"
+ #include "views/gridview.h"
+ #include "views/listview.h"
+@@ -31,11 +32,25 @@ namespace fm {
+ 
+ static constexpr double kSmallSpacing = 6;
+ static constexpr double kLargeSpacing = 12;
++// Rekindle: the width of a column in the column view.
++static constexpr double kColumnWidth = 240;
++
++struct FolderPage::Column
++{
++    std::string url;
++    // The item that leads on to the next column, selected in it.
++    std::string expected;
++    std::unique_ptr<FolderModel> model;
++    FolderListView* view = nullptr;
++    ui::HeaderBackdrop* backdrop = nullptr;
++    std::vector<base::Subscription> subscriptions;
++};
+ 
+ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+     : m_model(std::make_unique<FolderModel>(host))
+     , m_preview(std::make_unique<PreviewClient>())
+ {
++    m_host = host;
+     setName("folderPage");
+     setClipsChildren(true);
+ 
+@@ -60,6 +75,8 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+         applySort();
+         if (wantedViewMethod() != m_viewMethod)
+             createView();
++        else
++            queueColumns();
+     }));
+     m_subscriptions.push_back(MountsClient::instance().mountsChanged.connect([this] {
+         // The window may open before the mount is listed.
+@@ -74,8 +91,10 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+             m_pendingViewPosition = m_model->viewPosition();
+             focusView();
+         }
++        queueColumns();
+         currentUrlChanged.emit();
+     }));
++    m_subscriptions.push_back(model.selectionChanged.connect([this] { queueColumns(); }));
+     m_subscriptions.push_back(model.aboutToLeaveFolder.connect([this] {
+         // Left again before the offset was reached: it still stands.
+         if (m_view)
+@@ -95,7 +114,10 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+         m_pendingViewPosition = NAN;
+     }));
+     // Not a new location: the path editor keeps the keys while the scope changes.
+-    m_subscriptions.push_back(model.searchChanged.connect([this] { requestLayout(); }));
++    m_subscriptions.push_back(model.searchChanged.connect([this] {
++        queueColumns();
++        requestLayout();
++    }));
+     m_subscriptions.push_back(model.openTabRequested.connect([this](const std::string& url) {
+         if (onOpenInNewTab)
+             onOpenInNewTab(url);
+@@ -118,7 +140,16 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+     applySort();
+ }
+ 
+-FolderPage::~FolderPage() = default;
++FolderPage::~FolderPage()
++{
++    *m_alive = false;
++    // The columns' views go before their models.
++    for (auto& column : m_columns) {
++        column->subscriptions.clear();
++        takeChild(column->view);
++    }
++    m_columns.clear();
++}
+ 
+ void FolderPage::activatePreview()
+ {
+@@ -272,10 +303,13 @@ void FolderPage::createView()
+     }
+ 
+     FolderView* view;
+-    if (m_viewMethod == Preferences::List)
+-        view = addChild<FolderListView>(*m_model);
+-    else
++    if (m_viewMethod == Preferences::List || m_viewMethod == Preferences::Columns) {
++        auto* list = addChild<FolderListView>(*m_model);
++        list->setColumnMode(m_viewMethod == Preferences::Columns);
++        view = list;
++    } else {
+         view = addChild<FolderGridView>(*m_model);
++    }
+     if (auto* grid = dynamic_cast<FolderGridView*>(view))
+         grid->setArrangement(m_arrangement);
+     view->setBottomCornerRadius(ui::Theme::current().windowRadius);
+@@ -290,7 +324,7 @@ void FolderPage::createView()
+     // Inside the view, so the list's column header stays above the blur.
+     m_backdrop = view->addChild<ui::HeaderBackdrop>(view);
+     m_backdrop->setBaseColor(ui::Theme::current().secondBackground);
+-    m_backdrop->setSeparatorVisible(m_viewMethod != Preferences::List);
++    m_backdrop->setSeparatorVisible(m_viewMethod == Preferences::Grid);
+     if (!m_pathStrip) {
+         m_pathStrip = addChild<SearchPathStrip>(this);
+         m_subscriptions.push_back(m_model->selectionChanged.connect([this] { m_pathStrip->update(); }));
+@@ -298,10 +332,155 @@ void FolderPage::createView()
+     m_pathStrip->setBackdrop(view);
+     raiseChild(m_pathStrip);
+     raiseChild(m_noResults);
++    queueColumns();
+     requestLayout();
+     focusView();
+ }
+ 
++bool FolderPage::showsColumns() const
++{
++    return m_viewMethod == Preferences::Columns;
++}
++
++void FolderPage::queueColumns()
++{
++    if (m_columnsQueued)
++        return;
++    m_columnsQueued = true;
++    std::weak_ptr<bool> alive = m_alive;
++    // After the signal that asked: a column may be what sent it.
++    base::EventLoop::current()->post([this, alive] {
++        if (alive.expired())
++            return;
++        m_columnsQueued = false;
++        updateColumns();
++    });
++}
++
++void FolderPage::updateColumns()
++{
++    struct Wanted
++    {
++        std::string url;
++        std::string expected;
++    };
++    std::vector<Wanted> wanted;
++    size_t left = 0;
++    const FolderModel& model = *m_model;
++    if (showsColumns() && model.searchText().empty() && !model.isVirtualListing() && !model.isTrash()) {
++        const auto local = base::url::toLocalFile(model.resolvedUrl());
++        if (local) {
++            std::string path = *local;
++            while (path.size() > 1 && path.ends_with('/'))
++                path.pop_back();
++            const std::string home = homePath();
++            const std::string root = (path == home || path.starts_with(home + "/")) ? home : std::string("/");
++            std::vector<Wanted> chain;
++            while (path != root && path.size() > 1) {
++                const size_t slash = path.rfind('/');
++                if (slash == std::string::npos)
++                    break;
++                const std::string parent = slash == 0 ? std::string("/") : path.substr(0, slash);
++                chain.push_back({base::url::fromLocalFile(parent), base::url::fromLocalFile(path)});
++                path = parent;
++            }
++            wanted.assign(chain.rbegin(), chain.rend());
++            left = wanted.size();
++        }
++        // The selected folder's contents, as the Finder shows them.
++        const std::vector<int> rows = model.selectedRows();
++        if (rows.size() == 1) {
++            const FileItemPtr item = model.item(rows.front());
++            if (item && item->isDir && !item->isBundle)
++                wanted.push_back({item->url, {}});
++        }
++    }
++
++    std::vector<std::unique_ptr<Column>> old = std::move(m_columns);
++    m_columns.clear();
++    const Preferences& preferences = Preferences::instance();
++    for (const Wanted& want : wanted) {
++        auto found = std::find_if(old.begin(), old.end(), [&](const std::unique_ptr<Column>& column) {
++            return column && column->url == want.url && column->expected == want.expected;
++        });
++        if (found != old.end()) {
++            m_columns.push_back(std::move(*found));
++            continue;
++        }
++        auto column = std::make_unique<Column>();
++        column->url = want.url;
++        column->expected = want.expected;
++        column->model = std::make_unique<FolderModel>(m_host);
++        column->model->setSortMode(preferences.sortMode());
++        column->model->setSortDesc(preferences.sortDesc());
++        column->model->setUrl(want.url);
++        if (!want.expected.empty())
++            column->model->selectUrlsWhenListed({want.expected});
++        column->view = addChild<FolderListView>(*column->model);
++        column->view->setColumnMode(true);
++        column->backdrop = column->view->addChild<ui::HeaderBackdrop>(column->view);
++        column->backdrop->setBaseColor(ui::Theme::current().secondBackground);
++        column->backdrop->setSeparatorVisible(false);
++        Column* raw = column.get();
++        column->subscriptions.push_back(
++                column->model->selectionChanged.connect([this, raw] { columnSelectionChanged(raw); }));
++        column->subscriptions.push_back(column->model->urlChanged.connect([this, raw] { columnUrlChanged(raw); }));
++        m_columns.push_back(std::move(column));
++    }
++    for (auto& column : old) {
++        if (column)
++            destroyColumn(std::move(column));
++    }
++    m_leftColumns = left;
++    if (m_pathStrip)
++        raiseChild(m_pathStrip);
++    raiseChild(m_noResults);
++    requestLayout();
++}
++
++void FolderPage::destroyColumn(std::unique_ptr<Column> column)
++{
++    column->subscriptions.clear();
++    std::shared_ptr<View> view = takeChild(column->view);
++    std::shared_ptr<FolderModel> model = std::move(column->model);
++    // The view may be handling the event that removed it; the model goes
++    // after it.
++    base::EventLoop::current()->post([view, model]() mutable {
++        view.reset();
++        model.reset();
++    });
++}
++
++void FolderPage::columnSelectionChanged(Column* column)
++{
++    const std::vector<std::string> selection = column->model->selectedUrls();
++    // The item that leads on is selected by the column itself.
++    if (selection.empty() || (selection.size() == 1 && selection.front() == column->expected))
++        return;
++    followColumn(column->url, selection);
++}
++
++void FolderPage::columnUrlChanged(Column* column)
++{
++    // A folder opened in a column: the page goes there.
++    if (column->model->resolvedUrl() != column->url)
++        followColumn(column->model->resolvedUrl(), {});
++}
++
++void FolderPage::followColumn(std::string url, std::vector<std::string> selection)
++{
++    std::weak_ptr<bool> alive = m_alive;
++    base::EventLoop::current()->post([this, alive, url = std::move(url), selection = std::move(selection)] {
++        if (alive.expired())
++            return;
++        if (m_model->resolvedUrl() != url)
++            m_model->setUrl(url);
++        if (!selection.empty())
++            m_model->selectUrlsWhenListed(selection);
++        focusView();
++    });
++}
++
+ void FolderPage::setHeaderHeight(double height)
+ {
+     if (m_headerHeight == height)
+@@ -314,14 +493,53 @@ void FolderPage::layout()
+ {
+     const ui::RectF rect = localRect();
+     if (m_view) {
+-        m_view->setGeometry(rect);
+-        if (m_viewMethod == Preferences::List)
++        // Rekindle: the column view lays out the page's view among the
++        // other columns, the folders above it first; those that do not fit
++        // are left out from the left.
++        ui::RectF viewRect = rect;
++        const double radius = ui::Theme::current().windowRadius;
++        if (showsColumns() && !m_columns.empty()) {
++            const int fit = std::max(1, int((rect.width + 1) / (kColumnWidth + 1)));
++            const bool preview = m_columns.size() > m_leftColumns && fit >= 2;
++            const size_t shownLeft = std::min<size_t>(m_leftColumns, size_t(std::max(0, fit - 1 - (preview ? 1 : 0))));
++            const double inset = m_headerHeight + kSmallSpacing;
++            double x = 0;
++            const auto place = [&](Column& column, double width, bool last) {
++                column.view->setVisible(true);
++                column.view->setGeometry({x, 0, width, rect.height});
++                column.view->setTopInset(inset);
++                column.view->setBottomCornerRadius(last ? radius : 0);
++                column.backdrop->setBaseColor(ui::Theme::current().secondBackground);
++                column.backdrop->setGeometry({0, 0, width, column.view->headerHeight()});
++                x += width + 1;
++            };
++            for (size_t i = 0; i < m_leftColumns; ++i) {
++                if (i < m_leftColumns - shownLeft)
++                    m_columns[i]->view->setVisible(false);
++                else
++                    place(*m_columns[i], kColumnWidth, false);
++            }
++            const double mainWidth = preview ? kColumnWidth : rect.width - x;
++            viewRect = {x, 0, std::max(0.0, mainWidth), rect.height};
++            x += mainWidth + 1;
++            for (size_t i = m_leftColumns; i < m_columns.size(); ++i) {
++                if (preview)
++                    place(*m_columns[i], std::max(0.0, rect.width - x), true);
++                else
++                    m_columns[i]->view->setVisible(false);
++            }
++            m_view->setBottomCornerRadius(preview ? 0 : radius);
++        } else {
++            m_view->setBottomCornerRadius(radius);
++        }
++        m_view->setGeometry(viewRect);
++        if (m_viewMethod != Preferences::Grid)
+             m_view->setTopInset(m_headerHeight + kSmallSpacing);
+         else
+             m_view->setTopInset(m_headerHeight);
+         m_backdrop->setBaseColor(ui::Theme::current().secondBackground);
+         m_backdrop->setVisible(m_view->topInset() > 0);
+-        m_backdrop->setGeometry({0, 0, rect.width, m_view->headerHeight()});
++        m_backdrop->setGeometry({0, 0, viewRect.width, m_view->headerHeight()});
+         const bool searching = !m_model->searchText().empty();
+         m_pathStrip->setVisible(searching);
+         m_pathStrip->setGeometry({0, rect.height - 28, rect.width, 28});
+@@ -339,6 +557,20 @@ void FolderPage::layout()
+ void FolderPage::paint(ui::Painter& painter)
+ {
+     painter.fillRect(localRect(), ui::Theme::current().secondBackground);
++    // Rekindle: the lines between the columns, in the gaps they leave.
++    if (!showsColumns() || m_columns.empty() || !m_view)
++        return;
++    const ui::Color line = style::withAlpha(ui::Theme::current().text, 0.12);
++    const double top = m_headerHeight;
++    const auto divider = [&](double x) {
++        if (x > 0)
++            painter.fillRect({x, top, 1, localRect().height - top}, line);
++    };
++    for (const auto& column : m_columns) {
++        if (column->view->isVisible())
++            divider(column->view->geometry().x - 1);
++    }
++    divider(m_view->geometry().x - 1);
+ }
+ 
+ void FolderPage::openUrl(const std::string& url)
+diff --git a/src/views/folderpage.h b/src/views/folderpage.h
+index e7e3131..5fef695 100644
+--- a/src/views/folderpage.h
++++ b/src/views/folderpage.h
+@@ -23,6 +23,7 @@ namespace fm {
+ 
+ class FolderModel;
+ class FolderModelHost;
++class FolderListView;
+ class FolderView;
+ class PreviewClient;
+ struct ArrangedFolder;
+@@ -88,6 +89,27 @@ private:
+     void restoreViewPosition(bool complete);
+     bool handleKey(const ui::KeyEvent& event);
+ 
++    // Rekindle: the column view. The page's own view is the column of the
++    // current folder; the folders above it, from the home folder (or /),
++    // stand to its left and the selected folder's contents to its right,
++    // each a list with a model of its own.
++    struct Column;
++    bool showsColumns() const;
++    void queueColumns();
++    void updateColumns();
++    void destroyColumn(std::unique_ptr<Column> column);
++    void columnSelectionChanged(Column* column);
++    void columnUrlChanged(Column* column);
++    void followColumn(std::string url, std::vector<std::string> selection);
++
++    FolderModelHost* m_host = nullptr;
++    std::vector<std::unique_ptr<Column>> m_columns;
++    // How many of m_columns stand left of the page's view; the rest, at
++    // most one, show the selected folder.
++    size_t m_leftColumns = 0;
++    bool m_columnsQueued = false;
++    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
++
+     std::unique_ptr<FolderModel> m_model;
+     std::unique_ptr<PreviewClient> m_preview;
+     FolderView* m_view = nullptr;
+diff --git a/src/views/folderwindow.cpp b/src/views/folderwindow.cpp
+index 38923f5..aae0dd3 100644
+--- a/src/views/folderwindow.cpp
++++ b/src/views/folderwindow.cpp
+@@ -273,6 +273,8 @@ private:
+ // Rekindle: the Share and More glyphs, drawn like the toolkit's own.
+ static constexpr char kShareGlyph[] = "rekindle-share";
+ static constexpr char kMoreGlyph[] = "rekindle-more";
++// Rekindle: the column view's glyph, three columns side by side.
++static constexpr char kColumnsGlyph[] = "rekindle-columns";
+ 
+ static void registerActionGlyphs()
+ {
+@@ -294,6 +296,11 @@ static void registerActionGlyphs()
+             "<circle cx=\"5\" cy=\"8\" r=\"1\" fill=\"currentColor\"/>"
+             "<circle cx=\"8\" cy=\"8\" r=\"1\" fill=\"currentColor\"/>"
+             "<circle cx=\"11\" cy=\"8\" r=\"1\" fill=\"currentColor\"/></svg>");
++    ui::Icon::registerGlyph(
++            kColumnsGlyph,
++            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\">"
++            "<rect x=\"1.5\" y=\"2.5\" width=\"13\" height=\"11\" rx=\"1.5\" stroke=\"currentColor\"/>"
++            "<path d=\"M6 2.5v11M10 2.5v11\" stroke=\"currentColor\"/></svg>");
+ }
+ 
+ // The header's own part: back, forward, the path bar and search, from the
+@@ -317,6 +324,9 @@ public:
+         iconsButton->setName("iconsButton");
+         listButton = viewPlate->addButton("list");
+         listButton->setName("listButton");
++        registerActionGlyphs();
++        columnsButton = viewPlate->addButton(kColumnsGlyph);
++        columnsButton->setName("columnsButton");
+         sortPlate = addChild<ui::HeaderButtonGroup>();
+         // The toolkit's own glyphs only: a drop-down's chevron.
+         sortButton = sortPlate->addButton("chevron-down");
+@@ -366,6 +376,7 @@ public:
+     ui::HeaderButtonGroup* viewPlate;
+     ui::HeaderButton* iconsButton;
+     ui::HeaderButton* listButton;
++    ui::HeaderButton* columnsButton;
+     ui::HeaderButtonGroup* sortPlate;
+     ui::HeaderButton* sortButton;
+     ui::HeaderButtonGroup* tagPlate;
+@@ -680,6 +691,7 @@ FolderWindow::FolderWindow(FileManagerHost* host, const FolderPage::Start& start
+     m_root->row->search->onClicked = [this] { m_pathBar->openSearch(); };
+     m_root->row->iconsButton->onClicked = [] { Preferences::instance().setViewMethod(Preferences::Grid); };
+     m_root->row->listButton->onClicked = [] { Preferences::instance().setViewMethod(Preferences::List); };
++    m_root->row->columnsButton->onClicked = [] { Preferences::instance().setViewMethod(Preferences::Columns); };
+     m_root->row->sortButton->onClicked = [this] { showSortMenu(); };
+     m_root->row->tagButton->onClicked = [this] { showTagsMenu(); };
+     m_root->row->shareButton->onClicked = [this] { showShareMenu(); };
+@@ -1147,6 +1159,7 @@ void FolderWindow::updateHeader()
+     const int viewMethod = Preferences::instance().viewMethod();
+     m_root->row->iconsButton->setChecked(viewMethod == Preferences::Grid);
+     m_root->row->listButton->setChecked(viewMethod == Preferences::List);
++    m_root->row->columnsButton->setChecked(viewMethod == Preferences::Columns);
+ 
+     // A tab being dragged out or in keeps the bar up even with one tab, so
+     // it can be dragged back.
+@@ -1339,9 +1352,12 @@ void FolderWindow::buildMainMenu()
+     ui::Menu* view = m_mainMenu->addSubmenu(tr("View"));
+     const size_t icons = view->addItem(tr("as Icons"), [] { Preferences::instance().setViewMethod(Preferences::Grid); });
+     const size_t list = view->addItem(tr("as List"), [] { Preferences::instance().setViewMethod(Preferences::List); });
+-    // Rekindle: ⌘1 and ⌘2 as in the Finder.
++    const size_t columns = view->addItem(tr("as Columns"),
++                                         [] { Preferences::instance().setViewMethod(Preferences::Columns); });
++    // Rekindle: ⌘1, ⌘2 and ⌘3 as in the Finder.
+     view->setItemKeyEquivalent(icons, "1", ui::ControlModifier);
+     view->setItemKeyEquivalent(list, "2", ui::ControlModifier);
++    view->setItemKeyEquivalent(columns, "3", ui::ControlModifier);
+     view->addSeparator();
+     ui::Menu* sort = view->addSubmenu(tr("Sort By"));
+     view->addSeparator();
+@@ -1349,11 +1365,12 @@ void FolderWindow::buildMainMenu()
+     view->addSeparator();
+     const size_t refresh = view->addItem(tr("Refresh"), onPage([](FolderPage& page) { page.model().refresh(); }));
+     view->setItemKeyEquivalent(refresh, "F5", 0);
+-    view->onAboutToShow = [prepare, view, icons, list, hidden] {
++    view->onAboutToShow = [prepare, view, icons, list, columns, hidden] {
+         prepare();
+         const Preferences& preferences = Preferences::instance();
+         view->setItemChecked(icons, preferences.viewMethod() == Preferences::Grid);
+         view->setItemChecked(list, preferences.viewMethod() == Preferences::List);
++        view->setItemChecked(columns, preferences.viewMethod() == Preferences::Columns);
+         if (ui::commandKeys())
+             view->setItemKeyEquivalent(hidden, ".", ui::ControlModifier | ui::ShiftModifier);
+         else
+diff --git a/src/views/listview.cpp b/src/views/listview.cpp
+index 7387290..4c772ef 100644
+--- a/src/views/listview.cpp
++++ b/src/views/listview.cpp
+@@ -320,6 +320,8 @@ public:
+         m_name = addChild<ui::Label>();
+         m_name->setElide(ui::Label::Elide::Middle);
+         m_tagDots = addChild<TagDots>();
++        m_chevron = addChild<ui::Icon>("angle-right", 10);
++        m_chevron->setVisible(false);
+         for (ui::Label*& label : m_columns) {
+             label = addChild<ui::Label>();
+             label->setElide(ui::Label::Elide::Right);
+@@ -380,6 +382,9 @@ public:
+         // Rekindle: the colour tags after the name, as in the Finder.
+         m_tagDots->setTags(item->tags, m_selected ? theme.highlight : theme.background);
+         m_tagDots->setVisible(item->tags != 0 && m_list->renamingIndex() != index);
++        // Rekindle: a folder's chevron in the column view.
++        m_chevron->setVisible(m_list->columnMode() && (item->isDir || item->isBundle));
++        m_chevron->setColor(m_selected ? style::selectedTextColor() : theme.disabledText);
+ 
+         const std::string texts[] = {
+             c.showOrigin() ? model.originalPathText(index) : std::string(),
+@@ -419,7 +424,11 @@ protected:
+         m_emblem->setGeometry({icon.x + icon.width - 12 + 2, icon.y + icon.height - 12 + 2, 12, 12});
+ 
+         const double nameX = icon.x + size + kSmallSpacing + 2;
+-        const double nameRight = c.nameWidth() - c.cellPadding;
++        double nameRight = c.nameWidth() - c.cellPadding;
++        if (m_chevron->isVisible()) {
++            m_chevron->setGeometry({nameRight - 10, centeredStart(height, 10), 10, 10});
++            nameRight -= 10 + kSmallSpacing;
++        }
+         const ui::SizeF nameHint = m_name->sizeHint();
+         double nameWidth = std::max(0.0, nameRight - nameX);
+         const double dots = m_item ? TagDots::width(m_item->tags) : 0;
+@@ -592,6 +601,7 @@ private:
+     ui::ThemeIcon* m_emblem;
+     ui::Label* m_name;
+     TagDots* m_tagDots;
++    ui::Icon* m_chevron;
+     // Original location, size, kind, date.
+     ui::Label* m_columns[4];
+     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+@@ -628,7 +638,17 @@ void FolderListView::loadColumns()
+ 
+ double FolderListView::headerHeight() const
+ {
+-    return topInset() + ListColumns::headerHeight();
++    return topInset() + (m_columnMode ? 0 : ListColumns::headerHeight());
++}
++
++void FolderListView::setColumnMode(bool column)
++{
++    if (m_columnMode == column)
++        return;
++    m_columnMode = column;
++    m_header->setVisible(!column);
++    requestLayout();
++    updateItems();
+ }
+ 
+ void FolderListView::sortBy(int mode)
+@@ -814,6 +834,21 @@ void FolderListView::moveCurrentIndex(int index, uint32_t modifiers)
+ 
+ bool FolderListView::navigate(const ui::KeyEvent& event)
+ {
++    // Rekindle: in the column view, Right opens the selected folder and Left
++    // goes back to the folder around this one.
++    if (m_columnMode && !(event.modifiers & (ui::ControlModifier | ui::AltModifier))) {
++        if (event.key == ui::key::Right) {
++            const int index = currentIndex();
++            const FileItemPtr item = index >= 0 ? model().item(index) : nullptr;
++            if (item && item->isDir && model().selectionCount() == 1)
++                model().openSelected();
++            return true;
++        }
++        if (event.key == ui::key::Left) {
++            model().up();
++            return true;
++        }
++    }
+     const double rowHeight = ListColumns::rowHeight();
+     const int page = std::max(1, int(std::floor((geometry().height - headerHeight()) / rowHeight)) - 1);
+     switch (event.key) {
+diff --git a/src/views/listview.h b/src/views/listview.h
+index 2710897..32f7745 100644
+--- a/src/views/listview.h
++++ b/src/views/listview.h
+@@ -57,6 +57,10 @@ public:
+     ~FolderListView() override;
+ 
+     double headerHeight() const override;
++    // Rekindle: one column of the column view: names only, no column
++    // header, a chevron on folders, Left and Right go up and in.
++    void setColumnMode(bool column);
++    bool columnMode() const { return m_columnMode; }
+     const ListColumns& columns() const { return m_columns; }
+     void sortBy(int mode);
+     void setColumnWidth(int column, double width, bool save);
+@@ -98,6 +102,7 @@ private:
+     std::map<int, ListRow*> m_rows;
+     std::vector<ListRow*> m_spare;
+     base::Subscription m_preferences;
++    bool m_columnMode = false;
+     // Rekindle: the groups' titles, and the space above each group's rows.
+     double groupOffset(int index) const;
+     int firstIndexBelow(double y) const;
