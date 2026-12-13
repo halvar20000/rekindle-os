@@ -1,0 +1,14 @@
+# Rekindle OS – was die Datensicherung auslässt. Pfade relativ zum Benutzerordner, * passt auf einen Ordnernamen.
+# Eigene Ausnahmen: eine leere Datei ".nobackup" in einen Ordner legen.
+.cache
+.local/share/Trash
+.local/share/flatpak
+.local/share/containers
+.local/share/Steam/steamapps
+.var/app/*/cache
+.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps
+.var/app/com.usebottles.bottles/data/bottles/runners
+.thumbnails
+.local/share/baloo
+.local/state/rekindle/backup.lock
+.xsession-errors*

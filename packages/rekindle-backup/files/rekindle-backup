@@ -1,0 +1,1025 @@
+#!/usr/bin/python3 -I
+# Rekindle OS – Backups. Sichert den Benutzerordner stündlich auf eine externe Platte oder einen Netzwerkordner
+# (BorgBackup: dedupliziert, optional verschlüsselt), hält ältere Stände vor und öffnet sie zum Zurückholen
+# im Dateimanager. Ohne Argumente: App. Mit --run: eine Sicherung (vom systemd-Benutzer-Timer stündlich).
+# GPL-3.0-or-later
+import datetime
+import fcntl
+import json
+import locale
+import os
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+HOME = os.path.expanduser("~")
+USER = os.environ.get("USER") or os.path.basename(HOME)
+CONF_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config", "rekindle")
+STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or HOME + "/.local/state", "rekindle")
+CONF = CONF_DIR + "/backup.json"
+PASSFILE = CONF_DIR + "/backup.pass"
+STATE = STATE_DIR + "/backup-state.json"
+LOG = STATE_DIR + "/backup.log"
+LOCK = STATE_DIR + "/backup.lock"
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "rekindle-backup")
+SHARE = os.environ.get("REKINDLE_BACKUP_SHARE", "/usr/share/rekindle/backup")
+EXCLUDES = SHARE + "/exclude.txt"
+ICON = SHARE + "/rekindle-backup.svg"
+TOPDIR = "Rekindle Backups"
+HOST = socket.gethostname().split(".")[0] or "rekindle"
+TIMER = "rekindle-backup.timer"
+# Wie lange ältere Stände bleiben: stündlich einen Tag, täglich einen Monat, wöchentlich ein Jahr, danach monatlich
+KEEP = ["--keep-hourly", "24", "--keep-daily", "30", "--keep-weekly", "52", "--keep-monthly", "-1"]
+WRITABLE = {"ext4", "ext3", "ext2", "btrfs", "xfs", "f2fs", "exfat", "vfat", "ntfs", "ntfs3"}
+MAC_FS = {"hfsplus", "hfs", "apfs"}
+SYSTEM_MOUNTS = {"/", "/boot", "/boot/efi", "/efi", "/home", "/usr", "/var", "[SWAP]"}
+
+TEXT = {
+    "en": {
+        "title": "Backups",
+        "intro": "Rekindle backs up your home folder automatically every hour while the disk is connected. "
+                 "Older versions stay available: hourly for a day, daily for a month, weekly for a year.",
+        "choose": "Choose a backup disk",
+        "no_disks": "Connect a USB disk. It shows up here automatically.",
+        "folder": "Use a Network Folder …", "folder_title": "Choose a folder for backups",
+        "folder_card": "Folder", "free": "{free} free of {size}",
+        "mac_disk": "Formatted for macOS – Rekindle can't write to it. Format it in Disks first (this erases it).",
+        "encrypt": "Encrypt backups with a password",
+        "password": "Password", "repeat": "Repeat password",
+        "pw_note": "Write this password down. Without it nobody can read the backup – not even you on a new Mac.",
+        "pw_short": "Please use at least 6 characters.", "pw_mismatch": "The passwords don't match.",
+        "use": "Use This Disk", "cancel": "Cancel", "preparing": "Preparing the disk …",
+        "existing": "This disk already has backups from this Mac. They will be continued.",
+        "need_pw": "This disk already has encrypted backups from this Mac. Enter their password to continue.",
+        "wrong_pw": "The password is not correct.",
+        "on": "Backups are on", "off": "Backups are paused",
+        "auto": "Back up automatically every hour",
+        "disk": "Backup disk", "last": "Last backup", "oldest": "Oldest backup", "count": "Versions",
+        "never": "Not yet", "running": "Backing up …", "not_connected": "Disk not connected",
+        "now": "Back Up Now", "browse": "Browse Backups …", "change": "Change Disk …", "stop": "Stop Backups",
+        "stop_note": "Your existing backups stay on the disk.",
+        "browse_title": "Older versions",
+        "browse_sub": "Open a version, then drag the files you need back into your home folder.",
+        "open": "Open", "back": "Back", "loading": "Loading …",
+        "today": "Today, {t}", "yesterday": "Yesterday, {t}",
+        "err_target": "The backup disk is not connected.",
+        "err_busy": "A backup is already running.",
+        "err_borg": "The backup failed: {e}",
+        "err_space": "The backup disk is full. Older versions are thinned out automatically; "
+                     "if this keeps happening, use a bigger disk.",
+        "ok_warn": "Done, a few files could not be read (see the log).",
+        "n_failed": "Backup failed", "n_remind": "No backup for {days} days",
+        "n_remind_body": "Connect your backup disk so Rekindle can back up your files.",
+        "n_first": "First backup finished", "n_first_body": "From now on Rekindle backs up every hour.",
+    },
+    "de": {
+        "title": "Datensicherung",
+        "intro": "Rekindle sichert deinen Benutzerordner automatisch jede Stunde, solange die Platte angeschlossen ist. "
+                 "Ältere Stände bleiben erhalten: stündlich für einen Tag, täglich für einen Monat, wöchentlich für ein Jahr.",
+        "choose": "Sicherungsplatte wählen",
+        "no_disks": "Schließe eine USB-Platte an. Sie erscheint dann automatisch hier.",
+        "folder": "Netzwerkordner verwenden …", "folder_title": "Ordner für die Sicherung wählen",
+        "folder_card": "Ordner", "free": "{free} frei von {size}",
+        "mac_disk": "Für macOS formatiert – Rekindle kann darauf nicht schreiben. Erst in „Laufwerke“ formatieren (löscht die Platte).",
+        "encrypt": "Sicherung mit Passwort verschlüsseln",
+        "password": "Passwort", "repeat": "Passwort wiederholen",
+        "pw_note": "Schreib dir das Passwort auf. Ohne es kann niemand die Sicherung lesen – auch du nicht auf einem neuen Mac.",
+        "pw_short": "Bitte mindestens 6 Zeichen verwenden.", "pw_mismatch": "Die Passwörter stimmen nicht überein.",
+        "use": "Diese Platte verwenden", "cancel": "Abbrechen", "preparing": "Platte wird vorbereitet …",
+        "existing": "Auf dieser Platte liegen schon Sicherungen dieses Macs. Sie werden fortgesetzt.",
+        "need_pw": "Auf dieser Platte liegen schon verschlüsselte Sicherungen dieses Macs. Gib ihr Passwort ein, um fortzufahren.",
+        "wrong_pw": "Das Passwort stimmt nicht.",
+        "on": "Datensicherung ist an", "off": "Datensicherung ist pausiert",
+        "auto": "Automatisch jede Stunde sichern",
+        "disk": "Sicherungsplatte", "last": "Letzte Sicherung", "oldest": "Älteste Sicherung", "count": "Stände",
+        "never": "Noch keine", "running": "Wird gesichert …", "not_connected": "Platte nicht angeschlossen",
+        "now": "Jetzt sichern", "browse": "Sicherungen durchsuchen …", "change": "Platte wechseln …",
+        "stop": "Sicherung beenden", "stop_note": "Die vorhandenen Sicherungen bleiben auf der Platte.",
+        "browse_title": "Ältere Stände",
+        "browse_sub": "Öffne einen Stand und zieh die gewünschten Dateien zurück in deinen Benutzerordner.",
+        "open": "Öffnen", "back": "Zurück", "loading": "Wird geladen …",
+        "today": "Heute, {t}", "yesterday": "Gestern, {t}",
+        "err_target": "Die Sicherungsplatte ist nicht angeschlossen.",
+        "err_busy": "Es läuft bereits eine Sicherung.",
+        "err_borg": "Die Sicherung ist fehlgeschlagen: {e}",
+        "err_space": "Die Sicherungsplatte ist voll. Ältere Stände werden automatisch ausgedünnt; "
+                     "passiert das öfter, nimm eine größere Platte.",
+        "ok_warn": "Fertig, einige Dateien konnten nicht gelesen werden (siehe Protokoll).",
+        "n_failed": "Sicherung fehlgeschlagen", "n_remind": "Seit {days} Tagen keine Sicherung",
+        "n_remind_body": "Schließe deine Sicherungsplatte an, damit Rekindle deine Dateien sichern kann.",
+        "n_first": "Erste Sicherung fertig", "n_first_body": "Ab jetzt sichert Rekindle jede Stunde.",
+    },
+}
+MONTHS = {"en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(),
+          "de": "Jan. Feb. März Apr. Mai Juni Juli Aug. Sep. Okt. Nov. Dez.".split()}
+
+
+def lang():
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        v = os.environ.get(var, "")
+        if v:
+            return "de" if v.startswith("de") else "en"
+    return "de" if (locale.getlocale()[0] or "").startswith("de") else "en"
+
+
+L = lang()
+T = TEXT[L]
+
+
+# --- Hilfsfunktionen ----------------------------------------------------------
+def read_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
+
+
+def log(msg):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(LOG, "a") as f:
+        f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg.rstrip() + "\n")
+    try:  # Protokoll klein halten
+        if os.path.getsize(LOG) > 512 * 1024:
+            with open(LOG) as f:
+                tail = f.readlines()[-2000:]
+            with open(LOG, "w") as f:
+                f.writelines(tail)
+    except OSError:
+        pass
+
+
+def human(n):
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1000 or unit == "TB":
+            return (f"{n:.0f} {unit}" if unit in ("B", "KB") or n >= 100 else f"{n:.1f} {unit}").replace(
+                ".", "," if L == "de" else ".")
+        n /= 1000
+
+
+def when(iso):
+    if not iso:
+        return T["never"]
+    try:
+        d = datetime.datetime.fromisoformat(iso)
+    except ValueError:
+        return iso
+    if d.tzinfo:
+        d = d.astimezone().replace(tzinfo=None)
+    t = d.strftime("%H:%M")
+    days = (datetime.date.today() - d.date()).days
+    if days == 0:
+        return T["today"].format(t=t)
+    if days == 1:
+        return T["yesterday"].format(t=t)
+    m = MONTHS[L][d.month - 1]
+    return f"{d.day}. {m} {d.year}, {t}" if L == "de" else f"{d.day} {m} {d.year}, {t}"
+
+
+def notify(summary, body="", urgent=False):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", T["title"], "-i", ICON] + (["-u", "critical"] if urgent else [])
+                       + [summary, body], capture_output=True)
+
+
+# --- Platten ------------------------------------------------------------------
+def lsblk():
+    try:
+        out = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,UUID,LABEL,FSTYPE,SIZE,FSAVAIL,MOUNTPOINT,"
+                              "HOTPLUG,TRAN,MODEL,RM"], capture_output=True, text=True, timeout=10).stdout
+        tree = json.loads(out).get("blockdevices", [])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    flat = []
+
+    def walk(devs, parent):
+        for d in devs:
+            d = dict(d)
+            d["disk"] = parent or d
+            flat.append(d)
+            walk(d.get("children") or [], parent or d)
+    walk(tree, None)
+    return flat
+
+
+def flag(v):
+    return v in (True, 1, "1", "true")
+
+
+def disks():
+    """Partitionen, auf die gesichert werden kann (externe zuerst). Systemplatte und Mac-Formate bleiben außen vor,
+    Mac-Formate werden aber mit Hinweis gezeigt."""
+    devs = lsblk()
+    system = {id(d["disk"]) for d in devs if d.get("mountpoint") in SYSTEM_MOUNTS}
+    found = []
+    for d in devs:
+        fs = (d.get("fstype") or "").lower()
+        if not d.get("uuid") or d.get("type") not in ("part", "disk", "crypt", "lvm") or id(d["disk"]) in system:
+            continue
+        if fs not in WRITABLE and fs not in MAC_FS:
+            continue
+        if d.get("mountpoint") in SYSTEM_MOUNTS or (d.get("label") or "").upper() in ("EFI", "REKINDLE"):
+            continue
+        disk = d["disk"]
+        external = flag(d.get("hotplug")) or flag(disk.get("hotplug")) or flag(disk.get("rm")) or disk.get("tran") == "usb"
+        name = d.get("label") or disk.get("model") or d.get("name")
+        found.append({"uuid": d["uuid"], "name": (name or "").strip(), "fstype": fs, "size": int(d.get("size") or 0),
+                      "free": int(d["fsavail"]) if d.get("fsavail") else None, "mountpoint": d.get("mountpoint"),
+                      "external": external, "usable": fs in WRITABLE, "path": d.get("path")})
+    found.sort(key=lambda x: (not x["external"], not x["usable"], x["name"].lower()))
+    return found
+
+
+def mount_uuid(uuid, mount=True):
+    for d in lsblk():
+        if d.get("uuid") == uuid:
+            if d.get("mountpoint"):
+                return d["mountpoint"]
+            if not mount or not shutil.which("udisksctl"):
+                return None
+            r = subprocess.run(["udisksctl", "mount", "--no-user-interaction", "-b", d["path"]],
+                               capture_output=True, text=True, timeout=60)
+            if r.returncode != 0:
+                log("udisksctl: " + (r.stderr or r.stdout).strip())
+                return None
+            for d2 in lsblk():  # Einhängepunkt frisch lesen, statt die Ausgabe von udisksctl zu deuten
+                if d2.get("uuid") == uuid and d2.get("mountpoint"):
+                    return d2["mountpoint"]
+            return None
+    return None
+
+
+def repo_for(base):
+    return os.path.join(base, TOPDIR, f"{HOST}-{USER}")
+
+
+def target(conf, mount=True):
+    """Pfad zum Borg-Archiv oder None, wenn die Platte/der Ordner gerade nicht da ist."""
+    if conf.get("kind") == "folder":
+        base = conf.get("path")
+        return repo_for(base) if base and os.path.isdir(base) and os.access(base, os.W_OK) else None
+    base = mount_uuid(conf.get("uuid"), mount)
+    return repo_for(base) if base else None
+
+
+# --- Borg ---------------------------------------------------------------------
+def borg_env(encrypted, password=None):
+    env = dict(os.environ)
+    env.pop("BORG_PASSPHRASE", None)
+    env.pop("BORG_PASSCOMMAND", None)
+    if password is not None:
+        env["BORG_PASSPHRASE"] = password
+    elif encrypted:
+        env["BORG_PASSCOMMAND"] = "cat " + shlex.quote(PASSFILE)
+    else:
+        env["BORG_PASSPHRASE"] = ""
+    env.update({"BORG_RELOCATED_REPO_ACCESS_IS_OK": "yes", "BORG_UNKNOWN_UNENCRYPTED_REPO_ACCESS_IS_OK": "yes",
+                "BORG_DISPLAY_PASSPHRASE": "no", "BORG_CHECK_I_KNOW_WHAT_I_AM_DOING": "NO",
+                "BORG_DELETE_I_KNOW_WHAT_I_AM_DOING": "NO", "LANG": "C.UTF-8"})
+    return env
+
+
+def borg(args, conf=None, password=None, encrypted=None, timeout=None):
+    if encrypted is None:
+        encrypted = bool(conf and conf.get("encrypted"))
+    if args[0] in ("create", "prune", "compact", "list", "mount", "info"):
+        args = [args[0], "--lock-wait", "30"] + args[1:]
+    return subprocess.run(["borg"] + args, capture_output=True, text=True, env=borg_env(encrypted, password),
+                          timeout=timeout, stdin=subprocess.DEVNULL)
+
+
+def is_repo(path):
+    return os.path.isfile(os.path.join(path, "config"))
+
+
+def repo_encrypted(path):
+    try:
+        with open(os.path.join(path, "config")) as f:
+            return "key =" in f.read()
+    except OSError:
+        return False
+
+
+def errline(r):
+    lines = [x for x in (r.stderr or "").splitlines() if x.strip() and not x.startswith(("Warning:", "Enter"))]
+    return lines[-1].strip() if lines else f"exit {r.returncode}"
+
+
+def setup(conf, password=None):
+    """Sicherungsziel einrichten. Ergebnis: ("ok", existing) | ("need_pw", None) | ("wrong_pw", None) | ("error", Text)"""
+    repo = target(conf)
+    if not repo:
+        return "error", T["err_target"]
+    existing = is_repo(repo)
+    if existing:
+        enc = repo_encrypted(repo)
+        if enc and not password:
+            return "need_pw", None
+        r = borg(["info", "--json", repo], password=password if enc else "", encrypted=enc, timeout=120)
+        if r.returncode != 0:
+            if enc and ("passphrase" in r.stderr.lower() or "PassphraseWrong" in r.stderr):
+                return "wrong_pw", None
+            return "error", errline(r)
+        conf["encrypted"] = enc
+    else:
+        conf["encrypted"] = bool(password)
+        os.makedirs(os.path.dirname(repo), exist_ok=True)
+        r = borg(["init", "-e", "repokey-blake2" if password else "none", "--make-parent-dirs", repo],
+                 password=password or "", encrypted=bool(password), timeout=300)
+        if r.returncode != 0:
+            return "error", errline(r)
+        try:
+            with open(os.path.join(os.path.dirname(repo), "README.txt"), "w") as f:
+                f.write("Rekindle OS backups (BorgBackup). Open them with the Backups app, or with:\n"
+                        "  borg list <folder>        borg mount <folder>::<version> <mountpoint>\n")
+        except OSError:
+            pass
+    os.makedirs(CONF_DIR, exist_ok=True)
+    if conf["encrypted"]:
+        fd = os.open(PASSFILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(password)
+    elif os.path.exists(PASSFILE):
+        os.remove(PASSFILE)
+    conf["enabled"] = True
+    write_json(CONF, conf)
+    st = {}  # neues Ziel: Stand frisch aus dem Archiv lesen
+    if existing:
+        refresh_archives(conf, repo, st)
+        arch = archives(conf, repo)
+        if arch:
+            st["last_success"] = (arch[0].get("start") or arch[0].get("time") or "")[:19] or None
+    write_json(STATE, st)
+    timer(True)
+    return "ok", existing
+
+
+def timer(on):
+    if shutil.which("systemctl"):
+        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+        subprocess.run(["systemctl", "--user", "enable" if on else "disable", "--now", TIMER], capture_output=True)
+
+
+def stop_backups():
+    timer(False)
+    for p in (CONF, PASSFILE):
+        if os.path.exists(p):
+            os.remove(p)
+
+
+def running():
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(LOCK, "a") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(f, fcntl.LOCK_UN)
+            return False
+        except OSError:
+            return True
+
+
+def run_backup(auto=False):
+    """Eine Sicherung. Ergebnis: (ok, Meldung). Läuft nie doppelt (Sperrdatei)."""
+    conf = read_json(CONF, None)
+    if not conf:
+        return False, "not configured"
+    if auto and not conf.get("enabled", True):
+        return True, "paused"
+    os.makedirs(STATE_DIR, exist_ok=True)
+    lockf = open(LOCK, "a")
+    try:
+        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False, T["err_busy"]
+    st = read_json(STATE, {})
+    try:
+        repo = target(conf)
+        if not repo or not is_repo(repo):
+            st["connected"] = False
+            write_json(STATE, st)
+            if auto:
+                remind(st)
+                return True, "not connected"
+            return False, T["err_target"]
+        if mounted():
+            if auto:  # gerade wird ein älterer Stand angesehen: diese Stunde auslassen
+                return True, "browsing"
+            unmount_all()
+        st.update(connected=True, running=True, started=datetime.datetime.now().isoformat(timespec="seconds"))
+        write_json(STATE, st)
+        log(f"Sicherung startet ({'automatisch' if auto else 'von Hand'}) nach {repo}")
+        args = ["create", "--json", "--compression", "lz4", "--one-file-system", "--exclude-caches",
+                "--exclude-if-present", ".nobackup", "--checkpoint-interval", "600"]
+        if os.path.exists(EXCLUDES):
+            args += ["--exclude-from", exclude_file()]
+        args += [f"{repo}::{HOST}-{{now:%Y-%m-%dT%H:%M:%S}}", HOME]
+        r = borg(args, conf)
+        warn = r.returncode == 1
+        if r.returncode not in (0, 1):
+            err = errline(r)
+            log("borg create: " + r.stderr.strip()[-2000:])
+            msg = T["err_space"] if "No space left" in r.stderr else T["err_borg"].format(e=err)
+            st.update(running=False, error=msg)
+            write_json(STATE, st)
+            notify(T["n_failed"], msg, urgent=True)
+            return False, msg
+        if warn:
+            log("borg create (Warnungen): " + r.stderr.strip()[-2000:])
+        try:
+            info = json.loads(r.stdout)
+            stats = info["archive"]["stats"]
+            st["last_size"] = stats.get("original_size")
+            st["last_added"] = stats.get("deduplicated_size")
+            st["repo_size"] = info.get("cache", {}).get("stats", {}).get("unique_csize")
+        except (ValueError, KeyError, TypeError):
+            pass
+        p = borg(["prune", "--glob-archives", f"{HOST}-*"] + KEEP + [repo], conf)
+        if p.returncode not in (0, 1):
+            log("borg prune: " + p.stderr.strip()[-1000:])
+        if p.returncode in (0, 1):
+            c = borg(["compact", repo], conf)
+            if c.returncode not in (0, 1):
+                log("borg compact: " + c.stderr.strip()[-1000:])
+        first = not st.get("last_success")
+        st.update(running=False, last_success=datetime.datetime.now().isoformat(timespec="seconds"),
+                  warning=warn, reminded=None)
+        st.pop("error", None)
+        refresh_archives(conf, repo, st)
+        write_json(STATE, st)
+        log("Sicherung fertig" + (" (mit Warnungen)" if warn else ""))
+        if first and auto:
+            notify(T["n_first"], T["n_first_body"])
+        return True, T["ok_warn"] if warn else "ok"
+    except Exception as e:  # nie mit "running" hängen bleiben
+        log(f"Fehler: {e!r}")
+        st.update(running=False, error=T["err_borg"].format(e=e))
+        write_json(STATE, st)
+        return False, st["error"]
+    finally:
+        lockf.close()
+
+
+def exclude_file():
+    """exclude.txt enthält Pfade relativ zum Benutzerordner; Borg braucht sie absolut (ohne führenden Schrägstrich)."""
+    out = STATE_DIR + "/backup-exclude.txt"
+    base = HOME.strip("/")
+    with open(EXCLUDES) as src, open(out, "w") as dst:
+        for line in src:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                dst.write(f"sh:{base}/{line.lstrip('/')}\n")
+    return out
+
+
+def mounted():
+    return os.path.isdir(RUNTIME) and any(os.path.ismount(os.path.join(RUNTIME, n)) for n in os.listdir(RUNTIME))
+
+
+def remind(st):
+    """Erinnern, wenn die Platte seit über 7 Tagen nicht dran war (höchstens einmal am Tag)."""
+    last = st.get("last_success")
+    if not last:
+        return
+    days = (datetime.datetime.now() - datetime.datetime.fromisoformat(last)).days
+    today = datetime.date.today().isoformat()
+    if days >= 7 and st.get("reminded") != today:
+        st["reminded"] = today
+        write_json(STATE, st)
+        notify(T["n_remind"].format(days=days), T["n_remind_body"])
+
+
+def archives(conf, repo=None):
+    repo = repo or target(conf)
+    if not repo or not is_repo(repo):
+        return None
+    r = borg(["list", "--json", repo], conf, timeout=120)
+    if r.returncode != 0:
+        log("borg list: " + r.stderr.strip()[-1000:])
+        return None
+    try:
+        return sorted(json.loads(r.stdout).get("archives", []), key=lambda a: a.get("start") or a.get("time") or "",
+                      reverse=True)
+    except ValueError:
+        return None
+
+
+def refresh_archives(conf, repo, st):
+    arch = archives(conf, repo)
+    if arch is not None:
+        st["count"] = len(arch)
+        st["oldest"] = (arch[-1].get("start") or arch[-1].get("time")) if arch else None
+
+
+def mount_archive(conf, name):
+    """Stand einhängen und Pfad zum Benutzerordner darin zurückgeben."""
+    repo = target(conf)
+    if not repo:
+        return None, T["err_target"]
+    if running():
+        return None, T["err_busy"]
+    unmount_all()
+    mp = os.path.join(RUNTIME, name)
+    os.makedirs(mp, exist_ok=True)
+    r = borg(["mount", f"{repo}::{name}", mp], conf, timeout=300)
+    if r.returncode != 0:
+        return None, errline(r)
+    inner = os.path.join(mp, HOME.lstrip("/"))
+    return (inner if os.path.isdir(inner) else mp), None
+
+
+def unmount_all():
+    if not os.path.isdir(RUNTIME):
+        return
+    for name in os.listdir(RUNTIME):
+        mp = os.path.join(RUNTIME, name)
+        if os.path.ismount(mp):
+            subprocess.run(["borg", "umount", mp], capture_output=True, timeout=60)
+        try:
+            os.rmdir(mp)
+        except OSError:
+            pass
+
+
+# --- Oberfläche ---------------------------------------------------------------
+CSS = b"""
+window.rekindle { background: #FAF8F5; color: #1C1917; }
+window.rekindle.dark { background: #1C1917; color: #F5F5F4; }
+.hero { font-size: 24pt; font-weight: 700; }
+.subtitle { font-size: 12pt; opacity: 0.72; }
+.note { font-size: 10pt; opacity: 0.6; }
+.section { font-weight: 700; font-size: 12pt; margin-top: 6px; }
+.choice { padding: 14px 16px; border-radius: 14px; border: 2px solid alpha(currentColor, 0.12); background: alpha(currentColor, 0.03); }
+.choice:checked { border-color: #EA580C; background: alpha(#EA580C, 0.08); }
+.card { padding: 14px 16px; border-radius: 14px; background: alpha(currentColor, 0.05); }
+.card-title { font-weight: 700; font-size: 12pt; }
+.value { font-size: 12pt; }
+button.primary { background: #EA580C; color: white; font-weight: 700; padding: 8px 22px; border-radius: 10px; }
+button.primary:disabled { opacity: 0.5; }
+.status-ok { color: #16A34A; }
+.status-err { color: #DC2626; }
+"""
+
+
+def gui():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+
+    def label(text, *classes, wrap=True, xalign=0.0):
+        w = Gtk.Label(label=text, xalign=xalign, wrap=wrap)
+        w.set_wrap_mode(2)
+        for c in classes:
+            w.add_css_class(c)
+        return w
+
+    def bg(work, done):
+        """work() im Hintergrund, done(Ergebnis) danach im GTK-Thread."""
+        def run():
+            res = work()
+            GLib.idle_add(lambda: done(res) and False)
+        threading.Thread(target=run, daemon=True).start()
+
+    class Window(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title=T["title"])
+            self.add_css_class("rekindle")
+            if Gtk.Settings.get_default().get_property("gtk-application-prefer-dark-theme"):
+                self.add_css_class("dark")
+            self.set_default_size(720, 700)
+            self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+            self.set_child(self.stack)
+            self.selected = None
+            self.folder = None
+            self.disk_sig = None
+            self.stack.add_named(self.build_setup(), "setup")
+            self.stack.add_named(self.build_status(), "status")
+            self.stack.add_named(self.build_browse(), "browse")
+            self.show_page("status" if read_json(CONF, None) else "setup")
+            GLib.timeout_add_seconds(2, self.tick)
+            self.connect("close-request", lambda *_: (unmount_all(), False)[1])
+
+        def page(self, title, sub=None):
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_start=40, margin_end=40,
+                          margin_top=32, margin_bottom=24)
+            head = Gtk.Box(spacing=16)
+            if os.path.exists(ICON):
+                head.append(Gtk.Image(file=ICON, pixel_size=56, valign=Gtk.Align.START))
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+            txt.append(label(title, "hero"))
+            if sub:
+                txt.append(label(sub, "subtitle"))
+            head.append(txt)
+            box.append(head)
+            return box
+
+        def show_page(self, name):
+            if name == "setup":
+                self.disk_sig = None
+                self.refresh_disks()
+                self.cancel_btn.set_visible(bool(read_json(CONF, None)))
+            elif name == "status":
+                self.refresh_status()
+            self.stack.set_visible_child_name(name)
+
+        def tick(self):
+            page = self.stack.get_visible_child_name()
+            if page == "setup" and not self.busy:
+                self.refresh_disks()
+            elif page == "status":
+                self.refresh_status()
+            return True
+
+        # --- Einrichtung ---------------------------------------------------------
+        def build_setup(self):
+            self.busy = False
+            box = self.page(T["title"], T["intro"])
+            box.append(label(T["choose"], "section"))
+            self.disk_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.append(Gtk.ScrolledWindow(child=self.disk_box, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                          min_content_height=140))
+            fb = Gtk.Button(label=T["folder"], halign=Gtk.Align.START)
+            fb.connect("clicked", self.on_folder)
+            box.append(fb)
+            self.encrypt = Gtk.CheckButton(label=T["encrypt"], margin_top=6)
+            box.append(self.encrypt)
+            self.pw_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, visible=False)
+            row = Gtk.Box(spacing=10, homogeneous=True)
+            self.pw1 = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text=T["password"])
+            self.pw2 = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text=T["repeat"])
+            row.append(self.pw1)
+            row.append(self.pw2)
+            self.pw_box.append(row)
+            self.pw_box.append(label(T["pw_note"], "note"))
+            box.append(self.pw_box)
+            self.encrypt.connect("toggled", lambda b: (self.pw_box.set_visible(b.get_active()), self.validate()))
+            for e in (self.pw1, self.pw2):
+                e.connect("changed", lambda *_: self.validate())
+            self.setup_msg = label("", "note")
+            box.append(self.setup_msg)
+            bar = Gtk.Box(spacing=10, halign=Gtk.Align.END)
+            self.cancel_btn = Gtk.Button(label=T["cancel"])
+            self.cancel_btn.connect("clicked", lambda *_: self.show_page("status"))
+            bar.append(self.cancel_btn)
+            self.spinner = Gtk.Spinner()
+            bar.append(self.spinner)
+            self.use_btn = Gtk.Button(label=T["use"], sensitive=False)
+            self.use_btn.add_css_class("primary")
+            self.use_btn.connect("clicked", self.on_use)
+            bar.append(self.use_btn)
+            box.append(bar)
+            self.need_pw = False
+            return box
+
+        def refresh_disks(self):
+            found = disks()
+            sig = json.dumps([(d["uuid"], d["free"], d["mountpoint"]) for d in found] + [self.folder])
+            if sig == self.disk_sig:
+                return
+            self.disk_sig = sig
+            while (c := self.disk_box.get_first_child()):
+                self.disk_box.remove(c)
+            group = None
+            items = [dict(d, kind="disk") for d in found]
+            if self.folder:
+                items.insert(0, {"kind": "folder", "path": self.folder, "name": os.path.basename(self.folder) or self.folder,
+                                 "usable": True, "external": True})
+            if not items:
+                self.disk_box.append(label(T["no_disks"], "note"))
+            keys = [self.key(i) for i in items if i["usable"]]
+            if self.selected and self.key(self.selected) not in keys:
+                self.selected = None
+            for item in items:
+                inner = Gtk.Box(spacing=14)
+                icon = "folder-remote" if item["kind"] == "folder" else \
+                    "drive-removable-media" if item["external"] else "drive-harddisk"
+                inner.append(Gtk.Image(icon_name=icon, pixel_size=40))
+                txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+                txt.append(label(item["name"] or "?", "card-title"))
+                if item["kind"] == "folder":
+                    sub = item["path"]
+                elif not item["usable"]:
+                    sub = T["mac_disk"]
+                elif item["free"] is not None:
+                    sub = T["free"].format(free=human(item["free"]), size=human(item["size"]))
+                else:
+                    sub = human(item["size"]) + " · " + item["fstype"]
+                txt.append(label(sub, "note"))
+                inner.append(txt)
+                b = Gtk.ToggleButton(child=inner, sensitive=item["usable"])
+                b.add_css_class("choice")
+                if group:
+                    b.set_group(group)
+                group = group or b
+                if self.selected and self.key(self.selected) == self.key(item):
+                    b.set_active(True)
+                b.connect("toggled", lambda btn, it=item: btn.get_active() and self.select(it))
+                self.disk_box.append(b)
+            if not self.selected and len(keys) == 1:  # nur eine Platte: gleich auswählen
+                c = self.disk_box.get_first_child()
+                while c and not c.get_sensitive():
+                    c = c.get_next_sibling()
+                if c:
+                    c.set_active(True)
+            self.validate()
+
+        @staticmethod
+        def key(item):
+            return item.get("uuid") or item.get("path")
+
+        def select(self, item):
+            self.selected = item
+            self.need_pw = False
+            self.setup_msg.set_label("")
+            self.validate()
+
+        def on_folder(self, *_):
+            dlg = Gtk.FileDialog(title=T["folder_title"], modal=True)
+
+            def done(d, res):
+                try:
+                    f = d.select_folder_finish(res)
+                except GLib.Error:
+                    return
+                if f and f.get_path():
+                    self.folder = f.get_path()
+                    self.selected = {"kind": "folder", "path": self.folder}
+                    self.refresh_disks()
+            dlg.select_folder(self, None, done)
+
+        def password(self):
+            return self.pw1.get_text() if (self.encrypt.get_active() or self.need_pw) else None
+
+        def validate(self):
+            ok = bool(self.selected) and not self.busy
+            msg = ""
+            if ok and self.encrypt.get_active() and not self.need_pw:
+                p1, p2 = self.pw1.get_text(), self.pw2.get_text()
+                if len(p1) < 6:
+                    ok, msg = False, (T["pw_short"] if p1 else "")
+                elif p1 != p2:
+                    ok, msg = False, (T["pw_mismatch"] if p2 else "")
+            elif ok and self.need_pw:
+                ok = bool(self.pw1.get_text())
+            if msg or not self.need_pw:
+                self.setup_msg.set_label(msg)
+                self.setup_msg.remove_css_class("status-err")
+                if msg:
+                    self.setup_msg.add_css_class("status-err")
+            self.use_btn.set_sensitive(ok)
+
+        def on_use(self, *_):
+            it = self.selected
+            conf = {"kind": "folder", "path": it["path"], "name": os.path.basename(it["path"]) or it["path"]} \
+                if it["kind"] == "folder" else {"kind": "disk", "uuid": it["uuid"], "name": it["name"]}
+            pw = self.password()
+            self.busy = True
+            self.use_btn.set_sensitive(False)
+            self.spinner.start()
+            self.setup_msg.set_label(T["preparing"])
+            self.setup_msg.remove_css_class("status-err")
+            bg(lambda: setup(conf, pw), self.setup_done)
+
+        def setup_done(self, res):
+            code, info = res
+            self.busy = False
+            self.spinner.stop()
+            if code == "ok":
+                self.pw1.set_text("")
+                self.pw2.set_text("")
+                self.need_pw = False
+                self.show_page("status")
+                self.backup_now(note=T["existing"] if info else None)
+                return
+            if code == "need_pw":
+                self.need_pw = True
+                self.encrypt.set_active(False)
+                self.pw_box.set_visible(True)
+                self.pw2.set_visible(False)
+                self.setup_msg.set_label(T["need_pw"])
+                self.setup_msg.remove_css_class("status-err")
+                self.pw1.grab_focus()
+            else:
+                self.setup_msg.set_label(T["wrong_pw"] if code == "wrong_pw" else info)
+                self.setup_msg.add_css_class("status-err")
+            self.validate()
+
+        # --- Status --------------------------------------------------------------
+        def build_status(self):
+            box = self.page(T["title"])
+            self.status_title = box.get_first_child().get_last_child().get_first_child()
+            self.auto_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+            row = Gtk.Box(spacing=12)
+            row.add_css_class("card")
+            row.append(label(T["auto"], "card-title", wrap=True))
+            row.get_first_child().set_hexpand(True)
+            row.append(self.auto_switch)
+            box.append(row)
+            self.auto_switch.connect("state-set", self.on_auto)
+            grid = Gtk.Grid(column_spacing=24, row_spacing=10, margin_top=6)
+            grid.add_css_class("card")
+            self.values = {}
+            for i, k in enumerate(("disk", "last", "oldest", "count")):
+                grid.attach(label(T[k], "note"), 0, i, 1, 1)
+                v = label("", "value")
+                v.set_hexpand(True)
+                grid.attach(v, 1, i, 1, 1)
+                self.values[k] = v
+            box.append(grid)
+            self.status_msg = label("", "note")
+            box.append(self.status_msg)
+            box.append(Gtk.Box(vexpand=True))
+            bar = Gtk.Box(spacing=10)
+            self.now_btn = Gtk.Button(label=T["now"])
+            self.now_btn.add_css_class("primary")
+            self.now_btn.connect("clicked", lambda *_: self.backup_now())
+            self.browse_btn = Gtk.Button(label=T["browse"])
+            self.browse_btn.connect("clicked", lambda *_: self.open_browse())
+            bar.append(self.now_btn)
+            bar.append(self.browse_btn)
+            bar.append(Gtk.Box(hexpand=True))
+            ch = Gtk.Button(label=T["change"])
+            ch.connect("clicked", lambda *_: self.show_page("setup"))
+            stop = Gtk.Button(label=T["stop"], tooltip_text=T["stop_note"])
+            stop.connect("clicked", self.on_stop)
+            bar.append(ch)
+            bar.append(stop)
+            box.append(bar)
+            self.manual = False
+            return box
+
+        def refresh_status(self):
+            conf = read_json(CONF, None)
+            if not conf:
+                return
+            st = read_json(STATE, {})
+            busy = self.manual or running()
+            enabled = conf.get("enabled", True)
+            self.status_title.set_label(T["on"] if enabled else T["off"])
+            self.auto_switch.handler_block_by_func(self.on_auto)
+            self.auto_switch.set_active(enabled)
+            self.auto_switch.handler_unblock_by_func(self.on_auto)
+            name = conf.get("name") or conf.get("path") or "?"
+            connected = target(conf, mount=False) is not None or (conf.get("kind") == "disk" and
+                                                                   any(d["uuid"] == conf.get("uuid") for d in disks()))
+            self.values["disk"].set_label(name + ("" if connected else " – " + T["not_connected"]))
+            self.values["last"].set_label(T["running"] if busy else when(st.get("last_success")))
+            self.values["oldest"].set_label(when(st.get("oldest")) if st.get("oldest") else "–")
+            self.values["count"].set_label(str(st.get("count", "–")))
+            self.now_btn.set_sensitive(not busy and connected)
+            self.browse_btn.set_sensitive(connected and bool(st.get("count")))
+            if not self.manual:
+                err = st.get("error")
+                self.status_msg.set_label(err or (T["ok_warn"] if st.get("warning") else self.status_msg.get_label()
+                                                  if self.status_msg.has_css_class("keep") else ""))
+                (self.status_msg.add_css_class if err else self.status_msg.remove_css_class)("status-err")
+
+        def backup_now(self, note=None):
+            self.manual = True
+            self.status_msg.set_label(note or "")
+            self.status_msg.remove_css_class("status-err")
+            (self.status_msg.add_css_class if note else self.status_msg.remove_css_class)("keep")
+            self.refresh_status()
+            bg(lambda: run_backup(auto=False), self.backup_done)
+
+        def backup_done(self, res):
+            ok, msg = res
+            self.manual = False
+            self.status_msg.remove_css_class("keep")
+            self.status_msg.set_label("" if ok and msg == "ok" else msg)
+            (self.status_msg.remove_css_class if ok else self.status_msg.add_css_class)("status-err")
+            self.refresh_status()
+
+        def on_auto(self, sw, state):
+            conf = read_json(CONF, None)
+            if conf:
+                conf["enabled"] = state
+                write_json(CONF, conf)
+                timer(state)
+            self.refresh_status()
+            return False
+
+        def on_stop(self, *_):
+            stop_backups()
+            self.selected = None
+            self.show_page("setup")
+
+        # --- Ältere Stände -------------------------------------------------------
+        def build_browse(self):
+            box = self.page(T["browse_title"], T["browse_sub"])
+            self.arch_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+            self.arch_list.add_css_class("boxed-list")
+            box.append(Gtk.ScrolledWindow(child=self.arch_list, vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER))
+            self.browse_msg = label("", "note")
+            box.append(self.browse_msg)
+            back = Gtk.Button(label=T["back"], halign=Gtk.Align.START)
+            back.connect("clicked", lambda *_: self.show_page("status"))
+            box.append(back)
+            return box
+
+        def open_browse(self):
+            while (c := self.arch_list.get_first_child()):
+                self.arch_list.remove(c)
+            self.browse_msg.set_label(T["loading"])
+            self.browse_msg.remove_css_class("status-err")
+            self.show_page("browse")
+            conf = read_json(CONF, {})
+            bg(lambda: archives(conf), self.fill_browse)
+
+        def fill_browse(self, arch):
+            if arch is None:
+                self.browse_msg.set_label(T["err_target"])
+                self.browse_msg.add_css_class("status-err")
+                return
+            self.browse_msg.set_label("")
+            for a in arch:
+                row = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
+                row.append(Gtk.Image(icon_name="document-open-recent", pixel_size=24))
+                row.append(label(when(a.get("start") or a.get("time")), "value"))
+                row.get_last_child().set_hexpand(True)
+                b = Gtk.Button(label=T["open"])
+                b.connect("clicked", lambda btn, n=a["name"]: self.open_archive(btn, n))
+                row.append(b)
+                self.arch_list.append(row)
+
+        def open_archive(self, btn, name):
+            btn.set_sensitive(False)
+            self.browse_msg.set_label(T["loading"])
+            self.browse_msg.remove_css_class("status-err")
+            conf = read_json(CONF, {})
+
+            def done(res):
+                path, err = res
+                btn.set_sensitive(True)
+                if err:
+                    self.browse_msg.set_label(err)
+                    self.browse_msg.add_css_class("status-err")
+                    return
+                self.browse_msg.set_label("")
+                Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(path).get_uri(), None)
+            bg(lambda: mount_archive(conf, name), done)
+
+    app = Gtk.Application(application_id="org.rekindle.Backup")
+
+    def activate(a):
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = a.get_active_window() or Window(a)
+        if os.environ.get("REKINDLE_BACKUP_PAGE"):
+            page = os.environ["REKINDLE_BACKUP_PAGE"]
+            win.open_browse() if page == "browse" else win.show_page(page)
+        win.present()
+
+    app.connect("activate", activate)
+    return app.run([sys.argv[0]])
+
+
+def main():
+    args = sys.argv[1:]
+    if "--run" in args:
+        ok, msg = run_backup(auto="--auto" in args)
+        print(msg)
+        return 0 if ok else 1
+    if "--status" in args:
+        print(json.dumps({"config": read_json(CONF, None), "state": read_json(STATE, {}), "running": running()}, indent=1))
+        return 0
+    if "--setup-folder" in args:  # für Skripte und Tests: rekindle-backup --setup-folder PFAD [--password PW]
+        path = args[args.index("--setup-folder") + 1]
+        pw = args[args.index("--password") + 1] if "--password" in args else None
+        code, info = setup({"kind": "folder", "path": path, "name": os.path.basename(path)}, pw)
+        print(code, info or "")
+        return 0 if code == "ok" else 1
+    if "--list" in args:
+        arch = archives(read_json(CONF, {}))
+        for a in arch or []:
+            print(a["name"])
+        return 0 if arch is not None else 1
+    if "--mount" in args:
+        path, err = mount_archive(read_json(CONF, {}), args[args.index("--mount") + 1])
+        print(path or err)
+        return 0 if path else 1
+    if "--unmount" in args:
+        unmount_all()
+        return 0
+    if "--disks" in args:
+        print(json.dumps(disks(), indent=1))
+        return 0
+    return gui()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

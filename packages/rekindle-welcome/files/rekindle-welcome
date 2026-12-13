@@ -17,6 +17,9 @@ DONE = os.path.join(CONF_DIR, "welcome-done")
 LOGO = "/usr/share/rekindle/logo/rekindle-logo.svg"
 LOGO_DARK = "/usr/share/rekindle/logo/rekindle-logo-dark.svg"
 CRAFT = "/usr/share/applications/ai.storyteller.artcraft-launcher.desktop"
+BACKUP = "/usr/bin/rekindle-backup"
+BACKUP_ICON = "/usr/share/rekindle/backup/rekindle-backup.svg"
+BACKUP_CONF = os.path.join(CONF_DIR, "backup.json")
 
 EXTRAS = [  # (Gruppe, Flatpak-ID, Symbol, Name, Text-Schlüssel)
     ("g_browser", "org.mozilla.firefox", "firefox", "Firefox", "x_firefox"),
@@ -57,6 +60,13 @@ TEXT = {
         "x_jitsi": "Video call via link, no account needed", "x_thunderbird": "Email and calendar",
         "x_libreoffice": "Office, compatible with Word and Excel", "x_vlc": "Plays every video",
         "x_steam": "Games", "x_bottles": "Run Windows programs", "x_retroarch": "Classic console games",
+        "backup": "Backups",
+        "backup_sub": "Connect a USB disk and Rekindle backs up your files every hour. If something gets lost, "
+                      "you can open an older version and take the file back.",
+        "backup_card": "Automatic backups", "backup_card_sub": "Choose a disk once, everything else happens by itself. "
+                       "Optionally encrypted with a password.",
+        "backup_open": "Set Up Backups", "backup_on": "✓ Backups are on",
+        "backup_note": "You can do this later too: Apps → Backups.",
         "tips": "Good to Know",
         "t_search": "Search", "t_search_sub": "Apps, files and more",
         "t_switch": "Switch apps", "t_switch_sub": "Hold ⌘, press Tab repeatedly",
@@ -93,6 +103,13 @@ TEXT = {
         "x_jitsi": "Videoanruf per Link, ohne Konto", "x_thunderbird": "E-Mail und Kalender",
         "x_libreoffice": "Office, kompatibel mit Word und Excel", "x_vlc": "Spielt jedes Video ab",
         "x_steam": "Spiele", "x_bottles": "Windows-Programme ausführen", "x_retroarch": "Klassische Konsolenspiele",
+        "backup": "Datensicherung",
+        "backup_sub": "Schließ eine USB-Platte an, und Rekindle sichert deine Dateien jede Stunde. Geht etwas verloren, "
+                      "öffnest du einen älteren Stand und holst die Datei zurück.",
+        "backup_card": "Automatische Datensicherung", "backup_card_sub": "Einmal die Platte wählen, der Rest passiert von selbst. "
+                       "Auf Wunsch mit Passwort verschlüsselt.",
+        "backup_open": "Datensicherung einrichten", "backup_on": "✓ Datensicherung ist an",
+        "backup_note": "Das geht auch später: Apps → Datensicherung.",
         "tips": "Gut zu wissen",
         "t_search": "Suchen", "t_search_sub": "Apps, Dateien und mehr",
         "t_switch": "Apps wechseln", "t_switch_sub": "⌘ halten, mehrmals Tab drücken",
@@ -174,7 +191,10 @@ class Welcome(Gtk.ApplicationWindow):
         self.set_child(root)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vexpand=True)
         root.append(self.stack)
-        self.pages = [self.page_hello(), self.page_keys(), self.page_apps(), self.page_tips(), self.page_ready()]
+        self.pages = [self.page_hello(), self.page_keys(), self.page_apps()]
+        if os.path.exists(BACKUP):
+            self.pages.append(self.page_backup())
+        self.pages += [self.page_tips(), self.page_ready()]
         for i, p in enumerate(self.pages):
             self.stack.add_named(p, str(i))
 
@@ -283,6 +303,32 @@ class Welcome(Gtk.ApplicationWindow):
         box.append(self.install_btn)
         threading.Thread(target=self.check_installed, daemon=True).start()
         return box
+
+    def page_backup(self):
+        box = self.page(T["backup"], T["backup_sub"])
+        card = Gtk.Box(spacing=14, margin_top=10)
+        card.add_css_class("card")
+        if os.path.exists(BACKUP_ICON):
+            card.append(Gtk.Image(file=BACKUP_ICON, pixel_size=56))
+        txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+        txt.append(label(T["backup_card"], "card-title"))
+        self.backup_status = label(T["backup_card_sub"])
+        txt.append(self.backup_status)
+        card.append(txt)
+        self.backup_btn = Gtk.Button(label=T["backup_open"], valign=Gtk.Align.CENTER)
+        self.backup_btn.connect("clicked", lambda *_: self.launch("rekindle-backup"))
+        card.append(self.backup_btn)
+        box.append(card)
+        box.append(label(T["backup_note"], "note"))
+        GLib.timeout_add_seconds(2, self.check_backup)
+        self.check_backup()
+        return box
+
+    def check_backup(self):
+        if os.path.exists(BACKUP_CONF):
+            self.backup_status.set_label(T["backup_on"])
+            self.backup_status.add_css_class("status-ok")
+        return True
 
     def page_tips(self):
         self.tips_box = self.page(T["tips"])

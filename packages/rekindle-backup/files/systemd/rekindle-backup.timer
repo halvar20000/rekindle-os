@@ -1,0 +1,11 @@
+[Unit]
+Description=Rekindle: stündliche Datensicherung
+
+[Timer]
+OnStartupSec=5min
+OnUnitActiveSec=1h
+RandomizedDelaySec=2min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

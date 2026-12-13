@@ -1,0 +1,9 @@
+[Unit]
+Description=Rekindle: Datensicherung des Benutzerordners
+ConditionPathExists=%h/.config/rekindle/backup.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rekindle-backup --run --auto
+Nice=10
+IOSchedulingClass=idle
