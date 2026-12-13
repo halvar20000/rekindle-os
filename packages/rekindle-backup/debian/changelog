@@ -1,0 +1,8 @@
+rekindle-backup (0.1) unstable; urgency=medium
+
+  * Erste Fassung: Sicherungsplatte oder Netzwerkordner mit einem Klick
+    einrichten, stündliche Sicherung per systemd-Benutzer-Timer (BorgBackup,
+    optional verschlüsselt), ältere Stände im Dateimanager öffnen,
+    Erinnerung nach 7 Tagen ohne Sicherung.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Sun, 13 Dec 2026 16:00:00 +0100

@@ -1,0 +1,6 @@
+files/rekindle-backup usr/bin/
+files/rekindle-backup.desktop usr/share/applications/
+files/rekindle-backup.svg usr/share/rekindle/backup/
+files/exclude.txt usr/share/rekindle/backup/
+files/systemd/rekindle-backup.service usr/lib/systemd/user/
+files/systemd/rekindle-backup.timer usr/lib/systemd/user/

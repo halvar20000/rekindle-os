@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Backups
+Name[de]=Datensicherung
+Comment=Back up your files automatically and restore older versions
+Comment[de]=Dateien automatisch sichern und ältere Stände zurückholen
+Exec=rekindle-backup
+Icon=/usr/share/rekindle/backup/rekindle-backup.svg
+Terminal=false
+Categories=Settings;System;Utility;
+Keywords=backup;restore;versions;history;snapshot;borg;
+Keywords[de]=Sicherung;Backup;Wiederherstellen;Versionen;Verlauf;borg;
+StartupNotify=true
