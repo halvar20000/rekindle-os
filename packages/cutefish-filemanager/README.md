@@ -44,6 +44,18 @@ Löschen des Alias löscht nur den Link. Files und Schreibtisch zeigen ihn mit k
   viele SMB-Freigaben und die Nextcloud-Synchronisierung nein, dort gehen Tags beim Kopieren verloren). macOS-
   Finder-Tags von HFS+/APFS werden nicht gelesen. Ein Alias zeigt die Tags seines Originals.
 
+**Zuletzt benutzt** (`rekindle-recents.patch`)
+
+- Erste Zeile der Seitenleiste, fest über den Favoriten (nicht verschieb- oder entfernbar).
+- Zeigt die zuletzt geöffneten Dateien aus `~/.local/share/recently-used.xbel` (das schreiben GTK- und Qt-Programme
+  wie LibreOffice, Firefox, GIMP; ab jetzt auch Files selbst, wenn es eine Datei öffnet) und alle in den letzten
+  30 Tagen geänderten Dateien im Benutzerordner (nur oberste Ebene) und in Schreibtisch, Dokumente, Downloads,
+  Bilder, Musik, Videos (bis 4 Ordner tief). Versteckte Dateien nicht, höchstens 300, zuletzt benutzte zuerst.
+- Verhält sich wie Suchergebnisse: „Im Ordner zeigen“, keine neuen Ordner hier. Die Reihenfolge bleibt die
+  Benutzungsreihenfolge; das Sortieren-Menü wirkt in dieser Ansicht nicht.
+- Grenze: Programme, die nichts in die Datei schreiben (viele Cutefish-Apps, wenn sie nicht über Files geöffnet
+  wurden), tauchen nur auf, wenn die Datei geändert wurde.
+
 Wie das Ziehen die Tasten erfährt: Sind sie beim Start des Ziehens gedrückt, sieht Files sie selbst und markiert
 den Zug (Typ `application/x-rekindle-alias`). Während des Ziehens bekommt nur der Compositor die Tasten mit; ab
 `cutefish-compositor` +rekindle9 (`rekindle-drag-alias.patch`) meldet er sie als Wayland-Aktion „ask“, und Files
@@ -71,7 +83,7 @@ tools/cutefish-source-from-git.sh cutefish-filemanager ~/rekindle-build/src-file
 tools/cutefish-source-from-git.sh cutefish-compositor  ~/rekindle-build/src-compositor
 sudo bash packages/cutefish-filemanager/build.sh ~/rekindle-build/src-filemanager ~/rekindle-build/filemanager
 sudo bash packages/cutefish-compositor/build.sh  ~/rekindle-build/src-compositor  ~/rekindle-build/compositor
-sudo apt install -y ~/rekindle-build/filemanager/cutefish-filemanager_*rekindle4_amd64.deb \
+sudo apt install -y ~/rekindle-build/filemanager/cutefish-filemanager_*rekindle5_amd64.deb \
                     ~/rekindle-build/compositor/cutefish-compositor_*rekindle9_amd64.deb
 ```
 
@@ -79,7 +91,7 @@ Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekind
 
 ## Test auf dem Mac
 
-1. `cutefish-compositor` (+rekindle9) und `cutefish-filemanager` (+rekindle4) installieren, ab- und wieder anmelden.
+1. `cutefish-compositor` (+rekindle9) und `cutefish-filemanager` (+rekindle5) installieren, ab- und wieder anmelden.
 2. In Files einen Ordner rechtsklicken → **Alias erstellen** → „Ordner Alias“ erscheint, ausgewählt, mit Pfeil.
 3. Den Alias auf den Schreibtisch ziehen (normal = bewegen), doppelklicken → das Original öffnet sich.
 4. ⌥⌘ drücken und halten, dann eine Datei aus Files auf den Schreibtisch ziehen → Alias mit gleichem Namen, Original bleibt.
@@ -97,3 +109,6 @@ Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekind
 16. Eine Datei auf „Grün“ in der Seitenleiste ziehen → grüner Punkt.
 17. **Alle Tags entfernen** → Punkte weg; in der Tag-Ansicht verschwindet die Datei.
 18. `getfattr -n user.xdg.tags Datei` zeigt z. B. `user.xdg.tags="Red,Blue"`.
+19. Seitenleiste ganz oben → **Zuletzt benutzt**: kürzlich geänderte Dateien, die neueste oben.
+20. In Files eine ältere Datei doppelklicken, dann wieder **Zuletzt benutzt** → sie steht jetzt ganz oben.
+21. Versuch, „Zuletzt benutzt“ in der Seitenleiste zu verschieben oder per Rechtsklick zu entfernen → geht nicht.
