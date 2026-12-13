@@ -1,0 +1,1424 @@
+Description: Farbige Tags wie im Finder (user.xdg.tags)
+ Sieben Farb-Tags (Rot … Grau) als erweitertes Attribut user.xdg.tags, kommagetrennt wie bei
+ KDE/Dolphin; andere Tags im Attribut bleiben erhalten. Farbpunkte hinter dem Namen in der Liste
+ und vor dem Namen in der Symbolansicht und auf dem Schreibtisch. Kontextmenü „Tags“ und
+ Tag-Knopf in der Werkzeugleiste (an/aus je Farbe, „Alle Tags entfernen“). Seitenleiste mit
+ Abschnitt „Tags“: Klick zeigt alle Dateien mit dem Tag im Benutzerordner (tags:///Farbe, wie
+ Suchergebnisse), Dateien auf einen Tag ziehen vergibt ihn. Deutsch und Französisch im Patch.
+Author: Rekindle OS
+Forwarded: no
+Last-Update: 2026-12-13
+---
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9e66bc4..ef96cbf 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -115,6 +115,7 @@ add_library(fm-core STATIC
+     src/core/preferences.cpp
+     src/core/previewkeys.cpp
+     src/core/standardfolders.cpp
++    src/core/tags.cpp
+     src/core/mounts.cpp
+     src/core/permissions.cpp
+     src/core/thumbnails.cpp
+diff --git a/po/cutefish-filemanager.pot b/po/cutefish-filemanager.pot
+index 714cc64..6288038 100644
+--- a/po/cutefish-filemanager.pot
++++ b/po/cutefish-filemanager.pot
+@@ -1063,6 +1063,46 @@ msgstr ""
+ msgid "This folder can’t be changed, so the alias is on the desktop."
+ msgstr ""
+ 
++#: src/model/places.cpp
++msgid "Tags"
++msgstr ""
++
++#: src/core/tags.cpp
++msgid "Red"
++msgstr ""
++
++#: src/core/tags.cpp
++msgid "Orange"
++msgstr ""
++
++#: src/core/tags.cpp
++msgid "Yellow"
++msgstr ""
++
++#: src/core/tags.cpp
++msgid "Green"
++msgstr ""
++
++#: src/core/tags.cpp
++msgid "Blue"
++msgstr ""
++
++#: src/core/tags.cpp
++msgid "Purple"
++msgstr ""
++
++#: src/core/tags.cpp
++msgid "Gray"
++msgstr ""
++
++#: src/views/foldermenu.cpp
++msgid "Remove All Tags"
++msgstr ""
++
++#: src/model/foldermodel.cpp
++msgid "Tags can’t be changed on this volume."
++msgstr ""
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr ""
+diff --git a/po/de.po b/po/de.po
+index 51638a5..56450cb 100644
+--- a/po/de.po
++++ b/po/de.po
+@@ -1062,6 +1062,46 @@ msgstr "Hier kann kein Alias erstellt werden."
+ msgid "This folder can’t be changed, so the alias is on the desktop."
+ msgstr "Dieser Ordner kann nicht geändert werden, daher liegt der Alias auf dem Schreibtisch."
+ 
++#: src/model/places.cpp
++msgid "Tags"
++msgstr "Tags"
++
++#: src/core/tags.cpp
++msgid "Red"
++msgstr "Rot"
++
++#: src/core/tags.cpp
++msgid "Orange"
++msgstr "Orange"
++
++#: src/core/tags.cpp
++msgid "Yellow"
++msgstr "Gelb"
++
++#: src/core/tags.cpp
++msgid "Green"
++msgstr "Grün"
++
++#: src/core/tags.cpp
++msgid "Blue"
++msgstr "Blau"
++
++#: src/core/tags.cpp
++msgid "Purple"
++msgstr "Violett"
++
++#: src/core/tags.cpp
++msgid "Gray"
++msgstr "Grau"
++
++#: src/views/foldermenu.cpp
++msgid "Remove All Tags"
++msgstr "Alle Tags entfernen"
++
++#: src/model/foldermodel.cpp
++msgid "Tags can’t be changed on this volume."
++msgstr "Auf diesem Volume lassen sich keine Tags ändern."
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr "Versteckte Dateien ausblenden"
+diff --git a/po/fr.po b/po/fr.po
+index 596e734..97fb2f7 100644
+--- a/po/fr.po
++++ b/po/fr.po
+@@ -1062,6 +1062,46 @@ msgstr "Impossible de créer un alias ici."
+ msgid "This folder can’t be changed, so the alias is on the desktop."
+ msgstr "Ce dossier ne peut pas être modifié, l’alias a donc été placé sur le bureau."
+ 
++#: src/model/places.cpp
++msgid "Tags"
++msgstr "Tags"
++
++#: src/core/tags.cpp
++msgid "Red"
++msgstr "Rouge"
++
++#: src/core/tags.cpp
++msgid "Orange"
++msgstr "Orange"
++
++#: src/core/tags.cpp
++msgid "Yellow"
++msgstr "Jaune"
++
++#: src/core/tags.cpp
++msgid "Green"
++msgstr "Vert"
++
++#: src/core/tags.cpp
++msgid "Blue"
++msgstr "Bleu"
++
++#: src/core/tags.cpp
++msgid "Purple"
++msgstr "Violet"
++
++#: src/core/tags.cpp
++msgid "Gray"
++msgstr "Gris"
++
++#: src/views/foldermenu.cpp
++msgid "Remove All Tags"
++msgstr "Supprimer tous les tags"
++
++#: src/model/foldermodel.cpp
++msgid "Tags can’t be changed on this volume."
++msgstr "Impossible de modifier les tags sur ce volume."
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr "Masquer les fichiers cachés"
+diff --git a/src/core/fileitem.cpp b/src/core/fileitem.cpp
+index ed44635..ebb97b6 100644
+--- a/src/core/fileitem.cpp
++++ b/src/core/fileitem.cpp
+@@ -13,7 +13,7 @@ bool FileItem::sameMetadata(const FileItem& other) const
+     return url == other.url && text() == other.text() && sameStat(other) && isHidden == other.isHidden
+             && isWritable == other.isWritable && mimeType == other.mimeType && iconName == other.iconName
+             && targetUrl == other.targetUrl && typeDescription == other.typeDescription
+-            && originalPath == other.originalPath && deletionTime == other.deletionTime;
++            && originalPath == other.originalPath && deletionTime == other.deletionTime && tags == other.tags;
+ }
+ 
+ std::string formatSize(uint64_t bytes)
+diff --git a/src/core/fileitem.h b/src/core/fileitem.h
+index 00f8082..478cedb 100644
+--- a/src/core/fileitem.h
++++ b/src/core/fileitem.h
+@@ -48,6 +48,8 @@ struct FileItem
+     bool isLink = false;
+     bool isHidden = false;
+     bool isWritable = false;
++    // Rekindle: the colour tags of user.xdg.tags, bit i for tags::at(i).
++    uint8_t tags = 0;
+ 
+     const std::string& text() const { return displayName.empty() ? name : displayName; }
+     bool isDesktopFile() const { return name.ends_with(".desktop"); }
+diff --git a/src/core/lister.cpp b/src/core/lister.cpp
+index 28e2567..5fb8383 100644
+--- a/src/core/lister.cpp
++++ b/src/core/lister.cpp
+@@ -4,6 +4,7 @@
+ #include "core/lister.h"
+ #include "core/config.h"
+ #include "core/standardfolders.h"
++#include "core/tags.h"
+ 
+ #include "base/application_bundle.h"
+ #include "base/desktop_entry.h"
+@@ -59,6 +60,8 @@ FileItem DirectoryLister::snapshot(const files::FileItem& item)
+     result.isLink = item.isLink();
+     result.isHidden = item.isHidden();
+     result.isWritable = item.isWritable();
++    if (!result.path.empty())
++        result.tags = tags::read(result.path);
+     return result;
+ }
+ 
+@@ -120,17 +123,87 @@ DirectoryLister::~DirectoryLister() = default;
+ void DirectoryLister::openUrl(const std::string& url)
+ {
+     m_rootItem = {};
++    if (const int tag = tags::indexForUrl(url); tag >= 0) {
++        m_lister.stop();
++        leaveTag();
++        m_tag = tag;
++        m_tagUrl = tags::urlFor(tag);
++        scanTag();
++        return;
++    }
++    leaveTag();
+     m_lister.openUrl(files::Url(url));
+ }
+ 
+ void DirectoryLister::search(const std::string& rootUrl, const std::string& text)
+ {
++    leaveTag();
+     m_lister.search(files::Url(rootUrl), text);
+ }
+ 
+ void DirectoryLister::refresh()
+ {
++    if (isTagListing()) {
++        scanTag();
++        return;
++    }
+     m_lister.updateDirectory(m_lister.url());
+ }
+ 
++void DirectoryLister::stop()
++{
++    if (isTagListing()) {
++        if (m_tagCancelled)
++            m_tagCancelled->store(true);
++        m_tagJob.cancel();
++        if (m_tagBusy) {
++            m_tagBusy = false;
++            canceled.emit();
++        }
++        return;
++    }
++    m_lister.stop();
++}
++
++void DirectoryLister::leaveTag()
++{
++    if (m_tagCancelled)
++        m_tagCancelled->store(true);
++    m_tagJob.cancel();
++    m_tag = -1;
++    m_tagUrl.clear();
++    m_tagItems.clear();
++    m_tagBusy = false;
++}
++
++// The files with the tag under home, found and read on a worker.
++void DirectoryLister::scanTag()
++{
++    if (m_tagCancelled)
++        m_tagCancelled->store(true);
++    m_tagJob.cancel();
++    auto cancelled = std::make_shared<std::atomic_bool>(false);
++    m_tagCancelled = cancelled;
++    m_tagBusy = true;
++    started.emit();
++    m_tagJob = base::ThreadPool::global().run(
++            [tag = m_tag, home = homePath(), hidden = m_showHidden, cancelled]() {
++                files::FileItemList items;
++                for (const std::string& path : tags::find(tag, home, hidden, cancelled.get())) {
++                    if (cancelled->load())
++                        break;
++                    files::FileItem item(files::Url::fromLocalFile(path));
++                    item.prepareMetadata();
++                    items.push_back(std::move(item));
++                }
++                return items;
++            },
++            [this](files::FileItemList items) {
++                m_tagItems = std::move(items);
++                m_tagBusy = false;
++                itemsChanged.emit();
++                completed.emit();
++            });
++}
++
+ } // namespace fm
+diff --git a/src/core/lister.h b/src/core/lister.h
+index 1c5e3d8..c20a0fa 100644
+--- a/src/core/lister.h
++++ b/src/core/lister.h
+@@ -7,11 +7,13 @@
+ #include "core/fileitem.h"
+ 
+ #include "base/signal.h"
++#include "base/thread_pool.h"
+ 
+ #include "cutefish/files/directory_lister.h"
+ #include "cutefish/files/file_item.h"
+ #include "cutefish/files/url.h"
+ 
++#include <atomic>
+ #include <memory>
+ #include <string>
+ #include <vector>
+@@ -30,19 +32,26 @@ public:
+     DirectoryLister& operator=(const DirectoryLister&) = delete;
+ 
+     // As given to openUrl, or the trash's root.
+-    std::string url() const { return m_lister.url().toString(); }
+-    bool isListing() const { return m_lister.isListing(); }
++    std::string url() const { return isTagListing() ? m_tagUrl : m_lister.url().toString(); }
++    bool isListing() const { return isTagListing() ? m_tagBusy : m_lister.isListing(); }
+     const FileItem& rootItem() const { return m_rootItem; }
+-    const files::FileItemList& items() const { return m_lister.items(); }
++    const files::FileItemList& items() const { return isTagListing() ? m_tagItems : m_lister.items(); }
+ 
+-    void setShowHiddenFiles(bool show) { m_lister.setShowHiddenFiles(show); }
++    void setShowHiddenFiles(bool show)
++    {
++        m_showHidden = show;
++        m_lister.setShowHiddenFiles(show);
++    }
+     void setAutoUpdate(bool enabled) { m_lister.setAutoUpdate(enabled); }
+ 
++    // Rekindle: a tags:/// URL lists the files in the home folder with that
++    // colour tag, the way a search lists what it finds.
+     void openUrl(const std::string& url);
+     void search(const std::string& rootUrl, const std::string& text);
+-    bool isSearching() const { return m_lister.isSearching(); }
++    bool isSearching() const { return isTagListing() || m_lister.isSearching(); }
++    bool isTagListing() const { return m_tag >= 0; }
+     void refresh();
+-    void stop() { m_lister.stop(); }
++    void stop();
+ 
+     base::Signal<> started;
+     base::Signal<> completed;
+@@ -59,8 +68,19 @@ public:
+     static FileItem makeItem(const std::string& path);
+ 
+ private:
++    void leaveTag();
++    void scanTag();
++
+     files::DirectoryLister m_lister;
+     FileItem m_rootItem;
++    bool m_showHidden = false;
++    // The tag listed, -1 for a folder or search.
++    int m_tag = -1;
++    std::string m_tagUrl;
++    files::FileItemList m_tagItems;
++    bool m_tagBusy = false;
++    base::Job m_tagJob;
++    std::shared_ptr<std::atomic_bool> m_tagCancelled;
+     std::vector<base::Subscription> m_subscriptions;
+ };
+ 
+diff --git a/src/core/tags.cpp b/src/core/tags.cpp
+new file mode 100644
+index 0000000..20471d0
+--- /dev/null
++++ b/src/core/tags.cpp
+@@ -0,0 +1,267 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#include "core/tags.h"
++
++#include "base/i18n.h"
++#include "base/strings.h"
++#include "ui/icon.h"
++
++#include <cerrno>
++#include <filesystem>
++#include <system_error>
++
++#include <sys/types.h>
++#include <sys/xattr.h>
++
++using cutefish::i18n::tr;
++using cutefish::i18n::trNoop;
++
++namespace fm::tags {
++
++static const Tag kTags[kCount] = {
++    {"Red", trNoop("Red"), ui::Color::rgb(0xff3b30), "rekindle-tag-red"},
++    {"Orange", trNoop("Orange"), ui::Color::rgb(0xff9500), "rekindle-tag-orange"},
++    {"Yellow", trNoop("Yellow"), ui::Color::rgb(0xffcc00), "rekindle-tag-yellow"},
++    {"Green", trNoop("Green"), ui::Color::rgb(0x28cd41), "rekindle-tag-green"},
++    {"Blue", trNoop("Blue"), ui::Color::rgb(0x007aff), "rekindle-tag-blue"},
++    {"Purple", trNoop("Purple"), ui::Color::rgb(0xaf52de), "rekindle-tag-purple"},
++    {"Gray", trNoop("Gray"), ui::Color::rgb(0x8e8e93), "rekindle-tag-gray"},
++};
++
++const Tag& at(int index)
++{
++    return kTags[index < 0 || index >= kCount ? 0 : index];
++}
++
++std::string displayName(int index)
++{
++    return tr(at(index).name);
++}
++
++static std::string lower(const std::string& text)
++{
++    std::string result = text;
++    for (char& c : result)
++        c = base::strings::toAsciiLower(c);
++    return result;
++}
++
++static std::string trimmed(const std::string& text)
++{
++    size_t start = 0;
++    size_t end = text.size();
++    while (start < end && (text[start] == ' ' || text[start] == '\t'))
++        ++start;
++    while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\n'))
++        --end;
++    return text.substr(start, end - start);
++}
++
++int indexForName(const std::string& name)
++{
++    const std::string wanted = lower(trimmed(name));
++    if (wanted.empty())
++        return -1;
++    for (int i = 0; i < kCount; ++i) {
++        if (wanted == lower(kTags[i].key) || wanted == lower(tr(kTags[i].name)))
++            return i;
++    }
++    // Grey, as some write it.
++    if (wanted == "grey")
++        return 6;
++    return -1;
++}
++
++std::string urlFor(int index)
++{
++    return std::string(kScheme) + ":///" + at(index).key;
++}
++
++int indexForUrl(const std::string& url)
++{
++    const std::string prefix = std::string(kScheme) + ":";
++    if (!url.starts_with(prefix))
++        return -1;
++    std::string name = url.substr(prefix.size());
++    while (!name.empty() && name.front() == '/')
++        name.erase(name.begin());
++    while (!name.empty() && name.back() == '/')
++        name.pop_back();
++    for (int i = 0; i < kCount; ++i) {
++        if (name == kTags[i].key)
++            return i;
++    }
++    return -1;
++}
++
++static std::string readAttribute(const std::string& path)
++{
++    char buffer[512];
++    const ssize_t size = ::getxattr(path.c_str(), kAttribute, buffer, sizeof(buffer));
++    if (size >= 0)
++        return std::string(buffer, size_t(size));
++    if (errno != ERANGE)
++        return {};
++    const ssize_t needed = ::getxattr(path.c_str(), kAttribute, nullptr, 0);
++    if (needed <= 0)
++        return {};
++    std::string value(size_t(needed), '\0');
++    const ssize_t read = ::getxattr(path.c_str(), kAttribute, value.data(), value.size());
++    if (read < 0)
++        return {};
++    value.resize(size_t(read));
++    return value;
++}
++
++std::vector<std::string> readNames(const std::string& path)
++{
++    std::vector<std::string> names;
++    if (path.empty())
++        return names;
++    const std::string value = readAttribute(path);
++    size_t start = 0;
++    while (start <= value.size()) {
++        size_t comma = value.find(',', start);
++        if (comma == std::string::npos)
++            comma = value.size();
++        std::string name = trimmed(value.substr(start, comma - start));
++        // Some writers end the value with a NUL.
++        while (!name.empty() && name.back() == '\0')
++            name.pop_back();
++        if (!name.empty())
++            names.push_back(std::move(name));
++        start = comma + 1;
++    }
++    return names;
++}
++
++uint8_t read(const std::string& path)
++{
++    uint8_t bits = 0;
++    for (const std::string& name : readNames(path)) {
++        if (const int index = indexForName(name); index >= 0)
++            bits |= uint8_t(1u << index);
++    }
++    return bits;
++}
++
++static bool writeNames(const std::string& path, const std::vector<std::string>& names)
++{
++    if (names.empty()) {
++        if (::removexattr(path.c_str(), kAttribute) == 0)
++            return true;
++        return errno == ENODATA;
++    }
++    std::string value;
++    for (const std::string& name : names) {
++        if (!value.empty())
++            value += ',';
++        value += name;
++    }
++    return ::setxattr(path.c_str(), kAttribute, value.data(), value.size(), 0) == 0;
++}
++
++int set(const std::vector<std::string>& paths, int index, bool on)
++{
++    if (index < 0 || index >= kCount)
++        return int(paths.size());
++    int failed = 0;
++    for (const std::string& path : paths) {
++        std::vector<std::string> names = readNames(path);
++        bool has = false;
++        std::vector<std::string> kept;
++        for (const std::string& name : names) {
++            if (indexForName(name) == index) {
++                has = true;
++                if (on)
++                    kept.push_back(name);
++                continue;
++            }
++            kept.push_back(name);
++        }
++        if (has == on)
++            continue;
++        if (on)
++            kept.push_back(kTags[index].key);
++        if (!writeNames(path, kept))
++            ++failed;
++    }
++    return failed;
++}
++
++int clear(const std::vector<std::string>& paths)
++{
++    int failed = 0;
++    for (const std::string& path : paths) {
++        const std::vector<std::string> names = readNames(path);
++        std::vector<std::string> kept;
++        for (const std::string& name : names) {
++            if (indexForName(name) < 0)
++                kept.push_back(name);
++        }
++        if (kept.size() == names.size())
++            continue;
++        if (!writeNames(path, kept))
++            ++failed;
++    }
++    return failed;
++}
++
++std::vector<std::string> find(int index, const std::string& root, bool hidden, const std::atomic_bool* cancelled)
++{
++    namespace fs = std::filesystem;
++    std::vector<std::string> found;
++    if (index < 0 || index >= kCount || root.empty())
++        return found;
++    const uint8_t bit = uint8_t(1u << index);
++    std::error_code error;
++    fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error);
++    const fs::recursive_directory_iterator end;
++    // Links are not followed, so a loop cannot hold the search; a limit
++    // still keeps an enormous home from holding it for long.
++    size_t visited = 0;
++    while (!error && it != end) {
++        if (cancelled && cancelled->load())
++            break;
++        if (++visited > 500000)
++            break;
++        const fs::path& path = it->path();
++        const std::string name = path.filename().string();
++        if (!hidden && name.starts_with('.')) {
++            it.disable_recursion_pending();
++        } else if (read(path.string()) & bit) {
++            found.push_back(path.string());
++        }
++        it.increment(error);
++        if (error) {
++            // An unreadable folder ends only its own branch.
++            error.clear();
++            if (it == end)
++                break;
++        }
++    }
++    return found;
++}
++
++base::Signal<>& changed()
++{
++    static base::Signal<> signal;
++    return signal;
++}
++
++void registerGlyph()
++{
++    static bool registered = false;
++    if (registered)
++        return;
++    registered = true;
++    ui::Icon::registerGlyph(
++            kGlyph,
++            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\">"
++            "<path d=\"M2.5 3.5a1 1 0 0 1 1-1h3.8a1 1 0 0 1 .7.3l6 6a1 1 0 0 1 0 1.4l-3.8 3.8a1 1 0 0 1-1.4 0"
++            "l-6-6a1 1 0 0 1-.3-.7z\" stroke=\"currentColor\" stroke-linejoin=\"round\"/>"
++            "<circle cx=\"5.5\" cy=\"5.5\" r=\"1\" fill=\"currentColor\"/></svg>");
++}
++
++} // namespace fm::tags
+diff --git a/src/core/tags.h b/src/core/tags.h
+new file mode 100644
+index 0000000..869f5f7
+--- /dev/null
++++ b/src/core/tags.h
+@@ -0,0 +1,71 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "core/common.h"
++
++#include "base/signal.h"
++#include "ui/geometry.h"
++
++#include <atomic>
++#include <cstdint>
++#include <string>
++#include <vector>
++
++namespace fm::tags {
++
++// Rekindle: Finder-like colour tags. They live in the file's extended
++// attribute user.xdg.tags, a comma-separated list of names, as KDE's Dolphin
++// and Baloo keep them; tags other than the seven colours are kept as they are.
++// The colours are stored under their English names (Red, Orange, …).
++inline constexpr int kCount = 7;
++inline constexpr char kAttribute[] = "user.xdg.tags";
++inline constexpr char kScheme[] = "tags";
++
++struct Tag
++{
++    // The name in the attribute.
++    const char* key;
++    // The name shown, translated with tr().
++    const char* name;
++    ui::Color color;
++    // The dot in menus and the sidebar, in hicolor's emblems.
++    const char* icon;
++};
++
++const Tag& at(int index);
++// The translated name.
++std::string displayName(int index);
++// The tag a name in the attribute stands for, in English or in the session's
++// language, case ignored; -1 for none of the seven.
++int indexForName(const std::string& name);
++
++// tags:///Red, the tag's place in the sidebar.
++std::string urlFor(int index);
++// The tag of such a URL; -1 for any other.
++int indexForUrl(const std::string& url);
++inline bool isTagUrl(const std::string& url) { return indexForUrl(url) >= 0; }
++
++// The colours a file has, bit i for tag i; 0 for none or no attribute.
++uint8_t read(const std::string& path);
++// Every name in the attribute.
++std::vector<std::string> readNames(const std::string& path);
++// Adds or removes the tag on every path, keeping their other tags. Returns
++// how many could not be changed.
++int set(const std::vector<std::string>& paths, int index, bool on);
++// Removes the seven colours from every path. Returns how many failed.
++int clear(const std::vector<std::string>& paths);
++
++// The files with the tag under root, hidden ones left out unless asked for;
++// stops early once cancelled is set. Any thread.
++std::vector<std::string> find(int index, const std::string& root, bool hidden, const std::atomic_bool* cancelled);
++
++// Emitted after this process changed tags: views read them again.
++base::Signal<>& changed();
++
++// The toolbar's tag glyph, registered with the toolkit once.
++void registerGlyph();
++inline constexpr char kGlyph[] = "rekindle-tag";
++
++} // namespace fm::tags
+diff --git a/src/model/foldermodel.cpp b/src/model/foldermodel.cpp
+index 6b17cef..86140d4 100644
+--- a/src/model/foldermodel.cpp
++++ b/src/model/foldermodel.cpp
+@@ -8,6 +8,7 @@
+ #include "core/mounts.h"
+ #include "core/preferences.h"
+ #include "core/standardfolders.h"
++#include "core/tags.h"
+ #include "core/thumbnails.h"
+ 
+ #include "base/application_registry.h"
+@@ -233,9 +234,18 @@ FolderModel::FolderModel(FolderModelHost* host, bool desktop)
+     }));
+     // Results are not watched; whatever a file operation changed shows once it ends.
+     m_subscriptions.push_back(OperationsClient::instance().activeTaskCountChanged.connect([this](int count) {
+-        if (count == 0 && m_lister.isSearching())
++        if (count == 0 && m_lister.isTagListing())
++            m_lister.refresh();
++        else if (count == 0 && m_lister.isSearching())
+             m_contents.schedulePreparation();
+     }));
++    // Rekindle: tags changed here show at once, in every view of the process.
++    m_subscriptions.push_back(tags::changed().connect([this] {
++        if (m_lister.isTagListing())
++            m_lister.refresh();
++        else
++            m_contents.retakeSnapshots();
++    }));
+ 
+     m_subscriptions.push_back(m_contents.preparationStarted.connect([this] {
+         setStatus(Status::Listing);
+@@ -527,6 +537,8 @@ std::string FolderModel::folderName() const
+ {
+     if (m_url.starts_with("trash:/"))
+         return tr("Trash");
++    if (const int tag = tags::indexForUrl(m_url); tag >= 0)
++        return tags::displayName(tag);
+     std::string path = m_url;
+     while (path.size() > 1 && path.back() == '/')
+         path.pop_back();
+@@ -1800,6 +1812,65 @@ void FolderModel::makeAliasesOfSelection()
+         notification.emit(tr("This folder can’t be changed, so the alias is on the desktop."));
+ }
+ 
++bool FolderModel::canTagSelection() const
++{
++    if (m_selection.empty() || isTrash())
++        return false;
++    for (const int row : selectedRows()) {
++        const FileItemPtr file = item(row);
++        if (!file || !file->isLocalFile() || file->path.empty())
++            return false;
++    }
++    return true;
++}
++
++uint8_t FolderModel::selectionTags(uint8_t* any) const
++{
++    uint8_t all = 0xff;
++    uint8_t some = 0;
++    bool first = true;
++    for (const int row : selectedRows()) {
++        const FileItemPtr file = item(row);
++        if (!file)
++            continue;
++        all &= file->tags;
++        some |= file->tags;
++        first = false;
++    }
++    if (any)
++        *any = some;
++    return first ? 0 : all;
++}
++
++static std::vector<std::string> selectedLocalPaths(const FolderModel& model)
++{
++    std::vector<std::string> paths;
++    for (const int row : model.selectedRows()) {
++        const FileItemPtr file = model.item(row);
++        if (file && file->isLocalFile() && !file->path.empty())
++            paths.push_back(file->path);
++    }
++    return paths;
++}
++
++void FolderModel::setSelectionTag(int tag, bool on)
++{
++    if (!canTagSelection())
++        return;
++    if (tags::set(selectedLocalPaths(*this), tag, on) > 0)
++        notification.emit(tr("Tags can’t be changed on this volume."));
++    tags::changed().emit();
++}
++
++void FolderModel::clearSelectionTags()
++{
++    if (!canTagSelection())
++        return;
++    if (tags::clear(selectedLocalPaths(*this)) > 0)
++        notification.emit(tr("Tags can’t be changed on this volume."));
++    tags::changed().emit();
++}
++
+ void FolderModel::setDragging(bool dragging)
+ {
+     if (m_dragging == dragging)
+diff --git a/src/model/foldermodel.h b/src/model/foldermodel.h
+index 6dea004..1932ceb 100644
+--- a/src/model/foldermodel.h
++++ b/src/model/foldermodel.h
+@@ -233,6 +233,14 @@ public:
+     bool canMakeAliases(const std::vector<std::string>& urls, int row) const;
+     void dropAliases(const std::vector<std::string>& urls, int row, int x, int y);
+     void makeAliasesOfSelection();
++    // Rekindle: colour tags (user.xdg.tags) on the selected local files.
++    bool canTagSelection() const;
++    // The tags every selected file has; any, when given, those one has.
++    uint8_t selectionTags(uint8_t* any = nullptr) const;
++    void setSelectionTag(int tag, bool on);
++    void clearSelectionTags();
++    // A tags:/// place: the files with one colour tag.
++    bool isTagListing() const { return m_lister.isTagListing(); }
+     // A drag of the selection out of this view is running.
+     bool dragging() const { return m_dragging; }
+     void setDragging(bool dragging);
+diff --git a/src/model/pathbarmodel.cpp b/src/model/pathbarmodel.cpp
+index ba416c4..7516d8f 100644
+--- a/src/model/pathbarmodel.cpp
++++ b/src/model/pathbarmodel.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+ #include "model/pathbarmodel.h"
++#include "core/tags.h"
+ #include "core/common.h"
+ #include "core/mounts.h"
+ #include "core/standardfolders.h"
+@@ -32,6 +33,11 @@ std::vector<Crumb> pathCrumbs(const std::string& url, std::string* resolved)
+         crumbs.push_back({path, path});
+         return crumbs;
+     }
++    // Rekindle: a tag's files, from all over the home folder.
++    if (const int tag = tags::indexForUrl(path); tag >= 0) {
++        crumbs.push_back({tags::displayName(tag), path});
++        return crumbs;
++    }
+ 
+     const std::string home = homePath();
+     std::string directory = cleanPath(path.starts_with('/') ? path : "/" + path);
+diff --git a/src/model/places.cpp b/src/model/places.cpp
+index ba7f8f3..6947059 100644
+--- a/src/model/places.cpp
++++ b/src/model/places.cpp
+@@ -6,6 +6,7 @@
+ #include "core/mounts.h"
+ #include "core/preferences.h"
+ #include "core/standardfolders.h"
++#include "core/tags.h"
+ #include "ops/operations.h"
+ 
+ #include "base/i18n.h"
+@@ -34,6 +35,14 @@ using cutefish::i18n::trNoop;
+ 
+ static constexpr const char* kFavorites = trNoop("Favorites");
+ static constexpr const char* kLocations = trNoop("Locations");
++// Rekindle: the colour tags, after the Locations, as in the Finder.
++static constexpr const char* kTags = trNoop("Tags");
++static constexpr int kTagOrder = 5;
++
++static bool isTagPlace(const PlacesModel::Place& place)
++{
++    return tags::isTagUrl(place.url);
++}
+ // Rekindle: one Locations section as in the Finder, ordered by Place::order.
+ enum LocationOrder { kDriveOrder = 1, kInternalDriveOrder = 2, kNetworkOrder = 3, kTrashOrder = 4 };
+ 
+@@ -164,6 +173,16 @@ PlacesModel::PlacesModel(bool volumes, std::string settingsFile, base::dbus::Con
+     trash.iconName = "user-trash";
+     insertLocation(trash, kTrashOrder);
+ 
++    for (int i = 0; i < tags::kCount; ++i) {
++        Place tag;
++        tag.name = tags::displayName(i);
++        tag.url = tags::urlFor(i);
++        tag.iconName = tags::at(i).icon;
++        tag.category = kTags;
++        tag.order = kTagOrder;
++        m_items.push_back(tag);
++    }
++
+     m_subscriptions.push_back(MountsClient::instance().mountsChanged.connect([this] { syncMounts(); }));
+     syncMounts();
+     if (m_volumes) {
+@@ -186,6 +205,10 @@ void PlacesModel::retranslate()
+             place.name = tr("Trash");
+             continue;
+         }
++        if (const int tag = tags::indexForUrl(place.url); tag >= 0) {
++            place.name = tags::displayName(tag);
++            continue;
++        }
+         const std::string standard = standardFolderName(place.path());
+         if (!standard.empty())
+             place.name = standard;
+@@ -438,6 +461,14 @@ bool PlacesModel::canDropInto(const std::vector<std::string>& urls, int row, uin
+     if (urls.empty() || row < 0 || row >= count())
+         return false;
+     const Place& place = at(row);
++    // A file dropped on a tag gets that tag.
++    if (isTagPlace(place)) {
++        for (const std::string& url : urls) {
++            if (!base::url::toLocalFile(url))
++                return false;
++        }
++        return true;
++    }
+     const bool toTrash = place.url.starts_with("trash:");
+     const std::string target = cleanPath(place.path());
+     if (!toTrash) {
+@@ -466,6 +497,13 @@ uint32_t PlacesModel::dropActions(const std::vector<std::string>& urls, int row,
+     if (row < 0 || row >= count())
+         return ui::NoAction;
+     const Place& place = at(row);
++    if (isTagPlace(place)) {
++        if (!canDropInto(urls, row, ui::CopyAction))
++            return ui::NoAction;
++        if (sourceActions & ui::CopyAction)
++            return ui::CopyAction;
++        return (sourceActions & ui::MoveAction) ? ui::MoveAction : ui::NoAction;
++    }
+     if (place.url.starts_with("trash:")) {
+         if ((sourceActions & ui::MoveAction) && canDropInto(urls, row, ui::MoveAction))
+             return ui::MoveAction;
+@@ -491,6 +529,14 @@ bool PlacesModel::dropInto(const std::vector<std::string>& urls, int row, uint32
+     if (!canDropInto(urls, row, action))
+         return false;
+     const Place& place = at(row);
++    if (const int tag = tags::indexForUrl(place.url); tag >= 0) {
++        std::vector<std::string> paths;
++        for (const std::string& url : urls)
++            paths.push_back(base::url::toLocalFile(url).value_or(std::string()));
++        const bool done = tags::set(paths, tag, true) == 0;
++        tags::changed().emit();
++        return done;
++    }
+     if (place.url.starts_with("trash:"))
+         OperationsClient::instance().trash(urls);
+     else if (action == ui::CopyAction)
+diff --git a/src/views/foldermenu.cpp b/src/views/foldermenu.cpp
+index 7db467a..a6edd9a 100644
+--- a/src/views/foldermenu.cpp
++++ b/src/views/foldermenu.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "views/foldermenu.h"
+ #include "core/launcher.h"
++#include "core/tags.h"
+ #include "model/foldermodel.h"
+ 
+ #include "base/i18n.h"
+@@ -151,6 +152,14 @@ std::unique_ptr<ui::Menu> createFolderMenu(FolderModel& model)
+     }
+     item("compress", selection);
+     item("makeAlias", selection);
++    if (selection && model.canTagSelection()) {
++        if (pendingSeparator) {
++            menu->addSeparator();
++            pendingSeparator = false;
++        }
++        fillTagsMenu(menu->addSubmenu(tr("Tags")), model);
++        rows = true;
++    }
+ 
+     separator(selection
+               && (model.action("cut").visible || model.action("copy").visible || model.action("trash").visible
+@@ -169,4 +178,24 @@ std::unique_ptr<ui::Menu> createFolderMenu(FolderModel& model)
+     return menu;
+ }
+ 
++void fillTagsMenu(ui::Menu* menu, FolderModel& model)
++{
++    const bool enabled = model.canTagSelection();
++    uint8_t any = 0;
++    const uint8_t all = enabled ? model.selectionTags(&any) : 0;
++    FolderModel* target = &model;
++    for (int tag = 0; tag < tags::kCount; ++tag) {
++        const bool on = all & (1u << tag);
++        const size_t index = menu->addItem(tags::displayName(tag), [target, tag, on] {
++            target->setSelectionTag(tag, !on);
++        });
++        menu->setItemIcon(index, tags::at(tag).icon);
++        menu->setItemChecked(index, on);
++        menu->setItemEnabled(index, enabled);
++    }
++    menu->addSeparator();
++    const size_t remove = menu->addItem(tr("Remove All Tags"), [target] { target->clearSelectionTags(); });
++    menu->setItemEnabled(remove, enabled && any != 0);
++}
++
+ } // namespace fm
+diff --git a/src/views/foldermenu.h b/src/views/foldermenu.h
+index 5dd9a18..1abf44d 100644
+--- a/src/views/foldermenu.h
++++ b/src/views/foldermenu.h
+@@ -23,4 +23,9 @@ void triggerAction(FolderModel& model, const std::string& name);
+ // selection's with one. The model's actions are prepared first.
+ std::unique_ptr<ui::Menu> createFolderMenu(FolderModel& model);
+ 
++// Rekindle: the colour tags for the selection, each checked when every
++// selected file has it, then Remove All Tags. Disabled rows without a
++// selection that can take tags.
++void fillTagsMenu(ui::Menu* menu, FolderModel& model);
++
+ } // namespace fm
+diff --git a/src/views/folderwindow.cpp b/src/views/folderwindow.cpp
+index 651b9b0..3d28df7 100644
+--- a/src/views/folderwindow.cpp
++++ b/src/views/folderwindow.cpp
+@@ -4,6 +4,7 @@
+ #include "views/colors.h"
+ #include "views/folderwindow.h"
+ #include "core/preferences.h"
++#include "core/tags.h"
+ #include "views/folderview.h"
+ #include "views/gridview.h"
+ #include "dialogs/archivepasswordprompt.h"
+@@ -293,6 +294,11 @@ public:
+         // The toolkit's own glyphs only: a drop-down's chevron.
+         sortButton = sortPlate->addButton("chevron-down");
+         sortButton->setName("sortButton");
++        // Rekindle: the colour tags of the selection, as the Finder's tag button.
++        tags::registerGlyph();
++        tagPlate = addChild<ui::HeaderButtonGroup>();
++        tagButton = tagPlate->addButton(tags::kGlyph);
++        tagButton->setName("tagButton");
+         searchPlate = addChild<ui::HeaderButtonGroup>();
+         search = searchPlate->addButton("search");
+         search->setName("searchButton");
+@@ -311,6 +317,7 @@ public:
+         searchPlate->setVisible(!titleOnly);
+         viewPlate->setVisible(!titleOnly);
+         sortPlate->setVisible(!titleOnly);
++        tagPlate->setVisible(!titleOnly);
+         title->setVisible(titleOnly);
+         requestLayout();
+     }
+@@ -326,6 +333,8 @@ public:
+     ui::HeaderButton* listButton;
+     ui::HeaderButtonGroup* sortPlate;
+     ui::HeaderButton* sortButton;
++    ui::HeaderButtonGroup* tagPlate;
++    ui::HeaderButton* tagButton;
+     ui::Label* title;
+     double sidebarWidth = SideBar::kDefaultWidth;
+ 
+@@ -354,9 +363,20 @@ protected:
+         double pathEnd = searchX - ui::window_controls::kSpacing;
+         const ui::SizeF sortSize = sortPlate->sizeHint();
+         const ui::SizeF viewSize = viewPlate->sizeHint();
++        const ui::SizeF tagSize = tagPlate->sizeHint();
+         const bool plates = pathEnd - x - sortSize.width - viewSize.width - 2 * kLargeSpacing >= 220;
++        // The tag button gives way first.
++        const bool tagShown = plates
++                && pathEnd - x - sortSize.width - viewSize.width - tagSize.width - 3 * kLargeSpacing >= 220;
+         sortPlate->setVisible(!m_titleOnly && plates);
+         viewPlate->setVisible(!m_titleOnly && plates);
++        tagPlate->setVisible(!m_titleOnly && tagShown);
++        if (tagShown) {
++            pathEnd -= tagSize.width;
++            tagPlate->setGeometry({pathEnd, kButtonsTopMargin + (kButtonSize - tagSize.height) / 2, tagSize.width,
++                                   tagSize.height});
++            pathEnd -= kLargeSpacing;
++        }
+         if (plates) {
+             pathEnd -= sortSize.width;
+             sortPlate->setGeometry({pathEnd, kButtonsTopMargin + (kButtonSize - sortSize.height) / 2,
+@@ -611,6 +631,7 @@ FolderWindow::FolderWindow(FileManagerHost* host, const FolderPage::Start& start
+     m_root->row->iconsButton->onClicked = [] { Preferences::instance().setViewMethod(Preferences::Grid); };
+     m_root->row->listButton->onClicked = [] { Preferences::instance().setViewMethod(Preferences::List); };
+     m_root->row->sortButton->onClicked = [this] { showSortMenu(); };
++    m_root->row->tagButton->onClicked = [this] { showTagsMenu(); };
+ 
+     m_pathBar->onItemClicked = [this](const std::string& path) {
+         if (FolderPage* page = currentPage())
+@@ -1374,6 +1395,20 @@ void FolderWindow::showSortMenu()
+     m_menu->popupFor(m_root->row->sortPlate);
+ }
+ 
++// Rekindle: the header's tag button.
++void FolderWindow::showTagsMenu()
++{
++    FolderPage* page = currentPage();
++    if (!page)
++        return;
++    m_menu = std::make_unique<ui::Menu>();
++    fillTagsMenu(m_menu.get(), page->model());
++    ui::HeaderButton* button = m_root->row->tagButton;
++    button->setChecked(true);
++    m_menu->onClosed = [button] { button->setChecked(false); };
++    m_menu->popupFor(m_root->row->tagPlate);
++}
++
+ void FolderWindow::openFolders(const std::vector<std::string>& paths)
+ {
+     m_host->openFolders(paths);
+diff --git a/src/views/folderwindow.h b/src/views/folderwindow.h
+index 2148408..b765171 100644
+--- a/src/views/folderwindow.h
++++ b/src/views/folderwindow.h
+@@ -119,6 +119,7 @@ private:
+     // Rekindle: Sort By, from the View menu or the header's sort button.
+     void fillSortMenu(ui::Menu* sort);
+     void showSortMenu();
++    void showTagsMenu();
+     void syncNavigation();
+     void updateHeader();
+     void retranslate();
+diff --git a/src/views/icongridview.cpp b/src/views/icongridview.cpp
+index 491d643..edf7f34 100644
+--- a/src/views/icongridview.cpp
++++ b/src/views/icongridview.cpp
+@@ -5,6 +5,7 @@
+ #include "core/thumbnails.h"
+ #include "model/foldermodel.h"
+ #include "views/style.h"
++#include "views/tagdots.h"
+ 
+ #include "ui/cell_layout.h"
+ #include "ui/icon.h"
+@@ -184,8 +185,10 @@ void IconItem::bind(int index, int row)
+     const bool labelShown = m_view->renamingIndex() != index;
+     // What the item's own layout and paint go by; its child views ask for theirs.
+     bool changed = fresh || selected != m_selected || item->isHidden != m_hidden || dropTarget != m_dropTarget
+-            || dropAllowed != m_dropAllowed || iconSize != m_iconSize || labelShown != m_label->isVisible();
++            || dropAllowed != m_dropAllowed || iconSize != m_iconSize || labelShown != m_label->isVisible()
++            || item->tags != m_tags;
+     m_selected = selected;
++    m_tags = item->tags;
+     m_hidden = item->isHidden;
+     m_dropTarget = dropTarget;
+     m_dropAllowed = dropAllowed;
+@@ -325,6 +328,29 @@ void IconItem::paint(ui::Painter& painter)
+         }
+         painter.fillPath(path, theme.highlight);
+     }
++
++    // Rekindle: the colour tags just before the name's first line, as in the
++    // Finder; where the line leaves no room, on the icon's lower corner.
++    if (m_tags && m_label->isVisible()) {
++        const double dots = TagDots::width(m_tags);
++        const ui::RectF box = m_label->geometry();
++        const ui::Color ring = m_view->model().isDesktop() ? ui::Color {255, 255, 255, 220} : theme.background;
++        double x = -1;
++        double centerY = 0;
++        if (const auto line = m_label->lineGeometry(0)) {
++            const double lineWidth = std::max(0.0, std::min(box.width, line->width));
++            const double left = box.x + (m_labelLeading ? 0 : (box.width - lineWidth) / 2)
++                    - (m_selected ? m_selectionHPadding : 0);
++            x = left - 3 - dots;
++            centerY = box.y + line->top + line->height / 2;
++        }
++        if (x < 0) {
++            const ui::RectF icon = iconRect();
++            x = icon.x;
++            centerY = icon.y + icon.height - TagDots::kDiameter / 2 - 1;
++        }
++        TagDots::paintDots(painter, x, centerY, m_tags, ring);
++    }
+ }
+ 
+ double IconItem::paintedWidth() const
+diff --git a/src/views/icongridview.h b/src/views/icongridview.h
+index 43e0219..c60f76a 100644
+--- a/src/views/icongridview.h
++++ b/src/views/icongridview.h
+@@ -103,6 +103,8 @@ protected:
+     int m_index = -1;
+     bool m_selected = false;
+     bool m_hidden = false;
++    // Rekindle: the item's colour tags, drawn before the name.
++    uint8_t m_tags = 0;
+     ui::RectF m_iconItem;
+     ui::ThemeIcon* m_icon = nullptr;
+     ui::ImageView* m_thumbnail = nullptr;
+diff --git a/src/views/listview.cpp b/src/views/listview.cpp
+index b6becd5..16a6081 100644
+--- a/src/views/listview.cpp
++++ b/src/views/listview.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include "views/colors.h"
+ #include "views/listview.h"
++#include "views/tagdots.h"
+ #include "core/preferences.h"
+ #include "core/thumbnails.h"
+ #include "model/foldermodel.h"
+@@ -317,6 +318,7 @@ public:
+         m_emblem->setImageProviderLookup(true);
+         m_name = addChild<ui::Label>();
+         m_name->setElide(ui::Label::Elide::Middle);
++        m_tagDots = addChild<TagDots>();
+         for (ui::Label*& label : m_columns) {
+             label = addChild<ui::Label>();
+             label->setElide(ui::Label::Elide::Right);
+@@ -374,6 +376,9 @@ public:
+         m_name->setColor(primary);
+         m_name->setOpacity(textOpacity);
+         m_name->setVisible(m_list->renamingIndex() != index);
++        // Rekindle: the colour tags after the name, as in the Finder.
++        m_tagDots->setTags(item->tags, m_selected ? theme.highlight : theme.background);
++        m_tagDots->setVisible(item->tags != 0 && m_list->renamingIndex() != index);
+ 
+         const std::string texts[] = {
+             c.showOrigin() ? model.originalPathText(index) : std::string(),
+@@ -415,8 +420,14 @@ protected:
+         const double nameX = icon.x + size + kSmallSpacing + 2;
+         const double nameRight = c.nameWidth() - c.cellPadding;
+         const ui::SizeF nameHint = m_name->sizeHint();
+-        m_name->setGeometry({nameX, centeredStart(height, nameHint.height), std::max(0.0, nameRight - nameX),
+-                             nameHint.height});
++        double nameWidth = std::max(0.0, nameRight - nameX);
++        const double dots = m_item ? TagDots::width(m_item->tags) : 0;
++        if (dots > 0) {
++            nameWidth = std::max(0.0, std::min(nameHint.width, nameWidth - dots - kSmallSpacing));
++            m_tagDots->setGeometry({nameX + nameWidth + kSmallSpacing, centeredStart(height, TagDots::kDiameter + 2),
++                                    dots, TagDots::kDiameter + 2});
++        }
++        m_name->setGeometry({nameX, centeredStart(height, nameHint.height), nameWidth, nameHint.height});
+ 
+         const std::pair<double, double> cells[] = {
+             {c.originX(), c.originWidth},
+@@ -579,6 +590,7 @@ private:
+     ui::ImageView* m_thumbnail;
+     ui::ThemeIcon* m_emblem;
+     ui::Label* m_name;
++    TagDots* m_tagDots;
+     // Original location, size, kind, date.
+     ui::Label* m_columns[4];
+     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+diff --git a/src/views/pathbar.cpp b/src/views/pathbar.cpp
+index d4041e3..329adbc 100644
+--- a/src/views/pathbar.cpp
++++ b/src/views/pathbar.cpp
+@@ -458,7 +458,7 @@ PathBar::~PathBar() = default;
+ bool PathBar::isPath(const std::string& text)
+ {
+     // File names cannot hold a slash, so text with one is a path to go to.
+-    static const std::regex scheme("^(trash|file):");
++    static const std::regex scheme("^(trash|file|tags):");
+     return text.find('/') != std::string::npos || text.starts_with('~') || std::regex_search(text, scheme);
+ }
+ 
+diff --git a/src/views/sidebar.cpp b/src/views/sidebar.cpp
+index 847067e..9603da3 100644
+--- a/src/views/sidebar.cpp
++++ b/src/views/sidebar.cpp
+@@ -4,6 +4,7 @@
+ #include "views/sidebar.h"
+ #include "dialogs/serverdialogs.h"
+ #include "dialogs/unlockdialog.h"
++#include "core/tags.h"
+ #include "model/places.h"
+ #include "views/style.h"
+ 
+@@ -197,7 +198,11 @@ protected:
+             const bool checked = i == m_selected;
+             const ui::Color color = !active ? theme.disabledText : checked ? theme.highlight : theme.text;
+             row.icon->setIconName(place.iconName);
+-            row.icon->setColor(color);
++            // Rekindle: a tag's dot keeps its colour.
++            if (tags::isTagUrl(place.url))
++                row.icon->setColor(std::nullopt);
++            else
++                row.icon->setColor(color);
+             const double iconX = snap(inset + kSmallSpacing);
+             const double iconSize = snap(20);
+             row.icon->setGeometry({iconX, y + snap((rowHeight - iconSize) / 2), iconSize, iconSize});
+diff --git a/src/views/tagdots.h b/src/views/tagdots.h
+new file mode 100644
+index 0000000..56685c6
+--- /dev/null
++++ b/src/views/tagdots.h
+@@ -0,0 +1,76 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include "core/common.h"
++#include "core/tags.h"
++
++#include "ui/painter.h"
++#include "ui/view.h"
++
++#include <cstdint>
++
++namespace fm {
++
++// Rekindle: a file's colour tags as small overlapping dots, as the Finder
++// draws them beside the name. Each dot sits on a ring of the colour behind it.
++class TagDots : public ui::View
++{
++public:
++    static constexpr double kDiameter = 9;
++    // The share of a dot the next one leaves visible.
++    static constexpr double kStep = 0.6;
++
++    static int count(uint8_t bits)
++    {
++        int n = 0;
++        for (int i = 0; i < tags::kCount; ++i)
++            n += (bits >> i) & 1;
++        return n;
++    }
++    // The width the dots take; 0 for none.
++    static double width(uint8_t bits, double diameter = kDiameter)
++    {
++        const int n = count(bits);
++        return n == 0 ? 0 : diameter + 2 + (n - 1) * diameter * kStep;
++    }
++    // From the left edge, vertically centred on centerY.
++    static void paintDots(ui::Painter& painter, double x, double centerY, uint8_t bits, ui::Color ring,
++                          double diameter = kDiameter)
++    {
++        double left = x + 1;
++        for (int i = 0; i < tags::kCount; ++i) {
++            if (!((bits >> i) & 1))
++                continue;
++            if (ring.a)
++                painter.fillEllipse({left - 1, centerY - diameter / 2 - 1, diameter + 2, diameter + 2}, ring);
++            painter.fillEllipse({left, centerY - diameter / 2, diameter, diameter}, tags::at(i).color);
++            left += diameter * kStep;
++        }
++    }
++
++    void setTags(uint8_t bits, ui::Color ring)
++    {
++        if (bits == m_bits && ring == m_ring)
++            return;
++        m_bits = bits;
++        m_ring = ring;
++        requestPaint();
++    }
++    uint8_t tags() const { return m_bits; }
++
++    ui::SizeF sizeHint() const override { return {width(m_bits), kDiameter + 2}; }
++
++protected:
++    void paint(ui::Painter& painter) override
++    {
++        paintDots(painter, 0, geometry().height / 2, m_bits, m_ring);
++    }
++
++private:
++    uint8_t m_bits = 0;
++    ui::Color m_ring {0, 0, 0, 0};
++};
++
++} // namespace fm
+diff --git a/tests/places_test.cpp b/tests/places_test.cpp
+index 0ae5c19..092d577 100644
+--- a/tests/places_test.cpp
++++ b/tests/places_test.cpp
+@@ -41,11 +41,16 @@ TEST(PlacesModelTest, FavoritesAddMoveRemoveAndPersist)
+     const std::string second = cutefish::base::url::fromLocalFile(folders.filePath("second"));
+ 
+     const auto checkTrash = [](const PlacesModel& places) {
+-        // Rekindle: the Trash ends the Locations, as in the Finder.
+-        const PlacesModel::Place& trash = places.at(places.count() - 1);
++        // Rekindle: the Trash ends the Locations, as in the Finder; the
++        // seven colour tags follow in a section of their own.
++        const int tags = 7;
++        const PlacesModel::Place& trash = places.at(places.count() - 1 - tags);
+         EXPECT_EQ(trash.url, "trash:///");
+         EXPECT_EQ(trash.category, "Locations");
+         EXPECT_FALSE(trash.isDevice());
++        EXPECT_EQ(places.at(places.count() - tags).url, "tags:///Red");
++        EXPECT_EQ(places.at(places.count() - tags).category, "Tags");
++        EXPECT_EQ(places.at(places.count() - 1).url, "tags:///Gray");
+     };
+ 
+     PlacesModel model(false, settings);
+@@ -198,7 +203,7 @@ TEST(PlacesModelTest, EncryptedAndInternalDisks)
+     const int rootRow = rowOf(places, kRoot + "/block_devices/Root");
+     ASSERT_GE(rootRow, 0);
+     EXPECT_EQ(places.at(rootRow).category, "Locations");
+-    EXPECT_EQ(places.at(places.count() - 1).url, "trash:///");
++    EXPECT_EQ(places.at(places.count() - 8).url, "trash:///");
+     EXPECT_EQ(places.at(rootRow).displayName(), "Computer");
+     EXPECT_EQ(rowOf(places, kRoot + "/block_devices/Boot"), -1);
+ 
