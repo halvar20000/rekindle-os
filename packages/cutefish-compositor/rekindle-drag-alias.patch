@@ -1,0 +1,24 @@
+Description: ⌥⌘ beim Ziehen wählt die Aktion „ask“ (PC-Belegung: Strg+Umschalt)
+ Rekindles Dateimanager legt für diese Aktion Aliasse an (rekindle-make-alias.patch in
+ cutefish-filemanager). Ziele, die „ask“ nicht annehmen, bekommen wie bisher ihre bevorzugte Aktion.
+Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Forwarded: no
+---
+diff --git a/src/input/drag.cpp b/src/input/drag.cpp
+index 4dd3f9c..9928a06 100644
+--- a/src/input/drag.cpp
++++ b/src/input/drag.cpp
+@@ -711,6 +711,13 @@ uint32_t DragController::modifierAction() const
+     const auto *xkb = m_seat->xkbTracker();
+     // Under the Command convention Option copies and Command moves.
+     const bool command = m_seat->shortcutConvention() == ShortcutConvention::Command;
++    // Rekindle: Option and Command together (Ctrl and Shift under the PC
++    // convention) ask; Rekindle's file manager makes aliases for it.
++    const bool alt = xkb->modifierActive(XKB_MOD_NAME_ALT);
++    const bool logo = xkb->modifierActive(XKB_MOD_NAME_LOGO);
++    if ((alt && logo)
++        || (!command && xkb->modifierActive(XKB_MOD_NAME_CTRL) && xkb->modifierActive(XKB_MOD_NAME_SHIFT)))
++        return 4;
+     if (xkb->modifierActive(command ? XKB_MOD_NAME_ALT : XKB_MOD_NAME_CTRL))
+         return 1;
+     if (xkb->modifierActive(command ? XKB_MOD_NAME_LOGO : XKB_MOD_NAME_SHIFT))
