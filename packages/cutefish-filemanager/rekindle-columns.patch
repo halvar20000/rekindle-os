@@ -1,7 +1,7 @@
 Description: Spaltenansicht wie im Finder (Darstellung › Als Spalten, ⌘3)
  Dritter Knopf neben Symbole/Liste und Ansicht › Als Spalten (Strg+3). Die Ordner über dem
  aktuellen Ordner (ab dem Benutzerordner, sonst ab /) stehen links als schmale Spalten, der
- gewählte Unterordner erscheint rechts als nächste Spalte. Klick in eine Spalte wählt dort aus
+ gewählte Unterordner erscheint rechts als nächste Spalte. Jede Spalte ist schmal und zeigt nur Namen, rechts bleibt Platz frei. Klick in eine Spalte wählt dort aus
  und öffnet den Inhalt rechts daneben; Pfeil rechts öffnet den gewählten Ordner, Pfeil links
  geht eine Ebene zurück. Ordner zeigen einen Pfeil am Zeilenende. Passt nicht alles ins
  Fenster, entfallen links die obersten Ordner. Bei Suche, Papierkorb, Tags und „Zuletzt
@@ -69,7 +69,7 @@ index 6eee0b8..1916514 100644
  
      // Sort columns, the directory model's.
 diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
-index 385359e..0cda45e 100644
+index 385359e..2f78e62 100644
 --- a/src/views/folderpage.cpp
 +++ b/src/views/folderpage.cpp
 @@ -5,6 +5,7 @@
@@ -338,7 +338,7 @@ index 385359e..0cda45e 100644
  void FolderPage::setHeaderHeight(double height)
  {
      if (m_headerHeight == height)
-@@ -314,14 +493,53 @@ void FolderPage::layout()
+@@ -314,14 +493,55 @@ void FolderPage::layout()
  {
      const ui::RectF rect = localRect();
      if (m_view) {
@@ -349,7 +349,7 @@ index 385359e..0cda45e 100644
 +        // are left out from the left.
 +        ui::RectF viewRect = rect;
 +        const double radius = ui::Theme::current().windowRadius;
-+        if (showsColumns() && !m_columns.empty()) {
++        if (showsColumns()) {
 +            const int fit = std::max(1, int((rect.width + 1) / (kColumnWidth + 1)));
 +            const bool preview = m_columns.size() > m_leftColumns && fit >= 2;
 +            const size_t shownLeft = std::min<size_t>(m_leftColumns, size_t(std::max(0, fit - 1 - (preview ? 1 : 0))));
@@ -370,16 +370,18 @@ index 385359e..0cda45e 100644
 +                else
 +                    place(*m_columns[i], kColumnWidth, false);
 +            }
-+            const double mainWidth = preview ? kColumnWidth : rect.width - x;
++            // As in the Finder every column keeps its width; what is left on
++            // the right stays empty.
++            const double mainWidth = std::min(kColumnWidth, std::max(0.0, rect.width - x));
 +            viewRect = {x, 0, std::max(0.0, mainWidth), rect.height};
 +            x += mainWidth + 1;
 +            for (size_t i = m_leftColumns; i < m_columns.size(); ++i) {
 +                if (preview)
-+                    place(*m_columns[i], std::max(0.0, rect.width - x), true);
++                    place(*m_columns[i], std::min(kColumnWidth, std::max(0.0, rect.width - x)), false);
 +                else
 +                    m_columns[i]->view->setVisible(false);
 +            }
-+            m_view->setBottomCornerRadius(preview ? 0 : radius);
++            m_view->setBottomCornerRadius(0);
 +        } else {
 +            m_view->setBottomCornerRadius(radius);
 +        }
@@ -395,12 +397,12 @@ index 385359e..0cda45e 100644
          const bool searching = !m_model->searchText().empty();
          m_pathStrip->setVisible(searching);
          m_pathStrip->setGeometry({0, rect.height - 28, rect.width, 28});
-@@ -339,6 +557,20 @@ void FolderPage::layout()
+@@ -339,6 +559,28 @@ void FolderPage::layout()
  void FolderPage::paint(ui::Painter& painter)
  {
      painter.fillRect(localRect(), ui::Theme::current().secondBackground);
 +    // Rekindle: the lines between the columns, in the gaps they leave.
-+    if (!showsColumns() || m_columns.empty() || !m_view)
++    if (!showsColumns() || !m_view)
 +        return;
 +    const ui::Color line = style::withAlpha(ui::Theme::current().text, 0.12);
 +    const double top = m_headerHeight;
@@ -413,6 +415,14 @@ index 385359e..0cda45e 100644
 +            divider(column->view->geometry().x - 1);
 +    }
 +    divider(m_view->geometry().x - 1);
++    // And after the last column, before the empty space.
++    double right = m_view->geometry().x + m_view->geometry().width;
++    for (const auto& column : m_columns) {
++        if (column->view->isVisible())
++            right = std::max(right, column->view->geometry().x + column->view->geometry().width);
++    }
++    if (right < localRect().width - 1)
++        divider(right);
  }
  
  void FolderPage::openUrl(const std::string& url)
@@ -544,9 +554,24 @@ index 38923f5..aae0dd3 100644
              view->setItemKeyEquivalent(hidden, ".", ui::ControlModifier | ui::ShiftModifier);
          else
 diff --git a/src/views/listview.cpp b/src/views/listview.cpp
-index 7387290..4c772ef 100644
+index 7387290..46364c2 100644
 --- a/src/views/listview.cpp
 +++ b/src/views/listview.cpp
+@@ -49,12 +49,12 @@ static double originRequired(const ListColumns& columns)
+ 
+ bool ListColumns::showOrigin() const
+ {
+-    return trash && availableWidth >= originRequired(*this);
++    return !nameOnly && trash && availableWidth >= originRequired(*this);
+ }
+ 
+ bool ListColumns::showDate() const
+ {
+-    return (!trash || showOrigin()) && availableWidth >= originRequired(*this) + dateWidth;
++    return !nameOnly && (!trash || showOrigin()) && availableWidth >= originRequired(*this) + dateWidth;
+ }
+ 
+ bool ListColumns::showSize() const
 @@ -320,6 +320,8 @@ public:
          m_name = addChild<ui::Label>();
          m_name->setElide(ui::Label::Elide::Middle);
@@ -606,7 +631,15 @@ index 7387290..4c772ef 100644
  }
  
  void FolderListView::sortBy(int mode)
-@@ -814,6 +834,21 @@ void FolderListView::moveCurrentIndex(int index, uint32_t modifiers)
+@@ -674,6 +694,7 @@ void FolderListView::layout()
+ {
+     m_columns.availableWidth = std::max(0.0, geometry().width - leftMargin() - rightMargin());
+     m_columns.trash = model().isTrash();
++    m_columns.nameOnly = m_columnMode;
+     FolderView::layout();
+     m_header->setBackground(topInset() > 0 ? std::nullopt : std::optional(ui::Theme::current().secondBackground));
+     m_header->setGeometry({0, topInset(), geometry().width, ListColumns::headerHeight()});
+@@ -814,6 +835,21 @@ void FolderListView::moveCurrentIndex(int index, uint32_t modifiers)
  
  bool FolderListView::navigate(const ui::KeyEvent& event)
  {
@@ -629,10 +662,19 @@ index 7387290..4c772ef 100644
      const int page = std::max(1, int(std::floor((geometry().height - headerHeight()) / rowHeight)) - 1);
      switch (event.key) {
 diff --git a/src/views/listview.h b/src/views/listview.h
-index 2710897..32f7745 100644
+index 2710897..2a211ea 100644
 --- a/src/views/listview.h
 +++ b/src/views/listview.h
-@@ -57,6 +57,10 @@ public:
+@@ -20,6 +20,8 @@ struct ListColumns
+ {
+     double availableWidth = 0;
+     bool trash = false;
++    // Rekindle: a column of the column view shows the name alone.
++    bool nameOnly = false;
+     double originWidth = 200;
+     double dateWidth = 180;
+     double sizeWidth = 96;
+@@ -57,6 +59,10 @@ public:
      ~FolderListView() override;
  
      double headerHeight() const override;
@@ -643,7 +685,7 @@ index 2710897..32f7745 100644
      const ListColumns& columns() const { return m_columns; }
      void sortBy(int mode);
      void setColumnWidth(int column, double width, bool save);
-@@ -98,6 +102,7 @@ private:
+@@ -98,6 +104,7 @@ private:
      std::map<int, ListRow*> m_rows;
      std::vector<ListRow*> m_spare;
      base::Subscription m_preferences;

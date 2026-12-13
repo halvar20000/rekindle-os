@@ -3,7 +3,7 @@
 # Im Build-chroot ausführen:  bash build.sh <ordner-mit-.dsc> [arbeitsordner]
 # (Das .dsc samt Tarball stammt aus dem Cutefish-Archiv, Stand wie packages/cutefish-freeze/FREEZE.txt.)
 set -e
-REV=8   # Rekindle-Revision: bei jeder Änderung an den Patches erhöhen
+REV=9   # Rekindle-Revision: bei jeder Änderung an den Patches erhöhen
 HERE=$(cd "$(dirname "$0")" && pwd); SRC=$(realpath "${1:?Ordner mit cutefish-filemanager_*.dsc}"); W=${2:-/build/cfm-pkg}
 rm -rf "$W" && mkdir -p "$W" && cd "$W"
 cp "$SRC"/cutefish-filemanager_*.dsc "$SRC"/cutefish-filemanager_*.tar.* .
