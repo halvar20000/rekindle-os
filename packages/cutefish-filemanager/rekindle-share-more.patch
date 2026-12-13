@@ -1,0 +1,359 @@
+Description: Teilen-Knopf und Mehr-Menü (…) in der Werkzeugleiste, wie im Finder
+ Teilen: E-Mail (xdg-email mit Anhängen, nur Dateien), Bluetooth (blueman-sendto oder
+ bluetooth-sendto, wenn installiert), Pfad(e) kopieren. Auch als Untermenü „Teilen“ im
+ Kontextmenü. Mehr (…): das Kontextmenü der Auswahl bzw. des Ordners. Beide geben in schmalen
+ Fenstern nach dem Tag-Knopf Platz. Eigene Glyphen über ui::Icon::registerGlyph.
+Author: Rekindle OS
+Forwarded: no
+Last-Update: 2026-12-13
+---
+diff --git a/po/cutefish-filemanager.pot b/po/cutefish-filemanager.pot
+index fc27099..a1dafa8 100644
+--- a/po/cutefish-filemanager.pot
++++ b/po/cutefish-filemanager.pot
+@@ -1107,6 +1107,26 @@ msgstr ""
+ msgid "Recents"
+ msgstr ""
+ 
++#: src/views/foldermenu.cpp
++msgid "Share"
++msgstr ""
++
++#: src/views/foldermenu.cpp
++msgid "Mail"
++msgstr ""
++
++#: src/views/foldermenu.cpp
++msgid "Bluetooth"
++msgstr ""
++
++#: src/views/foldermenu.cpp
++msgid "Copy Path"
++msgstr ""
++
++#: src/views/foldermenu.cpp
++msgid "Copy Paths"
++msgstr ""
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr ""
+diff --git a/po/de.po b/po/de.po
+index 9294e0c..63e5cb8 100644
+--- a/po/de.po
++++ b/po/de.po
+@@ -1106,6 +1106,26 @@ msgstr "Auf diesem Volume lassen sich keine Tags ändern."
+ msgid "Recents"
+ msgstr "Zuletzt benutzt"
+ 
++#: src/views/foldermenu.cpp
++msgid "Share"
++msgstr "Teilen"
++
++#: src/views/foldermenu.cpp
++msgid "Mail"
++msgstr "E-Mail"
++
++#: src/views/foldermenu.cpp
++msgid "Bluetooth"
++msgstr "Bluetooth"
++
++#: src/views/foldermenu.cpp
++msgid "Copy Path"
++msgstr "Pfad kopieren"
++
++#: src/views/foldermenu.cpp
++msgid "Copy Paths"
++msgstr "Pfade kopieren"
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr "Versteckte Dateien ausblenden"
+diff --git a/po/fr.po b/po/fr.po
+index bebfc66..5e728bf 100644
+--- a/po/fr.po
++++ b/po/fr.po
+@@ -1106,6 +1106,26 @@ msgstr "Impossible de modifier les tags sur ce volume."
+ msgid "Recents"
+ msgstr "Récents"
+ 
++#: src/views/foldermenu.cpp
++msgid "Share"
++msgstr "Partager"
++
++#: src/views/foldermenu.cpp
++msgid "Mail"
++msgstr "E-mail"
++
++#: src/views/foldermenu.cpp
++msgid "Bluetooth"
++msgstr "Bluetooth"
++
++#: src/views/foldermenu.cpp
++msgid "Copy Path"
++msgstr "Copier le chemin"
++
++#: src/views/foldermenu.cpp
++msgid "Copy Paths"
++msgstr "Copier les chemins"
++
+ #: src/model/foldermodel.cpp
+ msgid "Hide Hidden Files"
+ msgstr "Masquer les fichiers cachés"
+diff --git a/src/views/foldermenu.cpp b/src/views/foldermenu.cpp
+index a6edd9a..07c7151 100644
+--- a/src/views/foldermenu.cpp
++++ b/src/views/foldermenu.cpp
+@@ -7,6 +7,8 @@
+ #include "model/foldermodel.h"
+ 
+ #include "base/i18n.h"
++#include "base/paths.h"
++#include "ui/clipboard.h"
+ #include "ui/menu.h"
+ 
+ #include <functional>
+@@ -158,6 +160,7 @@ std::unique_ptr<ui::Menu> createFolderMenu(FolderModel& model)
+             pendingSeparator = false;
+         }
+         fillTagsMenu(menu->addSubmenu(tr("Tags")), model);
++        fillShareMenu(menu->addSubmenu(tr("Share")), model);
+         rows = true;
+     }
+ 
+@@ -198,4 +201,60 @@ void fillTagsMenu(ui::Menu* menu, FolderModel& model)
+     menu->setItemEnabled(remove, enabled && any != 0);
+ }
+ 
++void fillShareMenu(ui::Menu* menu, FolderModel& model)
++{
++    std::vector<std::string> paths;
++    bool onlyFiles = true;
++    for (const int row : model.selectedRows()) {
++        const FileItemPtr file = model.item(row);
++        if (!file || !file->isLocalFile() || file->path.empty()) {
++            paths.clear();
++            break;
++        }
++        paths.push_back(file->path);
++        onlyFiles &= !file->isDir && !file->isBundle;
++    }
++    if (model.isTrash())
++        paths.clear();
++    const bool any = !paths.empty();
++
++    // Mail takes files, not folders.
++    const size_t mail = menu->addItem(tr("Mail"), [paths] {
++        std::vector<std::string> command {"xdg-email"};
++        for (const std::string& path : paths) {
++            command.push_back("--attach");
++            command.push_back(path);
++        }
++        launcher::startCommand(command);
++    });
++    menu->setItemIcon(mail, "mail-send");
++    menu->setItemEnabled(mail, any && onlyFiles && !base::paths::findExecutable("xdg-email").empty());
++
++    for (const char* sender : {"blueman-sendto", "bluetooth-sendto"}) {
++        const std::string program = base::paths::findExecutable(sender);
++        if (program.empty())
++            continue;
++        const size_t bluetooth = menu->addItem(tr("Bluetooth"), [program, paths] {
++            std::vector<std::string> command {program};
++            command.insert(command.end(), paths.begin(), paths.end());
++            launcher::startCommand(command);
++        });
++        menu->setItemIcon(bluetooth, "bluetooth");
++        menu->setItemEnabled(bluetooth, any && onlyFiles);
++        break;
++    }
++
++    menu->addSeparator();
++    const size_t copyPath = menu->addItem(paths.size() > 1 ? tr("Copy Paths") : tr("Copy Path"), [paths] {
++        std::string text;
++        for (const std::string& path : paths) {
++            if (!text.empty())
++                text += '\n';
++            text += path;
++        }
++        ui::Clipboard::setText(text);
++    });
++    menu->setItemEnabled(copyPath, any);
++}
++
+ } // namespace fm
+diff --git a/src/views/foldermenu.h b/src/views/foldermenu.h
+index 1abf44d..88269c3 100644
+--- a/src/views/foldermenu.h
++++ b/src/views/foldermenu.h
+@@ -28,4 +28,8 @@ std::unique_ptr<ui::Menu> createFolderMenu(FolderModel& model);
+ // selection that can take tags.
+ void fillTagsMenu(ui::Menu* menu, FolderModel& model);
+ 
++// Rekindle: what the selection can be shared with: mail, Bluetooth when a
++// sender is installed, its paths on the clipboard.
++void fillShareMenu(ui::Menu* menu, FolderModel& model);
++
+ } // namespace fm
+diff --git a/src/views/folderwindow.cpp b/src/views/folderwindow.cpp
+index 3d28df7..8132e75 100644
+--- a/src/views/folderwindow.cpp
++++ b/src/views/folderwindow.cpp
+@@ -21,6 +21,7 @@
+ #include "ui/progress_bar.h"
+ #include "ui/dialog_window.h"
+ #include "ui/header_button.h"
++#include "ui/icon.h"
+ #include "ui/header_button_group.h"
+ #include "ui/keys.h"
+ #include "ui/label.h"
+@@ -269,6 +270,32 @@ private:
+     ui::DialogButton* m_empty;
+ };
+ 
++// Rekindle: the Share and More glyphs, drawn like the toolkit's own.
++static constexpr char kShareGlyph[] = "rekindle-share";
++static constexpr char kMoreGlyph[] = "rekindle-more";
++
++static void registerActionGlyphs()
++{
++    static bool registered = false;
++    if (registered)
++        return;
++    registered = true;
++    ui::Icon::registerGlyph(
++            kShareGlyph,
++            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\">"
++            "<path d=\"M8 1.5v8.5M5.5 4 8 1.5 10.5 4\" stroke=\"currentColor\" stroke-linecap=\"round\""
++            " stroke-linejoin=\"round\"/>"
++            "<path d=\"M5.5 6.5H4.5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-1\""
++            " stroke=\"currentColor\" stroke-linecap=\"round\"/></svg>");
++    ui::Icon::registerGlyph(
++            kMoreGlyph,
++            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\">"
++            "<circle cx=\"8\" cy=\"8\" r=\"6.5\" stroke=\"currentColor\"/>"
++            "<circle cx=\"5\" cy=\"8\" r=\"1\" fill=\"currentColor\"/>"
++            "<circle cx=\"8\" cy=\"8\" r=\"1\" fill=\"currentColor\"/>"
++            "<circle cx=\"11\" cy=\"8\" r=\"1\" fill=\"currentColor\"/></svg>");
++}
++
+ // The header's own part: back, forward, the path bar and search, from the
+ // sidebar's edge; in a disk image's window, the volume's name alone.
+ class HeaderRow : public ui::View
+@@ -299,6 +326,13 @@ public:
+         tagPlate = addChild<ui::HeaderButtonGroup>();
+         tagButton = tagPlate->addButton(tags::kGlyph);
+         tagButton->setName("tagButton");
++        // Rekindle: Share and the selection's actions (…), as in the Finder.
++        registerActionGlyphs();
++        actionPlate = addChild<ui::HeaderButtonGroup>();
++        shareButton = actionPlate->addButton(kShareGlyph);
++        shareButton->setName("shareButton");
++        moreButton = actionPlate->addButton(kMoreGlyph);
++        moreButton->setName("moreButton");
+         searchPlate = addChild<ui::HeaderButtonGroup>();
+         search = searchPlate->addButton("search");
+         search->setName("searchButton");
+@@ -318,6 +352,7 @@ public:
+         viewPlate->setVisible(!titleOnly);
+         sortPlate->setVisible(!titleOnly);
+         tagPlate->setVisible(!titleOnly);
++        actionPlate->setVisible(!titleOnly);
+         title->setVisible(titleOnly);
+         requestLayout();
+     }
+@@ -335,6 +370,9 @@ public:
+     ui::HeaderButton* sortButton;
+     ui::HeaderButtonGroup* tagPlate;
+     ui::HeaderButton* tagButton;
++    ui::HeaderButtonGroup* actionPlate;
++    ui::HeaderButton* shareButton;
++    ui::HeaderButton* moreButton;
+     ui::Label* title;
+     double sidebarWidth = SideBar::kDefaultWidth;
+ 
+@@ -364,13 +402,25 @@ protected:
+         const ui::SizeF sortSize = sortPlate->sizeHint();
+         const ui::SizeF viewSize = viewPlate->sizeHint();
+         const ui::SizeF tagSize = tagPlate->sizeHint();
++        const ui::SizeF actionSize = actionPlate->sizeHint();
+         const bool plates = pathEnd - x - sortSize.width - viewSize.width - 2 * kLargeSpacing >= 220;
+-        // The tag button gives way first.
+-        const bool tagShown = plates
+-                && pathEnd - x - sortSize.width - viewSize.width - tagSize.width - 3 * kLargeSpacing >= 220;
++        // The tag button gives way first, then Share and More.
++        const bool actionsShown = plates
++                && pathEnd - x - sortSize.width - viewSize.width - actionSize.width - 3 * kLargeSpacing >= 220;
++        const bool tagShown = actionsShown
++                && pathEnd - x - sortSize.width - viewSize.width - actionSize.width - tagSize.width
++                                - 4 * kLargeSpacing
++                        >= 220;
+         sortPlate->setVisible(!m_titleOnly && plates);
+         viewPlate->setVisible(!m_titleOnly && plates);
+         tagPlate->setVisible(!m_titleOnly && tagShown);
++        actionPlate->setVisible(!m_titleOnly && actionsShown);
++        if (actionsShown) {
++            pathEnd -= actionSize.width;
++            actionPlate->setGeometry({pathEnd, kButtonsTopMargin + (kButtonSize - actionSize.height) / 2,
++                                      actionSize.width, actionSize.height});
++            pathEnd -= kLargeSpacing;
++        }
+         if (tagShown) {
+             pathEnd -= tagSize.width;
+             tagPlate->setGeometry({pathEnd, kButtonsTopMargin + (kButtonSize - tagSize.height) / 2, tagSize.width,
+@@ -632,6 +682,8 @@ FolderWindow::FolderWindow(FileManagerHost* host, const FolderPage::Start& start
+     m_root->row->listButton->onClicked = [] { Preferences::instance().setViewMethod(Preferences::List); };
+     m_root->row->sortButton->onClicked = [this] { showSortMenu(); };
+     m_root->row->tagButton->onClicked = [this] { showTagsMenu(); };
++    m_root->row->shareButton->onClicked = [this] { showShareMenu(); };
++    m_root->row->moreButton->onClicked = [this] { showMoreMenu(); };
+ 
+     m_pathBar->onItemClicked = [this](const std::string& path) {
+         if (FolderPage* page = currentPage())
+@@ -1409,6 +1461,33 @@ void FolderWindow::showTagsMenu()
+     m_menu->popupFor(m_root->row->tagPlate);
+ }
+ 
++// Rekindle: the header's Share button.
++void FolderWindow::showShareMenu()
++{
++    FolderPage* page = currentPage();
++    if (!page)
++        return;
++    m_menu = std::make_unique<ui::Menu>();
++    fillShareMenu(m_menu.get(), page->model());
++    ui::HeaderButton* button = m_root->row->shareButton;
++    button->setChecked(true);
++    m_menu->onClosed = [button] { button->setChecked(false); };
++    m_menu->popupFor(button);
++}
++
++// Rekindle: the header's … button, the context menu of the selection or the folder.
++void FolderWindow::showMoreMenu()
++{
++    FolderPage* page = currentPage();
++    if (!page)
++        return;
++    m_menu = createFolderMenu(page->model());
++    ui::HeaderButton* button = m_root->row->moreButton;
++    button->setChecked(true);
++    m_menu->onClosed = [button] { button->setChecked(false); };
++    m_menu->popupFor(button);
++}
++
+ void FolderWindow::openFolders(const std::vector<std::string>& paths)
+ {
+     m_host->openFolders(paths);
+diff --git a/src/views/folderwindow.h b/src/views/folderwindow.h
+index b765171..35c8eea 100644
+--- a/src/views/folderwindow.h
++++ b/src/views/folderwindow.h
+@@ -120,6 +120,8 @@ private:
+     void fillSortMenu(ui::Menu* sort);
+     void showSortMenu();
+     void showTagsMenu();
++    void showShareMenu();
++    void showMoreMenu();
+     void syncNavigation();
+     void updateHeader();
+     void retranslate();
