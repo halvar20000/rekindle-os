@@ -69,6 +69,24 @@ fi
 
 log "Paketliste und squashfs neu schreiben"
 chroot root dpkg-query -W --showformat='${Package} ${Version}\n' > tree/live/filesystem.packages
+
+if [ "${PRUNE:-1}" = 1 ]; then
+    log "Eingebettetes Archiv verkleinern: schon installierte Pakete und Debug-Pakete raus (PRUNE=0 überspringt das)"
+    # Was im Live-System installiert ist, braucht keine zweite Kopie als .deb. Übrig bleiben die Pakete,
+    # die rekindle-hwsetup nach der Installation je nach Mac-Modell nachinstalliert.
+    EMB="$W/apt-embedded"; rm -rf "$EMB"; mkdir -p "$EMB"
+    cp tree/live/filesystem.packages "$W/installed.list"
+    OWNER=${SUDO_USER:-root}; chown "$OWNER" "$EMB" "$W/installed.list"
+    # Signieren mit dem Schlüssel des Benutzers (../os-private/apt-signing), nicht als root
+    sudo -u "$OWNER" env APT_EXCLUDE="$W/installed.list" "$REPO/tools/apt-publish.sh" "$EMB" > "$W/apt-embedded.log" 2>&1 \
+        || { tail -20 "$W/apt-embedded.log"; exit 1; }
+    echo "Archiv vorher: $(du -sh "$ARCHIVE" | cut -f1), eingebettet jetzt: $(du -sh "$EMB" | cut -f1)"
+    rm -rf root/var/lib/rekindle-apt; cp -a "$EMB" root/var/lib/rekindle-apt; chown -R root:root root/var/lib/rekindle-apt
+    # Alte Paketlisten der Rekindle-Quelle weg; rekindle-hwsetup und Discover lesen sie mit apt-get update neu ein
+    rm -f root/var/lib/apt/lists/*rekindle-apt*
+fi
+log "Größte Ordner im Live-System (für die 2-GiB-Grenze von GitHub)"
+du -xh --max-depth=3 root 2>/dev/null | sort -h | tail -15
 rm -f tree/live/filesystem.squashfs
 mksquashfs root tree/live/filesystem.squashfs -comp xz -b 1M -noappend -quiet
 du -sh tree/live/filesystem.squashfs
@@ -84,3 +102,6 @@ xorriso -indev "$SRC" -outdev "$OUT" -boot_image any replay \
 ls -la "$OUT"
 # Prüfsumme nur mit Dateinamen, damit "sha256sum -c" nach dem Download funktioniert
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")") | tee "$OUT.sha256"
+if [ "$(stat -c %s "$OUT")" -ge $((2 * 1024 * 1024 * 1024)) ]; then
+    echo "WARNUNG: Das ISO ist größer als 2 GiB, GitHub Releases nimmt es so nicht an." >&2
+fi
