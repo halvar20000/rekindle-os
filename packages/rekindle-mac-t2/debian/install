@@ -1,0 +1,6 @@
+files/apt/rekindle-t2linux.sources etc/apt/sources.list.d/
+files/apt/rekindle-t2linux.pref etc/apt/preferences.d/
+files/keyrings/rekindle-t2linux.gpg usr/share/keyrings/
+files/grub/zz-rekindle-t2.cfg etc/default/grub.d/
+files/modules/rekindle-t2.conf etc/modules-load.d/
+files/lib/t2-firmware usr/lib/rekindle/

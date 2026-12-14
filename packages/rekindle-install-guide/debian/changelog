@@ -1,3 +1,9 @@
+rekindle-install-guide (0.3) unstable; urgency=medium
+
+  * T2-Hinweis: Beta statt "nicht unterstützt", macOS für die WLAN-Firmware behalten.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 14 Dec 2026 18:45:00 +0100
+
 rekindle-install-guide (0.2) unstable; urgency=medium
 
   * Autostart über /etc/skel statt dpkg-divert der Konfigurationsdatei

@@ -1,0 +1,7 @@
+rekindle-mac-t2 (0.1) unstable; urgency=medium
+
+  * Erste Version: t2linux-Paketquellen (Schlüssel 9F9873A5 66A73E27
+    CFF0294F E2E49611 4ACDBFD4), Kernelparameter, t2bce_vhci, Firmware
+    aus macOS per get-apple-firmware.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 14 Dec 2026 18:45:00 +0100

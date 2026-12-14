@@ -14,6 +14,7 @@ Description: Rekindle OS: Mac-Modell erkennen und passende Pakete einrichten
  Mac-Modell und installiert die passende Hardware-Unterstützung:
   - MacBook Pro mit T1 (2016/2017): Kernel aus trixie-backports und
     rekindle-mac-t1 (Touch Bar, Ton, Touch ID)
+  - Macs mit T2 (2018–2020): rekindle-mac-t2 und Kernel linux-t2
   - ältere Intel-Macs: rekindle-mac-legacy
   - FaceTime-HD-Kamera (PCIe 14e4:1570): rekindle-facetimehd
  Auf Rechnern, die keine Macs sind, werden die Tastenkürzel auf PC gestellt.

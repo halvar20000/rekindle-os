@@ -45,6 +45,24 @@ chroot root /bin/sh -c "echo 'rekindle-mac-keys rekindle-mac-keys/mode select ma
 chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q $(echo $PKGS)" \
     > "$W/chroot-apt.log" 2>&1 || { tail -30 "$W/chroot-apt.log"; exit 1; }
 grep -E "^(Setting up|E:|W:)" "$W/chroot-apt.log" | grep -E "rekindle|ulauncher|quickshare|E:" || true
+if [ "${T2:-1}" = 1 ]; then
+    log "T2-Kernel (t2linux) für Macs mit T2-Chip einbauen (T2=0 überspringt das)"
+    # Nur das Kernel-Image (ohne Header) und zwei kleine Pakete; die Paketquellen selbst trägt
+    # später rekindle-mac-t2 nur auf T2-Macs ein. Auf anderen Rechnern entfernt rekindle-hwsetup den Kernel.
+    cp "$REPO/packages/rekindle-mac-t2/files/keyrings/rekindle-t2linux.gpg" root/usr/share/keyrings/
+    cp "$REPO/packages/rekindle-mac-t2/files/apt/rekindle-t2linux.sources" root/etc/apt/sources.list.d/rekindle-t2-build.sources
+    sed -i 's/^Signed-By: .*/Signed-By: \/usr\/share\/keyrings\/rekindle-t2linux.gpg/' root/etc/apt/sources.list.d/rekindle-t2-build.sources
+    chroot root /bin/sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q &&
+        IMG=$(apt-cache depends linux-t2 | sed -n "s/.*Depends: \(linux-image-.*-t2-trixie\)$/\1/p" | head -1) &&
+        echo "T2-Kernel: $IMG" && apt-get install -y -q "$IMG" apple-t2-audio-config apple-firmware-script' \
+        >> "$W/chroot-apt.log" 2>&1 || { tail -30 "$W/chroot-apt.log"; exit 1; }
+    grep "T2-Kernel:" "$W/chroot-apt.log" | tail -1
+    rm -f root/etc/apt/sources.list.d/rekindle-t2-build.sources root/usr/share/keyrings/rekindle-t2linux.gpg
+    rm -f root/var/lib/apt/lists/*t2-ubuntu-repo*
+    # Bis rekindle-hwsetup läuft: T2-Brücke laden (rekindle-hwsetup löscht die Datei wieder)
+    echo t2bce_vhci > root/etc/modules-load.d/rekindle-t2-live.conf
+fi
+
 log "Cutefish auf den eingefrorenen Stand bringen (nur Cutefish-Pakete, Kernel bleibt)"
 CF=$(chroot root dpkg-query -W -f '${Package}\n' 'cutefish-*' 'xdg-desktop-portal-cutefish' 2>/dev/null | tr '\n' ' ')
 chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -y -q --only-upgrade $CF" \
@@ -62,9 +80,32 @@ for f in tree/isolinux/live.cfg tree/boot/grub/grub.cfg; do
 done
 
 log "Live-initrd mit Rekindle-Startbildschirm übernehmen"
-K=$(ls root/boot/vmlinuz-* | sort -V | tail -1); KV=${K##*/vmlinuz-}
+K=$(ls root/boot/vmlinuz-* | grep -v -- '-t2-' | sort -V | tail -1); KV=${K##*/vmlinuz-}
 if [ -f "root/boot/initrd.img-$KV" ] && [ -f "tree/live/vmlinuz-$KV" ]; then
     cp "root/boot/initrd.img-$KV" "tree/live/initrd.img-$KV"; cp "root/boot/initrd.img-$KV" tree/live/initrd.img
+fi
+
+T2K=$(ls root/boot/vmlinuz-*-t2-* 2>/dev/null | sort -V | tail -1 || true)
+if [ -n "$T2K" ] && ! grep -q "/live/vmlinuz-t2" tree/boot/grub/grub.cfg; then
+    log "Boot-Eintrag „T2-Mac“ anlegen (${T2K##*/vmlinuz-})"
+    cp "$T2K" tree/live/vmlinuz-t2; cp "root/boot/initrd.img-${T2K##*/vmlinuz-}" tree/live/initrd-t2.img
+    # Ersten Live-Eintrag kopieren: T2-Kernel, Parameter laut t2linux, t2bce_vhci laden
+    awk -v title="Rekindle OS $VERSION (Live, T2-Mac 2018–2020)" '
+        !done && /^[[:space:]]*menuentry / { inb=1; buf="" }
+        inb { buf = buf $0 "\n"; if ($0 ~ /^[[:space:]]*}/) { inb=0; printf "%s", buf;
+              if (!done && buf ~ /\/live\/vmlinuz/) { done=1; t=buf
+                  sub(/menuentry "[^"]*"/, "menuentry \"" title "\"", t); gsub(/--hotkey=[^ ]* /, "", t)
+                  gsub(/\/live\/vmlinuz[^ \t\n]*/, "/live/vmlinuz-t2", t)
+                  gsub(/\/live\/initrd[^ \t\n]*/, "/live/initrd-t2.img", t)
+                  sub(/\/live\/vmlinuz-t2[^\n]*/, "& intel_iommu=on iommu=pt pm_async=off modules-load=t2bce_vhci", t)
+                  printf "%s", t } } ; next }
+        { print }' tree/boot/grub/grub.cfg > tree/boot/grub/grub.cfg.new
+    if grep -q "/live/vmlinuz-t2" tree/boot/grub/grub.cfg.new; then
+        mv tree/boot/grub/grub.cfg.new tree/boot/grub/grub.cfg
+        grep -A3 "T2-Mac" tree/boot/grub/grub.cfg | head -4
+    else
+        rm -f tree/boot/grub/grub.cfg.new; echo "WARNUNG: kein Live-Eintrag in grub.cfg gefunden, T2-Eintrag fehlt"
+    fi
 fi
 
 log "Paketliste und squashfs neu schreiben"

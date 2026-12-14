@@ -53,7 +53,7 @@ TEXT = {
         ],
         "erase_note": "If you erase the disk anyway, macOS is gone. Rekindle has saved the Apple folder "
                       "and puts it back after the installation, so Touch ID keeps working.",
-        "t2_note": "T2 Macs are not supported by Rekindle OS yet. Please keep macOS.",
+        "t2_note": "T2 support is in beta. Keep macOS: Rekindle takes the Wi-Fi firmware from it.",
         # nur EFI/APPLE
         "saved_h": "Apple data saved",
         "saved_t": "macOS is no longer on this {model}, but the Apple folder on the EFI partition is still "
@@ -111,7 +111,7 @@ TEXT = {
         ],
         "erase_note": "Löschst du trotzdem die ganze Festplatte, ist macOS weg. Rekindle hat den Apple-Ordner "
                       "gesichert und spielt ihn nach der Installation zurück, Touch ID funktioniert also weiter.",
-        "t2_note": "T2-Macs unterstützt Rekindle OS noch nicht. Bitte behalte macOS.",
+        "t2_note": "T2-Unterstützung ist im Beta-Test. Behalte macOS: Rekindle holt daraus die WLAN-Firmware.",
         "saved_h": "Apple-Daten gesichert",
         "saved_t": "Auf diesem {model} ist kein macOS mehr, aber der Apple-Ordner auf der EFI-Partition ist "
                    "noch da{fdr}. Rekindle hat ihn gesichert und spielt ihn nach der Installation zurück – "

@@ -9,7 +9,7 @@ noch einmal in Ruhe.
 | Dein Mac | Was du tun solltest |
 |---|---|
 | MacBook Pro 2016/2017 mit Touch Bar (**T1-Chip**: MacBookPro13,2 / 13,3 / 14,2 / 14,3) | **macOS behalten** und Rekindle daneben installieren. Mindestens der Apple-Ordner auf der EFI-Partition muss erhalten bleiben, sonst funktioniert Touch ID nicht. |
-| Mac von 2018–2020 mit **T2-Chip** | **macOS unbedingt behalten.** T2-Macs werden von Rekindle OS noch nicht unterstützt. |
+| Mac von 2018–2020 mit **T2-Chip** | **macOS unbedingt behalten.** T2-Unterstützung ist im Beta-Test (erster Test: MacBookPro16,2). Beim Start vom Stick den Eintrag **„T2-Mac“** wählen. |
 | Ältere Macs (bis 2015, ohne T1/T2) | macOS wird nicht gebraucht. Du kannst die ganze Festplatte für Rekindle verwenden oder macOS behalten. |
 
 Welches Modell du hast, zeigt macOS unter  → Über diesen Mac → Systembericht („Modell-Identifizierung“).
@@ -85,8 +85,12 @@ Willst du ohne Touch ID installieren, kannst du in der Prüfung auch **Ohne Touc
 
 ## Häufige Fragen
 
-**Muss ich in macOS etwas an der Sicherheit ändern?** Bei T1-Macs nicht. Bei T2-Macs muss der Start von externen
-Medien erlaubt werden. Das beschreiben wir, sobald T2 unterstützt wird.
+**Muss ich in macOS etwas an der Sicherheit ändern?** Bei T1-Macs nicht. Bei T2-Macs ja: Mac mit gedrückten
+Tasten **⌘ R** einschalten → **Dienstprogramme → Startsicherheitsdienstprogramm** → **Sicherer Start: Keine
+Sicherheit** und **Starten von externen Medien erlauben**. Ohne diese Einstellung landet der Mac beim Start vom
+Stick immer in der macOS-Wiederherstellung. Danach mit **⌥** starten, **EFI Boot** wählen und im Rekindle-Menü
+**„T2-Mac“** nehmen. Im Live-System gibt es noch kein WLAN; mit `sudo get-apple-firmware -i get_from_macos`
+holt Rekindle die Firmware aus macOS, sonst USB-Tethering vom Handy oder Kabel nutzen.
 
 **Kann ich Rekindle wieder entfernen?** Ja. In macOS im Festplattendienstprogramm die Rekindle-Partition löschen
 und den Platz wieder macOS zuschlagen. Danach unter **Systemeinstellungen → Startvolume** macOS als Startvolume wählen.

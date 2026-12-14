@@ -33,7 +33,7 @@ Mac-Modell und richtet die passende Hardware-Unterstützung ein.
 | Apps | Discover mit Flathub, Chromium als Standardbrowser, WhatsApp Web als App, Quick Share und LocalSend |
 | MacBook Pro mit T1 (2016/17) | Touch Bar mit Fn → F1–F12, Touch ID (sudo, Sperrbildschirm, Admin-Dialoge; App zum Anlernen), Ton (CS8409), WLAN im Mesh-Netz, Ruhezustand mit Sperre |
 | Ältere Intel-Macs | WLAN (Broadcom), FaceTime-HD-Kamera, Bluetooth-Workarounds |
-| T2-Macs (2018–2020) | noch nicht unterstützt, in Vorbereitung |
+| T2-Macs (2018–2020, Beta) | Kernel von [t2linux](https://wiki.t2linux.org) (Tastatur, Trackpad, Touch Bar, Ton, Kamera), WLAN-Firmware aus macOS, eigener Boot-Eintrag im ISO ([`rekindle-mac-t2`](packages/rekindle-mac-t2)) |
 
 Getestet auf MacBookPro11,2 (15" 2013/2014), MacBookPro11,5 (15" 2015) und MacBookPro13,2 (13" 2016, Touch Bar/T1).
 Hardware-Bestandsaufnahme mit [`testing/mac-hw-check.sh`](testing/mac-hw-check.sh)
