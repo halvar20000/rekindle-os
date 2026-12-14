@@ -30,6 +30,7 @@ Mac-Modell und richtet die passende Hardware-Unterstützung ein.
 |---|---|
 | Bedienung | ⌘-Tastenkürzel (keyd), ⌘Leertaste-Suche (Ulauncher), Dock mit Discover, Willkommensfenster |
 | Datensicherung | Stündlich auf USB-Platte oder Netzwerkordner (BorgBackup, optional verschlüsselt), ältere Stände im Dateimanager öffnen ([`rekindle-backup`](packages/rekindle-backup)) |
+| Handy | App „Handy“: Android-Handy koppeln, Dateien in beide Richtungen, Zwischenablage, Mitteilungen am Mac, Akku, Klingeln (KDE Connect unsichtbar im Hintergrund, [`rekindle-phone`](packages/rekindle-phone)) |
 | Apps | Discover mit Flathub, Chromium als Standardbrowser, WhatsApp Web als App, Quick Share und LocalSend |
 | MacBook Pro mit T1 (2016/17) | Touch Bar mit Fn → F1–F12, Touch ID (sudo, Sperrbildschirm, Admin-Dialoge; App zum Anlernen), Ton (CS8409), WLAN im Mesh-Netz, Ruhezustand mit Sperre |
 | Ältere Intel-Macs | WLAN (Broadcom), FaceTime-HD-Kamera, Bluetooth-Workarounds |

@@ -1,0 +1,569 @@
+#!/usr/bin/python3 -I
+# Rekindle OS – Handy. Verbindet Android-Handys mit dem Mac: Dateien in beide Richtungen, Zwischenablage,
+# Mitteilungen des Handys am Mac, Akkustand, Handy klingeln lassen. Technik darunter: der KDE-Connect-Dienst
+# (kdeconnectd), den die App über D-Bus steuert; seine eigenen Fenster und Menüeinträge blendet Rekindle aus.
+# Ohne Argumente: App. --send DATEI…: Dateien ans Handy schicken. --watch: im Hintergrund (Autostart) auf
+# Kopplungsanfragen warten und dann die App öffnen. --list: Geräte als JSON.
+# GPL-3.0-or-later
+import json
+import locale
+import os
+import shutil
+import subprocess
+import sys
+import urllib.parse
+
+SHARE = os.environ.get("REKINDLE_PHONE_SHARE", "/usr/share/rekindle/phone")
+ICON = SHARE + "/rekindle-phone.svg"
+BUS = "org.kde.kdeconnect"
+ROOT = "/modules/kdeconnect"
+DAEMON = "org.kde.kdeconnect.daemon"
+DEVICE = "org.kde.kdeconnect.device"
+PROPS = "org.freedesktop.DBus.Properties"
+# Bis die Rekindle-App für Android im Play Store ist, verbindet sich das Handy mit der App „KDE Connect“.
+APP_URL = os.environ.get("REKINDLE_PHONE_APP_URL",
+                         "https://play.google.com/store/apps/details?id=org.kde.kdeconnect_tp")
+
+TEXT = {
+    "en": {
+        "title": "Phone",
+        "intro": "Connect your Android phone: send files and photos both ways, share the clipboard "
+                 "and see your phone's notifications on your Mac.",
+        "requests": "Wants to connect",
+        "req_body": "“{name}” wants to connect to this Mac. Check that your phone shows the same code: {key}",
+        "accept": "Connect", "reject": "Decline",
+        "mine": "My phones",
+        "online": "Connected", "offline": "Not nearby",
+        "battery": "Battery {n} %", "charging": "charging",
+        "send": "Send Files …", "clip": "Send Clipboard", "ring": "Ring Phone", "browse": "Phone Files",
+        "forget": "Disconnect", "forget_note": "The phone has to be connected again to use it with this Mac.",
+        "drop": "Drop files here to send them to the phone.",
+        "add": "Add a phone",
+        "step1": "1. Scan the code with your phone and install the free app “KDE Connect”. "
+                 "Rekindle uses it until the Rekindle app for Android is ready.",
+        "step2": "2. Open the app on the phone. Phone and Mac must be on the same Wi-Fi.",
+        "more": "To add another phone, open the app on it. It shows up here.",
+        "found": "Phones nearby", "connect": "Connect",
+        "waiting": "Confirm on your phone. Code: {key}",
+        "none": "No phone found yet. Open the app on your phone. Hotel and guest Wi-Fi networks often block this.",
+        "no_daemon": "The phone service is not running. Log out and back in, or install the package “kdeconnect”.",
+        "mac_name": "Your phone sees this Mac as “{name}”.",
+        "sent": "Sent to “{name}”", "sent_body": "{n} file(s)",
+        "no_phone": "No phone connected", "no_phone_body": "Open the Phone app to connect your phone.",
+        "send_title": "Send to phone", "browse_err": "The phone's files could not be opened: {e}",
+        "clip_sent": "Clipboard sent to “{name}”",
+    },
+    "de": {
+        "title": "Handy",
+        "intro": "Verbinde dein Android-Handy: Dateien und Fotos in beide Richtungen schicken, Zwischenablage "
+                 "teilen und die Mitteilungen des Handys am Mac sehen.",
+        "requests": "Möchte sich verbinden",
+        "req_body": "„{name}“ möchte sich mit diesem Mac verbinden. Prüfe, ob auf dem Handy derselbe Code steht: {key}",
+        "accept": "Verbinden", "reject": "Ablehnen",
+        "mine": "Meine Handys",
+        "online": "Verbunden", "offline": "Nicht in der Nähe",
+        "battery": "Akku {n} %", "charging": "lädt",
+        "send": "Dateien senden …", "clip": "Zwischenablage senden", "ring": "Klingeln lassen",
+        "browse": "Dateien auf dem Handy",
+        "forget": "Trennen", "forget_note": "Danach muss das Handy neu verbunden werden.",
+        "drop": "Dateien hierher ziehen, um sie ans Handy zu schicken.",
+        "add": "Handy hinzufügen",
+        "step1": "1. Scanne den Code mit dem Handy und installiere die kostenlose App „KDE Connect“. "
+                 "Rekindle nutzt sie, bis die Rekindle-App für Android fertig ist.",
+        "step2": "2. Öffne die App auf dem Handy. Handy und Mac müssen im selben WLAN sein.",
+        "more": "Für ein weiteres Handy die App darauf öffnen, dann erscheint es hier.",
+        "found": "Handys in der Nähe", "connect": "Verbinden",
+        "waiting": "Bestätige auf dem Handy. Code: {key}",
+        "none": "Noch kein Handy gefunden. Öffne die App auf dem Handy. Hotel- und Gäste-WLANs blockieren das oft.",
+        "no_daemon": "Der Handy-Dienst läuft nicht. Melde dich ab und wieder an oder installiere das Paket „kdeconnect“.",
+        "mac_name": "Auf dem Handy heißt dieser Mac „{name}“.",
+        "sent": "An „{name}“ gesendet", "sent_body": "{n} Datei(en)",
+        "no_phone": "Kein Handy verbunden", "no_phone_body": "Öffne die App „Handy“, um dein Handy zu verbinden.",
+        "send_title": "An Handy senden", "browse_err": "Die Dateien des Handys ließen sich nicht öffnen: {e}",
+        "clip_sent": "Zwischenablage an „{name}“ gesendet",
+    },
+}
+
+
+def lang():
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        v = os.environ.get(var, "")
+        if v:
+            return "de" if v.startswith("de") else "en"
+    return "de" if (locale.getlocale()[0] or "").startswith("de") else "en"
+
+
+T = TEXT[lang()]
+
+
+def notify(summary, body=""):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", T["title"], "-i", ICON, summary, body], capture_output=True)
+
+
+# --- KDE-Connect-Dienst über D-Bus ---------------------------------------------
+class Phones:
+    """Dünne Hülle um die D-Bus-Schnittstelle von kdeconnectd (KDE Connect 24.12)."""
+
+    def __init__(self):
+        import gi
+        from gi.repository import Gio, GLib
+        self.Gio, self.GLib = Gio, GLib
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+    def call(self, path, iface, method, args=None, timeout=4000):
+        try:
+            r = self.bus.call_sync(BUS, path, iface, method, args, None, self.Gio.DBusCallFlags.NONE, timeout, None)
+            return r.unpack() if r is not None else ()
+        except self.GLib.Error:
+            return None
+
+    def prop(self, path, iface, name):
+        r = self.call(path, PROPS, "Get", self.GLib.Variant("(ss)", (iface, name)))
+        return r[0] if r else None
+
+    def running(self):
+        # Ein Aufruf startet den Dienst über D-Bus-Aktivierung, falls er noch nicht läuft.
+        return self.call(ROOT, DAEMON, "selfId", timeout=8000) is not None
+
+    def mac_name(self):
+        r = self.call(ROOT, DAEMON, "announcedName")
+        return r[0] if r else ""
+
+    def requests(self):
+        return list(self.prop(ROOT, DAEMON, "pairingRequests") or [])
+
+    @staticmethod
+    def path(dev_id):
+        return ROOT + "/devices/" + dev_id
+
+    def devices(self):
+        r = self.call(ROOT, DAEMON, "devices", self.GLib.Variant("(bb)", (False, False)))
+        out = []
+        for dev_id in (r[0] if r else []):
+            p = self.path(dev_id)
+            d = {"id": dev_id, "name": self.prop(p, DEVICE, "name") or dev_id,
+                 "type": self.prop(p, DEVICE, "type") or "phone",
+                 "reachable": bool(self.prop(p, DEVICE, "isReachable")),
+                 "paired": bool(self.prop(p, DEVICE, "isPaired")),
+                 "requested": bool(self.prop(p, DEVICE, "isPairRequested")),
+                 "by_peer": bool(self.prop(p, DEVICE, "isPairRequestedByPeer")),
+                 "key": "", "charge": None, "charging": False}
+            if d["requested"] or d["by_peer"]:
+                k = self.call(p, DEVICE, "verificationKey")
+                d["key"] = k[0] if k else ""
+            if d["paired"] and d["reachable"]:
+                charge = self.prop(p + "/battery", DEVICE + ".battery", "charge")
+                if isinstance(charge, int) and charge >= 0:
+                    d["charge"] = charge
+                    d["charging"] = bool(self.prop(p + "/battery", DEVICE + ".battery", "isCharging"))
+            out.append(d)
+        return out
+
+    def device_call(self, dev_id, method, plugin=None, args=None, timeout=4000):
+        p = self.path(dev_id) + ("/" + plugin if plugin else "")
+        iface = DEVICE + ("." + plugin if plugin else "")
+        return self.call(p, iface, method, args, timeout)
+
+    def pair(self, dev_id):
+        return self.device_call(dev_id, "requestPairing")
+
+    def accept(self, dev_id):
+        return self.device_call(dev_id, "acceptPairing")
+
+    def reject(self, dev_id):
+        return self.device_call(dev_id, "cancelPairing")
+
+    def forget(self, dev_id):
+        return self.device_call(dev_id, "unpair")
+
+    def send_files(self, dev_id, paths):
+        uris = [self.Gio.File.new_for_path(os.path.abspath(p)).get_uri() for p in paths]
+        return self.device_call(dev_id, "shareUrls", "share", self.GLib.Variant("(as)", (uris,)))
+
+    def send_clipboard(self, dev_id):
+        return self.device_call(dev_id, "sendClipboard", "clipboard")
+
+    def ring(self, dev_id):
+        return self.device_call(dev_id, "ring", "findmyphone")
+
+    def browse(self, dev_id):
+        """Hängt das Handy per SFTP ein und gibt den Ordner zurück (oder einen Fehlertext)."""
+        ok = self.device_call(dev_id, "mountAndWait", "sftp", timeout=30000)
+        if not ok or not ok[0]:
+            err = self.device_call(dev_id, "getMountError", "sftp")
+            return None, (err[0] if err and err[0] else "?")
+        mp = self.device_call(dev_id, "mountPoint", "sftp")
+        dirs = self.device_call(dev_id, "getDirectories", "sftp")
+        # Der erste freigegebene Ordner ist meist der interne Speicher, sonst der Einhängepunkt selbst.
+        if dirs and dirs[0]:
+            first = sorted(dirs[0].keys())[0]
+            if os.path.isdir(first):
+                return first, None
+        return (mp[0] if mp else None), None
+
+    def target(self):
+        """Das Handy, an das --send schickt: erreichbar und gekoppelt (bevorzugt REKINDLE_PHONE_DEVICE)."""
+        want = os.environ.get("REKINDLE_PHONE_DEVICE")
+        ready = [d for d in self.devices() if d["paired"] and d["reachable"]]
+        for d in ready:
+            if want and want in (d["id"], d["name"]):
+                return d
+        return ready[0] if ready else None
+
+
+# --- Kommandozeile -------------------------------------------------------------
+def cmd_send(paths):
+    paths = [p for p in paths if os.path.exists(p)]
+    if not paths:
+        return 1
+    ph = Phones()
+    ph.running()
+    dev = ph.target()
+    if not dev:
+        notify(T["no_phone"], T["no_phone_body"])
+        subprocess.Popen([sys.argv[0]], start_new_session=True)
+        return 1
+    if ph.send_files(dev["id"], paths) is None:
+        notify(T["no_phone"], T["no_phone_body"])
+        return 1
+    notify(T["sent"].format(name=dev["name"]), T["sent_body"].format(n=len(paths)))
+    return 0
+
+
+def cmd_watch():
+    """Autostart: startet den Dienst und öffnet die App, sobald ein Handy sich verbinden möchte."""
+    ph = Phones()
+    GLib = ph.GLib
+    ph.running()
+    seen = set()
+
+    def check(*_):
+        reqs = set(ph.requests())
+        if reqs - seen:
+            subprocess.Popen([os.path.realpath(sys.argv[0])], start_new_session=True)
+        seen.clear()
+        seen.update(reqs)
+        return True
+
+    ph.bus.signal_subscribe(BUS, DAEMON, "pairingRequestsChanged", ROOT, None, ph.Gio.DBusSignalFlags.NONE,
+                            lambda *a: check())
+    # Falls der Dienst neu startet oder ein Signal verloren geht: alle 30 s nachsehen.
+    GLib.timeout_add_seconds(30, check)
+    check()
+    GLib.MainLoop().run()
+    return 0
+
+
+# --- Oberfläche ---------------------------------------------------------------
+CSS = b"""
+window.rekindle { background: #FAF8F5; color: #1C1917; }
+window.rekindle.dark { background: #1C1917; color: #F5F5F4; }
+.hero { font-size: 24pt; font-weight: 700; }
+.subtitle { font-size: 12pt; opacity: 0.72; }
+.note { font-size: 10pt; opacity: 0.6; }
+.section { font-weight: 700; font-size: 12pt; margin-top: 10px; }
+.card { padding: 14px 16px; border-radius: 14px; background: alpha(currentColor, 0.05); }
+.card.drop { background: alpha(#EA580C, 0.12); }
+.card.request { border: 2px solid #EA580C; }
+.card-title { font-weight: 700; font-size: 12pt; }
+.qr { background: white; border-radius: 12px; padding: 8px; }
+button.primary { background: #EA580C; color: white; font-weight: 700; padding: 8px 22px; border-radius: 10px; }
+button.primary:disabled { opacity: 0.5; }
+.status-ok { color: #16A34A; }
+.status-err { color: #DC2626; }
+"""
+
+
+def qr_texture(Gdk, GLib, text):
+    """QR-Code als Bild (python3-qrcode, SVG); None, wenn das Modul fehlt."""
+    try:
+        import qrcode
+        import qrcode.image.svg
+    except ImportError:
+        return None
+    img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathFillImage, box_size=10, border=1)
+    data = img.to_string()
+    try:
+        return Gdk.Texture.new_from_bytes(GLib.Bytes.new(data))
+    except GLib.Error:
+        return None
+
+
+def gui():
+    import threading
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+
+    ph = Phones()
+
+    def label(text, *classes, wrap=True, xalign=0.0):
+        w = Gtk.Label(label=text, xalign=xalign, wrap=wrap)
+        w.set_wrap_mode(2)
+        for c in classes:
+            w.add_css_class(c)
+        return w
+
+    def bg(work, done=None):
+        """work() im Hintergrund (D-Bus-Aufrufe können dauern), done(Ergebnis) danach im GTK-Thread."""
+        def run():
+            res = work()
+            if done:
+                GLib.idle_add(lambda: done(res) and False)
+        threading.Thread(target=run, daemon=True).start()
+
+    def clear(box):
+        while (c := box.get_first_child()):
+            box.remove(c)
+
+    class Window(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title=T["title"])
+            self.add_css_class("rekindle")
+            if Gtk.Settings.get_default().get_property("gtk-application-prefer-dark-theme"):
+                self.add_css_class("dark")
+            self.set_default_size(720, 720)
+            self.sig = None
+            self.state = None
+            self.msg_text = ""
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_start=40, margin_end=40,
+                            margin_top=32, margin_bottom=24)
+            head = Gtk.Box(spacing=16)
+            if os.path.exists(ICON):
+                head.append(Gtk.Image(file=ICON, pixel_size=56, valign=Gtk.Align.START))
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+            txt.append(label(T["title"], "hero"))
+            txt.append(label(T["intro"], "subtitle"))
+            head.append(txt)
+            outer.append(head)
+            self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            outer.append(self.content)
+            self.msg = label("", "note")
+            outer.append(self.msg)
+            self.footer = label("", "note")
+            outer.append(self.footer)
+            self.set_child(Gtk.ScrolledWindow(child=outer, hscrollbar_policy=Gtk.PolicyType.NEVER))
+            self.refresh()
+            GLib.timeout_add_seconds(2, self.refresh)
+
+        def say(self, text, err=False):
+            self.msg.set_label(text)
+            (self.msg.add_css_class if err else self.msg.remove_css_class)("status-err")
+
+        # Zustand im Hintergrund holen, nur bei Änderung neu zeichnen
+        def refresh(self):
+            if getattr(self, "loading", False):
+                return True
+            self.loading = True
+
+            def work():
+                if os.environ.get("REKINDLE_PHONE_DEMO"):  # Zum Testen der Oberfläche: Zustand aus einer JSON-Datei
+                    with open(os.environ["REKINDLE_PHONE_DEMO"]) as f:
+                        return json.load(f)
+                if not ph.running():
+                    return None
+                return {"devices": ph.devices(), "requests": ph.requests(), "mac": ph.mac_name()}
+
+            def done(state):
+                self.loading = False
+                sig = json.dumps(state, sort_keys=True)
+                if sig != self.sig:
+                    self.sig = sig
+                    self.state = state
+                    self.draw()
+            bg(work, done)
+            return True
+
+        def draw(self):
+            clear(self.content)
+            st = self.state
+            if st is None:
+                self.content.append(label(T["no_daemon"], "status-err"))
+                self.footer.set_label("")
+                return
+            devs = st["devices"]
+            req_ids = set(st["requests"])
+            asking = [d for d in devs if d["by_peer"] or d["id"] in req_ids]
+            paired = [d for d in devs if d["paired"]]
+            others = [d for d in devs if not d["paired"] and d not in asking and d["reachable"]]
+
+            if asking:
+                self.content.append(label(T["requests"], "section"))
+                for d in asking:
+                    self.content.append(self.request_card(d))
+            if paired:
+                self.content.append(label(T["mine"], "section"))
+                for d in sorted(paired, key=lambda d: (not d["reachable"], d["name"].lower())):
+                    self.content.append(self.device_card(d))
+            self.content.append(label(T["add"], "section"))
+            self.content.append(self.add_card(others, compact=bool(paired)))
+            self.footer.set_label(T["mac_name"].format(name=st["mac"]) if st["mac"] else "")
+
+        def request_card(self, d):
+            card = Gtk.Box(spacing=14)
+            card.add_css_class("card")
+            card.add_css_class("request")
+            card.append(Gtk.Image(icon_name="phone", pixel_size=40))
+            card.append(label(T["req_body"].format(name=d["name"], key=d["key"] or "–")))
+            card.get_last_child().set_hexpand(True)
+            no = Gtk.Button(label=T["reject"], valign=Gtk.Align.CENTER)
+            no.connect("clicked", lambda *_: bg(lambda: ph.reject(d["id"]), lambda _: self.refresh()))
+            yes = Gtk.Button(label=T["accept"], valign=Gtk.Align.CENTER)
+            yes.add_css_class("primary")
+            yes.connect("clicked", lambda *_: bg(lambda: ph.accept(d["id"]), lambda _: self.refresh()))
+            card.append(no)
+            card.append(yes)
+            return card
+
+        def device_card(self, d):
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card.add_css_class("card")
+            top = Gtk.Box(spacing=14)
+            top.append(Gtk.Image(icon_name="tablet" if d["type"] == "tablet" else "phone", pixel_size=40))
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+            txt.append(label(d["name"], "card-title"))
+            parts = [T["online"] if d["reachable"] else T["offline"]]
+            if d["charge"] is not None:
+                parts.append(T["battery"].format(n=d["charge"]) + (" (" + T["charging"] + ")" if d["charging"] else ""))
+            st = label(" · ".join(parts), "note")
+            if d["reachable"]:
+                st.add_css_class("status-ok")
+            txt.append(st)
+            top.append(txt)
+            forget = Gtk.Button(label=T["forget"], tooltip_text=T["forget_note"], valign=Gtk.Align.CENTER)
+            forget.connect("clicked", lambda *_: bg(lambda: ph.forget(d["id"]), lambda _: self.refresh()))
+            top.append(forget)
+            card.append(top)
+            if d["reachable"]:
+                row = Gtk.Box(spacing=8)
+                send = Gtk.Button(label=T["send"])
+                send.add_css_class("primary")
+                send.connect("clicked", lambda *_: self.pick_files(d))
+                clip = Gtk.Button(label=T["clip"])
+                clip.connect("clicked", lambda *_: bg(lambda: ph.send_clipboard(d["id"]),
+                                                      lambda _: self.say(T["clip_sent"].format(name=d["name"]))))
+                ring = Gtk.Button(label=T["ring"])
+                ring.connect("clicked", lambda *_: bg(lambda: ph.ring(d["id"])))
+                files = Gtk.Button(label=T["browse"])
+                files.connect("clicked", lambda btn: self.browse(btn, d))
+                for b in (send, clip, ring, files):
+                    row.append(b)
+                card.append(row)
+                card.append(label(T["drop"], "note"))
+                drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+                drop.connect("enter", lambda *_: (card.add_css_class("drop"), Gdk.DragAction.COPY)[1])
+                drop.connect("leave", lambda *_: card.remove_css_class("drop"))
+                drop.connect("drop", lambda t, value, x, y: self.dropped(card, d, value))
+                card.add_controller(drop)
+            return card
+
+        def add_card(self, others, compact):
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            card.add_css_class("card")
+            if not compact:
+                row = Gtk.Box(spacing=16)
+                tex = qr_texture(Gdk, GLib, APP_URL)
+                if tex:
+                    pic = Gtk.Picture(paintable=tex, can_shrink=True, width_request=150, height_request=150,
+                                      valign=Gtk.Align.START)
+                    pic.add_css_class("qr")
+                    row.append(pic)
+                steps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, hexpand=True)
+                steps.append(label(T["step1"]))
+                steps.append(label(T["step2"]))
+                row.append(steps)
+                card.append(row)
+            elif not others:
+                card.append(label(T["more"], "note"))
+                return card
+            if others:
+                card.append(label(T["found"], "card-title"))
+                for d in others:
+                    r = Gtk.Box(spacing=12)
+                    r.append(Gtk.Image(icon_name="phone", pixel_size=28))
+                    t = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+                    t.append(label(d["name"]))
+                    if d["requested"]:
+                        t.append(label(T["waiting"].format(key=d["key"] or "–"), "note"))
+                    r.append(t)
+                    b = Gtk.Button(label=T["connect"], sensitive=not d["requested"], valign=Gtk.Align.CENTER)
+                    b.add_css_class("primary")
+                    b.connect("clicked", lambda btn, i=d["id"]: (btn.set_sensitive(False),
+                                                                 bg(lambda: ph.pair(i), lambda _: self.refresh())))
+                    r.append(b)
+                    card.append(r)
+            else:
+                card.append(label(T["none"], "note"))
+            return card
+
+        def pick_files(self, d):
+            dlg = Gtk.FileDialog(title=T["send_title"], modal=True)
+
+            def done(dl, res):
+                try:
+                    files = dl.open_multiple_finish(res)
+                except GLib.Error:
+                    return
+                paths = [f.get_path() for f in files if f.get_path()]
+                self.send(d, paths)
+            dlg.open_multiple(self, None, done)
+
+        def dropped(self, card, d, value):
+            card.remove_css_class("drop")
+            paths = [f.get_path() for f in value.get_files() if f.get_path()]
+            self.send(d, paths)
+            return bool(paths)
+
+        def send(self, d, paths):
+            if not paths:
+                return
+            bg(lambda: ph.send_files(d["id"], paths),
+               lambda r: self.say(T["sent"].format(name=d["name"]) + " · " + T["sent_body"].format(n=len(paths))
+                                  if r is not None else T["no_phone"], err=r is None))
+
+        def browse(self, btn, d):
+            btn.set_sensitive(False)
+
+            def done(res):
+                path, err = res
+                btn.set_sensitive(True)
+                if not path:
+                    self.say(T["browse_err"].format(e=err), err=True)
+                    return
+                Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(path).get_uri(), None)
+            bg(lambda: ph.browse(d["id"]), done)
+
+    app = Gtk.Application(application_id="org.rekindle.Phone")
+
+    def activate(a):
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = a.get_active_window() or Window(a)
+        win.present()
+
+    app.connect("activate", activate)
+    return app.run([sys.argv[0]])
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] == "--send":
+        # Aus Dateimanagern kommen auch file://-Adressen
+        paths = [urllib.parse.unquote(a[7:]) if a.startswith("file://") else a for a in args[1:]]
+        return cmd_send(paths)
+    if args and args[0] == "--watch":
+        return cmd_watch()
+    if args and args[0] == "--list":
+        ph = Phones()
+        ph.running()
+        print(json.dumps({"mac": ph.mac_name(), "requests": ph.requests(), "devices": ph.devices()}, indent=1))
+        return 0
+    return gui()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
