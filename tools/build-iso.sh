@@ -7,7 +7,8 @@ set -euo pipefail
 SRC=$(realpath "$1"); W=$(realpath -m "$2"); OUT=$(realpath -m "$3")
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 ARCHIVE=${ARCHIVE:-$(dirname "$REPO")/rekindle-apt}
-VERSION=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' "$REPO/packages/rekindle-release/files/os-release" 2>/dev/null || echo 0.1)
+VERSION=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' "$REPO/packages/rekindle-release/os-release")
+[ -n "$VERSION" ] || { echo "VERSION_ID fehlt in packages/rekindle-release/os-release" >&2; exit 1; }
 STAMP=$(date +%Y%m%d)
 PKGS="rekindle-archive-keyring rekindle-release rekindle-branding rekindle-desktop rekindle-mac-keys
       rekindle-hwsetup cutefish-settings cutefish-terminal cutefish-installer open-quickshare ulauncher plocate libnotify-bin artcraft-launcher rekindle-welcome rekindle-backup rekindle-install-guide rekindle-connect rekindle-airplay"
@@ -57,7 +58,7 @@ mv root/etc/resolv.conf.orig root/etc/resolv.conf 2>/dev/null || true
 for f in tree/isolinux/live.cfg tree/boot/grub/grub.cfg; do
     sed -i -e 's/username=cutefish/username=rekindle/g' -e 's/hostname=cutefish/hostname=rekindle/g' \
            -e 's/Live system (amd64)/Rekindle OS '"$VERSION"' (Live)/g' \
-           -e 's/Live system (amd64 fail-safe mode)/Rekindle OS '"$VERSION"' (Live, abgesicherter Modus)/g' "$f"
+           -e 's/Live system (amd64 fail-safe mode)/Rekindle OS '"$VERSION"' (Live, safe mode)/g' "$f"
 done
 
 log "Live-initrd mit Rekindle-Startbildschirm übernehmen"
@@ -80,4 +81,6 @@ xorriso -indev "$SRC" -outdev "$OUT" -boot_image any replay \
     -volid "REKINDLE_${VERSION//./_}" \
     -map tree/live /live -map tree/isolinux /isolinux -map tree/boot/grub/grub.cfg /boot/grub/grub.cfg \
     -map tree/.disk /.disk -map tree/sha256sum.txt /sha256sum.txt 2>&1 | grep -E "Writing|FAILURE|SORRY|xorriso : (NOTE|WARNING)" | tail -5
-ls -la "$OUT"; sha256sum "$OUT" | tee "$OUT.sha256"
+ls -la "$OUT"
+# Prüfsumme nur mit Dateinamen, damit "sha256sum -c" nach dem Download funktioniert
+(cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")") | tee "$OUT.sha256"
