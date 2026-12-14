@@ -105,7 +105,7 @@ if [ -n "$T2K" ] && ! grep -q "/live/vmlinuz-t2" tree/boot/grub/grub.cfg; then
         !done && /^[[:space:]]*menuentry / { inb=1; buf="" }
         inb { buf = buf $0 "\n"; if ($0 ~ /^[[:space:]]*}/) { inb=0; printf "%s", buf;
               if (!done && buf ~ /\/live\/vmlinuz/) { done=1; t=buf
-                  sub(/menuentry "[^"]*"/, "menuentry \"" title "\"", t); gsub(/--hotkey=[^ ]* /, "", t)
+                  sub(/menuentry "[^"]*"/, "menuentry \"" title "\" --id rekindle-t2", t); gsub(/--hotkey=[^ ]* /, "", t)
                   gsub(/\/live\/vmlinuz[^ \t\n]*/, "/live/vmlinuz-t2", t)
                   gsub(/\/live\/initrd[^ \t\n]*/, "/live/initrd-t2.img", t)
                   sub(/\/live\/vmlinuz-t2[^\n]*/, "& intel_iommu=on iommu=pt pm_async=off modules-load=t2bce_vhci", t)
@@ -113,6 +113,20 @@ if [ -n "$T2K" ] && ! grep -q "/live/vmlinuz-t2" tree/boot/grub/grub.cfg; then
         { print }' tree/boot/grub/grub.cfg > tree/boot/grub/grub.cfg.new
     if grep -q "/live/vmlinuz-t2" tree/boot/grub/grub.cfg.new; then
         mv tree/boot/grub/grub.cfg.new tree/boot/grub/grub.cfg
+        # Menü immer zeigen; auf T2-Macs den T2-Eintrag vorwählen (Modell aus SMBIOS, wie rekindle-hwsetup).
+        # Am Ende der Datei, damit es Einstellungen aus vorher eingelesenen Dateien überschreibt.
+        cat >> tree/boot/grub/grub.cfg <<'EOG'
+
+# Rekindle: Startmenü zeigen, auf Macs mit T2-Chip automatisch „T2-Mac“ wählen
+set timeout_style=menu
+set timeout=10
+if insmod smbios; then
+    smbios --type 1 --get-string 5 --set rk_model
+    if regexp '^(MacBookPro1[56]|MacBookAir[89]|Macmini8|iMac20|iMacPro1|MacPro7),' "$rk_model"; then
+        set default=rekindle-t2
+    fi
+fi
+EOG
         grep -A3 "T2-Mac" tree/boot/grub/grub.cfg | head -4
     else
         rm -f tree/boot/grub/grub.cfg.new; echo "WARNUNG: kein Live-Eintrag in grub.cfg gefunden, T2-Eintrag fehlt"
