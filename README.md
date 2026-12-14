@@ -35,13 +35,15 @@ Mac-Modell und richtet die passende Hardware-Unterstützung ein.
 | Ältere Intel-Macs | WLAN (Broadcom), FaceTime-HD-Kamera, Bluetooth-Workarounds |
 | T2-Macs (2018–2020) | noch nicht unterstützt, in Vorbereitung |
 
-Getestet auf MacBookPro11,5 (15" 2015) und MacBookPro13,2 (13" 2016, Touch Bar/T1).
+Getestet auf MacBookPro11,2 (15" 2013/2014), MacBookPro11,5 (15" 2015) und MacBookPro13,2 (13" 2016, Touch Bar/T1).
 Hardware-Bestandsaufnahme mit [`testing/mac-hw-check.sh`](testing/mac-hw-check.sh)
 (nur lesend, Bericht ohne Seriennummer).
 
 Installation auf dem Mac (macOS behalten, Touch-ID-Daten schützen): [`docs/installation-mac.md`](docs/installation-mac.md).
 
-Rekindle OS ist in Entwicklung; es gibt noch kein öffentliches ISO.
+Rekindle OS ist in Entwicklung; es gibt noch kein öffentliches ISO. Die erste öffentliche Beta (0.1) ist
+vorbereitet: Ablauf in [`docs/release-checkliste.md`](docs/release-checkliste.md), Hochladen mit
+[`tools/release.sh`](tools/release.sh), Release-Notizen in [`docs/release-notes/`](docs/release-notes/).
 
 ## Altbestand
 
