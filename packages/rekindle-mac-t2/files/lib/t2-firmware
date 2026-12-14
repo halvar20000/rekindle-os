@@ -1,0 +1,22 @@
+#!/bin/sh
+# Rekindle: WLAN-/Bluetooth-Firmware einmalig aus macOS holen (nur unter dem T2-Kernel,
+# der den APFS-Treiber mitbringt). Ohne macOS auf der Platte geht das nicht automatisch.
+set -u
+STAMP=/var/lib/rekindle/t2-firmware.done
+LOG=/var/log/rekindle-t2-firmware.log
+case "$(uname -r)" in *t2*) ;; *) echo "kein T2-Kernel ($(uname -r)), später erneut"; exit 0 ;; esac
+command -v get-apple-firmware >/dev/null || { echo "get-apple-firmware fehlt (apple-firmware-script)"; exit 1; }
+exec >>"$LOG" 2>&1
+echo "=== $(date -Is) Firmware aus macOS holen"
+if get-apple-firmware -i get_from_macos; then
+    mkdir -p "$(dirname "$STAMP")"; date -Is > "$STAMP"
+    echo "=== fertig"
+    exit 0
+fi
+echo "=== fehlgeschlagen"
+if [ -x /usr/lib/rekindle/as-user ]; then
+    /usr/lib/rekindle/as-user notify-send -i network-wireless "Rekindle OS" \
+        "WLAN-Firmware konnte nicht aus macOS geholt werden. Im Terminal: sudo get-apple-firmware" 2>/dev/null || true
+fi
+mkdir -p "$(dirname "$STAMP")"; echo failed > "$STAMP"
+exit 0

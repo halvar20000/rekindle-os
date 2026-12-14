@@ -1,0 +1,20 @@
+# rekindle-mac-t2
+
+Einstellungen für Macs mit T2-Chip (MacBookPro15/16, MacBookAir8/9, Macmini8, iMac20, iMacPro1, MacPro7).
+Wird von `rekindle-hwsetup` installiert; danach kommen `linux-t2`, `apple-t2-audio-config`,
+`apple-firmware-script` und `tiny-dfr` aus den Quellen von [t2linux](https://wiki.t2linux.org).
+
+| Datei | Zweck |
+|---|---|
+| `/etc/apt/sources.list.d/rekindle-t2linux.sources` | Paketquellen [t2-ubuntu-repo](https://github.com/AdityaGarg8/t2-ubuntu-repo) (gemeinsam + `trixie`) |
+| `/usr/share/keyrings/rekindle-t2linux.gpg` | Schlüssel `9F98 73A5 66A7 3E27 CFF0 294F E2E4 9611 4ACD BFD4` (Aditya Garg) |
+| `/etc/apt/preferences.d/rekindle-t2linux.pref` | `tiny-dfr` aus dem Rekindle-Archiv bevorzugen (Fn über keyd) |
+| `/etc/default/grub.d/zz-rekindle-t2.cfg` | `intel_iommu=on iommu=pt pm_async=off`, GRUB-Menü sichtbar |
+| `/etc/modules-load.d/rekindle-t2.conf` | `t2bce_vhci` beim Start laden |
+| `rekindle-t2-firmware.service` | holt unter dem T2-Kernel einmalig WLAN-/Bluetooth-Firmware aus macOS (`get-apple-firmware -i get_from_macos`), Log `/var/log/rekindle-t2-firmware.log` |
+
+Das ISO (`tools/build-iso.sh`, abschaltbar mit `T2=0`) bringt das Kernel-Image `linux-image-*-t2-trixie`,
+`apple-t2-audio-config` und `apple-firmware-script` schon mit und hat den Boot-Eintrag „T2-Mac“. Auf anderen
+Rechnern entfernt `rekindle-hwsetup` diesen Kernel nach der Installation wieder.
+
+Optional für besseren Klang: `sudo apt install t2-dsp` (stellt auf PipeWire-Filter um, ungetestet mit Cutefish).

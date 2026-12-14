@@ -1,0 +1,13 @@
+[Unit]
+Description=Rekindle: WLAN-/Bluetooth-Firmware für T2-Macs einmalig aus macOS holen
+ConditionPathExists=!/var/lib/rekindle/t2-firmware.done
+ConditionKernelCommandLine=!boot=live
+After=local-fs.target systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/rekindle/t2-firmware
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=multi-user.target

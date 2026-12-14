@@ -68,21 +68,39 @@
         <h2>Option 1 (recommended): install next to macOS</h2>
         <p>Linux cannot shrink APFS, the macOS file system. So you make room for Rekindle OS in macOS first.</p>
         <h3>1. Make room in macOS</h3>
+        <p>The most reliable way is one command in the macOS <strong>Terminal</strong> (Applications → Utilities). Make a current backup first, for example with Time Machine.</p>
         <ol class="steps">
-          <li>Start macOS and open <strong>Disk Utility</strong>.</li>
-          <li>Choose <strong>View → Show All Devices</strong> and select the <strong>internal disk</strong> at the very top (not the container and not “Macintosh HD”).</li>
-          <li>Click <strong>Partition → +</strong>. Give the new partition at least 30 GB (60 GB or more is better), format <strong>MS-DOS (FAT)</strong>, name <strong>REKINDLE</strong>, then <strong>Apply</strong>. macOS shrinks itself and keeps your data.</li>
+          <li>Find the APFS container of the internal disk:
+            <pre><code>diskutil list internal physical</code></pre>
+            Look for the line <strong>Apple_APFS Container disk1</strong> (or disk2/disk3). Its identifier on the right is usually <code>disk0s2</code>. Use the identifier your Mac shows.</li>
+          <li>Check how much macOS uses (“Capacity In Use By Volumes”):
+            <pre><code>diskutil apfs list</code></pre></li>
+          <li>Shrink macOS and create the partition for Rekindle OS in one step. The number is the new size of <strong>macOS</strong> (here 120 GB). It must be well above what macOS uses; the rest of the disk becomes the partition <strong>REKINDLE</strong>:
+            <pre><code>sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0b</code></pre>
+            Rekindle OS needs at least 30 GB, 60 GB or more is better. Your data in macOS stays.</li>
         </ol>
-        <div class="notice"><p>Make a current backup (for example with Time Machine) before changing partitions.</p></div>
+        <div class="notice"><p>If the command fails with “not enough free space”, Time Machine snapshots are usually in the way. Remove them with <code>tmutil deletelocalsnapshots /</code> and try again, or choose a larger macOS size.</p></div>
+        <p>Already added an extra APFS volume in Disk Utility by mistake? Remove it first with <code>sudo diskutil apfs deleteVolume diskXsY</code> (identifier from <code>diskutil list</code>; never the volume called “Macintosh HD”).</p>
+        <p><strong>Alternative with Disk Utility:</strong> View → <strong>Show All Devices</strong>, select the internal disk at the very top (“APPLE SSD …”, not “Macintosh HD”), click <strong>Partition</strong> in the toolbar, choose <strong>Partition</strong> (not Volume), then <strong>+</strong> under the pie chart, format <strong>MS-DOS (FAT)</strong>, name <strong>REKINDLE</strong>, <strong>Apply</strong>.</p>
 
         <h3>2. Start from the USB stick</h3>
         <p>Plug in the stick, switch the Mac on while holding the <kbd>⌥ Option</kbd> key and choose <strong>EFI Boot</strong>. Rekindle OS starts as a live system, so you can try everything before installing.</p>
+
+        <h3 id="no-usb-boot">The Mac does not start from the USB stick</h3>
+        <ul>
+          <li><strong>Mac from 2018–2020 (T2 chip) goes to macOS Recovery or says “Security settings do not allow…”:</strong> switch the Mac on holding <kbd>⌘</kbd> <kbd>R</kbd>, open <strong>Utilities → Startup Security Utility</strong>, set <strong>Secure Boot: No Security</strong> and <strong>Allowed Boot Media: Allow booting from external or removable media</strong>. This needs the password of a macOS administrator. If the utility finds no administrator, install macOS first.</li>
+          <li><strong>A lock with a password field appears at power-on:</strong> a firmware password is set. Only the owner who set it, or Apple, can remove it.</li>
+          <li><strong>“EFI Boot” is not shown:</strong> hold <kbd>⌥ Option</kbd> right after pressing the power button, wait a few seconds, try another USB port. On USB-C Macs use a simple USB-C adapter or a USB-C stick rather than a hub.</li>
+          <li><strong>Two “EFI Boot” entries:</strong> try the right one first, then the other.</li>
+          <li><strong>The stick starts but stops with an error or a black screen:</strong> write the stick again with balenaEtcher and check the download (see <a href="download.html">Download</a>). Some very old or cheap sticks do not work, another stick often helps.</li>
+          <li><strong>You need the start menu</strong> (for example the entry for T2 Macs): hold <kbd>Esc</kbd> right after choosing “EFI Boot”.</li>
+        </ul>
 
         <h3>3. Partition manually in the installer</h3>
         <p>Open <strong>Install Rekindle OS</strong>. The check shows “Recommended: keep macOS”; continue with <strong>Continue to installer</strong>.</p>
         <ol class="steps">
           <li>At the disk step choose <strong>Manual partitioning</strong>.</li>
-          <li>Select the <strong>REKINDLE</strong> partition (or <strong>Free space</strong>), use it as <strong>/ (system)</strong> with file system <strong>ext4</strong>, and turn <strong>Format this partition</strong> on.</li>
+          <li>Select the <strong>REKINDLE</strong> partition (exFAT or FAT, or <strong>Free space</strong>), use it as <strong>/ (system)</strong> with file system <strong>ext4</strong>, and turn <strong>Format this partition</strong> on.</li>
           <li>Select the small <strong>EFI partition</strong> (about 200–300 MB, FAT32), use it as <strong>/boot/efi</strong>, and turn <strong>Format this partition off</strong>.</li>
           <li>Leave all macOS (APFS) partitions <strong>unchanged</strong>.</li>
         </ol>
