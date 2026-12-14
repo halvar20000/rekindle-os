@@ -43,11 +43,6 @@ Installation auf dem Mac (macOS behalten, Touch-ID-Daten schützen): [`docs/inst
 
 Rekindle OS ist in Entwicklung; es gibt noch kein öffentliches ISO.
 
-## Altbestand
-
-`recipes/`, `files/` und `.github/` stammen aus dem Vorgängerkonzept (Bazzite-basierte
-Gaming-Distro „PolyOS“) und werden nicht mehr verwendet.
-
 ## Lizenz
 
 Der eigene Code von Rekindle OS (Skripte, Installer-Logik, Konfiguration, Themes) steht unter der
