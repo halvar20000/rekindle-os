@@ -37,8 +37,9 @@ TEXT = {
         "free_no": "Make room first (at least 30 GB) – it only works in macOS, not from Linux:",
         "shrink": [
             "Remove the Rekindle USB stick and restart: macOS starts.",
-            "Open Disk Utility → View → Show All Devices, select the internal disk (top entry).",
-            "Click “Partition”, then “+”. Give the new partition at least 30 GB, format “MS-DOS (FAT)”, "
+            "Open Disk Utility → View → Show All Devices, select the internal disk at the top (e.g. “APPLE SSD”), "
+            "not “Macintosh HD”.",
+            "Click “Partition” in the toolbar (if asked, choose “Partition”, not “Volume”), then “+” under the pie chart. Give the new partition at least 30 GB, format “MS-DOS (FAT)”, "
             "name REKINDLE, click Apply.",
             "Insert the stick, restart holding ⌥ (Option) and choose “EFI Boot”.",
             "Open “Install Rekindle OS” again.",
@@ -95,8 +96,9 @@ TEXT = {
         "shrink": [
             "Rekindle-Stick abziehen und neu starten: macOS startet.",
             "Festplattendienstprogramm öffnen → Darstellung → Alle Geräte einblenden, oben die interne "
-            "Festplatte wählen.",
-            "„Partitionieren“, dann „+“. Neue Partition mit mindestens 30 GB, Format „MS-DOS (FAT)“, "
+            "Festplatte wählen (z. B. „APPLE SSD“), nicht „Macintosh HD“.",
+            "„Partitionieren“ in der Symbolleiste (bei Nachfrage „Partition“, nicht „Volume“), dann „+“ unter "
+            "dem Kreisdiagramm. Neue Partition mit mindestens 30 GB, Format „MS-DOS (FAT)“, "
             "Name REKINDLE, „Anwenden“.",
             "Stick einstecken, mit gedrückter ⌥-Taste (Wahltaste) starten und „EFI Boot“ wählen.",
             "„Rekindle OS installieren“ wieder öffnen.",

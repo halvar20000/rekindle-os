@@ -70,8 +70,9 @@
         <h3>1. Make room in macOS</h3>
         <ol class="steps">
           <li>Start macOS and open <strong>Disk Utility</strong>.</li>
-          <li>Choose <strong>View → Show All Devices</strong> and select the <strong>internal disk</strong> at the very top (not the container and not “Macintosh HD”).</li>
-          <li>Click <strong>Partition → +</strong>. Give the new partition at least 30 GB (60 GB or more is better), format <strong>MS-DOS (FAT)</strong>, name <strong>REKINDLE</strong>, then <strong>Apply</strong>. macOS shrinks itself and keeps your data.</li>
+          <li>Choose <strong>View → Show All Devices</strong> (the default “Show Only Volumes” hides the disk) and select the <strong>internal disk</strong> at the very top, for example “APPLE SSD …”. Not the container and not “Macintosh HD”.</li>
+          <li>Click the <strong>Partition</strong> button in the toolbar. If macOS asks “Add a volume or a partition?”, choose <strong>Partition</strong>. The “+” next to “Volume” only adds APFS volumes, which is not what you want.</li>
+          <li>Click <strong>+</strong> under the pie chart. Give the new partition at least 30 GB (60 GB or more is better), format <strong>MS-DOS (FAT)</strong>, name <strong>REKINDLE</strong>, then <strong>Apply</strong>. macOS shrinks itself and keeps your data.</li>
         </ol>
         <div class="notice"><p>Make a current backup (for example with Time Machine) before changing partitions.</p></div>
 

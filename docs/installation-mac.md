@@ -33,9 +33,12 @@ APFS, das Dateisystem von macOS, lässt sich unter Linux nicht verkleinern. Den 
 ### 1. In macOS Platz schaffen (mindestens 30 GB, besser 60 GB oder mehr)
 
 1. macOS starten und **Festplattendienstprogramm** öffnen.
-2. **Darstellung → Alle Geräte einblenden**, dann links ganz oben die **interne Festplatte** wählen (nicht den
-   Container und nicht „Macintosh HD“).
-3. **Partitionieren** → **+**. Die neue Partition bekommt die gewünschte Größe, Format **MS-DOS (FAT)**, Name
+2. **Darstellung → Alle Geräte einblenden** (die Voreinstellung „Nur Volumes einblenden“ versteckt die Festplatte),
+   dann links ganz oben die **interne Festplatte** wählen, z. B. „APPLE SSD …“. Nicht den Container und nicht
+   „Macintosh HD“.
+3. In der Symbolleiste **Partitionieren** klicken. Fragt macOS „Volume oder Partition hinzufügen?“, **Partition**
+   wählen. Das „+“ bei „Volume“ legt nur APFS-Volumes an, das ist hier falsch.
+4. Unter dem Kreisdiagramm **+** klicken. Die neue Partition bekommt die gewünschte Größe, Format **MS-DOS (FAT)**, Name
    **REKINDLE**. Mit **Anwenden** bestätigen. macOS verkleinert sich dabei selbst, deine Daten bleiben erhalten.
 
 > Ein aktuelles Backup (Time Machine) ist vor jeder Partitionierung eine gute Idee.
