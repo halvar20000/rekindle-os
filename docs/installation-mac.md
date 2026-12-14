@@ -32,27 +32,64 @@ APFS, das Dateisystem von macOS, lässt sich unter Linux nicht verkleinern. Den 
 
 ### 1. In macOS Platz schaffen (mindestens 30 GB, besser 60 GB oder mehr)
 
-1. macOS starten und **Festplattendienstprogramm** öffnen.
-2. **Darstellung → Alle Geräte einblenden** (die Voreinstellung „Nur Volumes einblenden“ versteckt die Festplatte),
-   dann links ganz oben die **interne Festplatte** wählen, z. B. „APPLE SSD …“. Nicht den Container und nicht
-   „Macintosh HD“.
-3. In der Symbolleiste **Partitionieren** klicken. Fragt macOS „Volume oder Partition hinzufügen?“, **Partition**
-   wählen. Das „+“ bei „Volume“ legt nur APFS-Volumes an, das ist hier falsch.
-4. Unter dem Kreisdiagramm **+** klicken. Die neue Partition bekommt die gewünschte Größe, Format **MS-DOS (FAT)**, Name
-   **REKINDLE**. Mit **Anwenden** bestätigen. macOS verkleinert sich dabei selbst, deine Daten bleiben erhalten.
+Am zuverlässigsten geht das mit einem Befehl im **Terminal** von macOS (Programme → Dienstprogramme). Vorher ein
+aktuelles Backup machen, z. B. mit Time Machine.
 
-> Ein aktuelles Backup (Time Machine) ist vor jeder Partitionierung eine gute Idee.
+1. Den APFS-Container der internen Festplatte suchen:
+   ```bash
+   diskutil list internal physical
+   ```
+   Gesucht ist die Zeile **Apple_APFS Container disk1** (oder disk2/disk3). Rechts steht ihre Kennung, meist
+   `disk0s2`. Nimm die Kennung, die dein Mac anzeigt.
+2. Nachsehen, wie viel macOS belegt („Capacity In Use By Volumes“):
+   ```bash
+   diskutil apfs list
+   ```
+3. macOS verkleinern und die Partition für Rekindle in einem Schritt anlegen. Die Zahl ist die neue Größe von
+   **macOS** (hier 120 GB) und muss deutlich über dem belegten Platz liegen. Der Rest der Platte wird die Partition
+   **REKINDLE**:
+   ```bash
+   sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0
+   ```
+   Deine Daten in macOS bleiben erhalten.
+
+> Meldet der Befehl zu wenig freien Platz, stehen meist Time-Machine-Schnappschüsse im Weg:
+> `tmutil deletelocalsnapshots /` und erneut versuchen, oder eine größere macOS-Größe wählen.
+
+Aus Versehen im Festplattendienstprogramm ein zusätzliches APFS-Volume angelegt? Vorher mit
+`sudo diskutil apfs deleteVolume diskXsY` entfernen (Kennung aus `diskutil list`, niemals „Macintosh HD“).
+
+**Alternative mit dem Festplattendienstprogramm:** Darstellung → **Alle Geräte einblenden**, ganz oben die interne
+Festplatte wählen („APPLE SSD …“, nicht „Macintosh HD“), in der Symbolleiste **Partitionieren**, bei Nachfrage
+**Partition** (nicht Volume), dann **+** unter dem Kreisdiagramm, Format **MS-DOS (FAT)**, Name **REKINDLE**,
+**Anwenden**.
 
 ### 2. Vom Rekindle-Stick starten
 
 Stick einstecken, den Mac mit gedrückter **⌥-Taste (Wahltaste)** einschalten und **EFI Boot** wählen.
+
+### Der Mac startet nicht vom USB-Stick
+
+- **Mac von 2018–2020 (T2-Chip) landet in der macOS-Wiederherstellung** oder meldet, dass die
+  Sicherheitseinstellungen das nicht erlauben: Mac mit **⌘ R** einschalten → **Dienstprogramme →
+  Startsicherheitsdienstprogramm** → **Sicherer Start: Keine Sicherheit** und **Starten von externen Medien
+  erlauben**. Dafür braucht es das Passwort eines macOS-Administrators. Findet das Dienstprogramm keinen
+  Administrator, zuerst macOS installieren.
+- **Schloss mit Passwortfeld beim Einschalten:** Ein Firmware-Passwort ist gesetzt. Entfernen kann es nur, wer es
+  gesetzt hat, oder Apple.
+- **„EFI Boot“ erscheint nicht:** ⌥ gleich nach dem Einschalten drücken und ein paar Sekunden halten, anderen
+  USB-Anschluss probieren. Bei USB-C-Macs lieber einen einfachen Adapter oder USB-C-Stick als einen Hub nehmen.
+- **Zwei „EFI Boot“-Einträge:** zuerst den rechten, dann den anderen probieren.
+- **Stick startet, bleibt aber mit Fehler oder schwarzem Bild stehen:** Stick mit balenaEtcher neu schreiben und die
+  Prüfsumme des Downloads kontrollieren. Manche alten oder billigen Sticks gehen nicht, ein anderer Stick hilft oft.
+- **Startmenü gebraucht** (z. B. für den Eintrag für T2-Macs): gleich nach „EFI Boot“ **Esc** gedrückt halten.
 
 ### 3. Im Installer manuell partitionieren
 
 Öffne **Rekindle OS installieren**. Die Prüfung zeigt „Empfohlen: macOS behalten“, dann **Weiter zum Installer**.
 
 1. Bei der Festplattenwahl **Manuell partitionieren** wählen.
-2. Partition **REKINDLE** (oder **Freier Speicher**) → **Verwenden als** „/ (System)“, Dateisystem **ext4**,
+2. Partition **REKINDLE** (exFAT bzw. FAT, oder **Freier Speicher**) → **Verwenden als** „/ (System)“, Dateisystem **ext4**,
    **Diese Partition formatieren** an.
 3. Die kleine **EFI-Partition** (etwa 200–300 MB, FAT32) → **Verwenden als** „/boot/efi (EFI-System)“,
    **Diese Partition formatieren AUS**.

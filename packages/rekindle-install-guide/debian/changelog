@@ -1,8 +1,8 @@
 rekindle-install-guide (0.3) unstable; urgency=medium
 
   * T2-Hinweis: Beta statt "nicht unterstützt", macOS für die WLAN-Firmware behalten.
-  * Anleitung "Platz schaffen": Partitionieren-Knopf, Partition statt Volume,
-    „+“ unter dem Kreisdiagramm (Thomas, 14.12.).
+  * Anleitung "Platz schaffen": per Terminal mit diskutil apfs
+    resizeContainer statt Festplattendienstprogramm (Thomas, 14.12.).
 
  -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 14 Dec 2026 18:45:00 +0100
 
