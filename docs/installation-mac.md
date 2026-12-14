@@ -49,7 +49,7 @@ aktuelles Backup machen, z. B. mit Time Machine.
    **macOS** (hier 120 GB) und muss deutlich über dem belegten Platz liegen. Der Rest der Platte wird die Partition
    **REKINDLE**:
    ```bash
-   sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0
+   sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0b
    ```
    Deine Daten in macOS bleiben erhalten.
 

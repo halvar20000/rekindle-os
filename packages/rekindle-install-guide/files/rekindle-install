@@ -40,7 +40,7 @@ TEXT = {
             "Open Terminal and run: diskutil list internal physical – note the identifier of "
             "“Apple_APFS Container” (usually disk0s2).",
             "Shrink macOS and create the partition (120g = new size of macOS, must be well above what it uses): "
-            "sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0",
+            "sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0b",
             "Insert the stick, restart holding ⌥ (Option) and choose “EFI Boot”.",
             "Open “Install Rekindle OS” again.",
         ],
@@ -98,7 +98,7 @@ TEXT = {
             "Terminal öffnen und eingeben: diskutil list internal physical – die Kennung von "
             "„Apple_APFS Container“ merken (meist disk0s2).",
             "macOS verkleinern und Partition anlegen (120g = neue Größe von macOS, deutlich über dem belegten Platz): "
-            "sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0",
+            "sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0b",
             "Stick einstecken, mit gedrückter ⌥-Taste (Wahltaste) starten und „EFI Boot“ wählen.",
             "„Rekindle OS installieren“ wieder öffnen.",
         ],

@@ -76,7 +76,7 @@
           <li>Check how much macOS uses (“Capacity In Use By Volumes”):
             <pre><code>diskutil apfs list</code></pre></li>
           <li>Shrink macOS and create the partition for Rekindle OS in one step. The number is the new size of <strong>macOS</strong> (here 120 GB). It must be well above what macOS uses; the rest of the disk becomes the partition <strong>REKINDLE</strong>:
-            <pre><code>sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0</code></pre>
+            <pre><code>sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0b</code></pre>
             Rekindle OS needs at least 30 GB, 60 GB or more is better. Your data in macOS stays.</li>
         </ol>
         <div class="notice"><p>If the command fails with “not enough free space”, Time Machine snapshots are usually in the way. Remove them with <code>tmutil deletelocalsnapshots /</code> and try again, or choose a larger macOS size.</p></div>
