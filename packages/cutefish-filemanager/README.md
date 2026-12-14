@@ -140,3 +140,4 @@ Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekind
 28. Spalten-Knopf (drei Striche) oder ⌘3 in `~/Documents/…/Unterordner` → links Benutzerordner, Dokumente …, rechts der aktuelle Ordner.
 29. Einen Ordner anklicken → sein Inhalt erscheint als neue Spalte rechts; Pfeil rechts öffnet ihn, Pfeil links geht zurück.
 30. In einer linken Spalte einen anderen Ordner anklicken → die Spalten rechts davon wechseln; Fenster schmal ziehen → links fallen Spalten weg.
+31. In der Spaltenansicht ein Foto anklicken → rechts erscheint ein großes Vorschaubild mit Name, Art und Größe; bei anderen Dateien das große Symbol.
