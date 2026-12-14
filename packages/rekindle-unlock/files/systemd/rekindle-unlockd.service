@@ -1,0 +1,12 @@
+[Unit]
+Description=Rekindle: Mac mit Handy oder Uhr entsperren
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/lib/rekindle/unlock/rekindle-unlockd
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

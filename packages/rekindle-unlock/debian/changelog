@@ -1,0 +1,6 @@
+rekindle-unlock (0.1) unstable; urgency=medium
+
+  * Erste Fassung: Entsperr-Dienst (TLS, Kopplung aus KDE Connect,
+    unterschriebene Freigaben) und PAM-Baustein für den Sperrbildschirm.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 14 Dec 2026 18:00:00 +0100

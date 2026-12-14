@@ -1,0 +1,19 @@
+Source: rekindle-unlock
+Section: admin
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-unlock
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-cryptography, kdeconnect, libpam-modules
+Recommends: rekindle-phone
+Description: Rekindle OS: Mac mit Handy oder Galaxy Watch entsperren
+ Entsperrt den Sperrbildschirm, wenn ein gekoppeltes Android-Handy mit der
+ Rekindle-App zustimmt: automatisch, wenn die Uhr am Handgelenk entsperrt ist,
+ sonst nach Fingerabdruck am Handy. Das Passwort funktioniert immer weiter.
+ Anmeldung nach dem Neustart, sudo und Administrator-Dialoge bleiben beim
+ Passwort.
