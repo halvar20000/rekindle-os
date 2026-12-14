@@ -15,13 +15,23 @@ PKGS="rekindle-archive-keyring rekindle-release rekindle-branding rekindle-deskt
 log() { echo "== $*"; }
 
 mkdir -p "$W"; cd "$W"
+# /tmp ist unter Debian 13 ein tmpfs mit nodev: Gerätedateien des Live-Systems gehen dort nicht, deshalb
+# wird unten /dev des Bau-Rechners eingehängt. Ein Ordner im Home ist trotzdem die bessere Wahl (Platz).
+if findmnt -no OPTIONS --target "$W" | tr ',' '\n' | grep -qx nodev; then
+    echo "Hinweis: $W liegt auf einem Dateisystem mit nodev (z. B. /tmp); besser ~/rekindle-iso nehmen." >&2
+fi
 if [ ! -d tree ]; then
     log "ISO auspacken"
     mkdir tree; xorriso -osirrox on -indev "$SRC" -extract / tree >/dev/null 2>&1; chmod -R u+w tree
 fi
-rm -rf root
+umount_chroot() { for m in dev/pts dev proc; do umount "$W/root/$m" 2>/dev/null || true; done; }
+umount_chroot   # Reste eines abgebrochenen Laufs, sonst löscht rm -rf das /dev des Bau-Rechners
+rm -rf --one-file-system root
 log "Live-Dateisystem auspacken"
 unsquashfs -q -no-progress -d root tree/live/filesystem.squashfs
+# /dev und /proc des Bau-Rechners einhängen (für apt-Hooks, Kernel-Postinst, update-initramfs)
+trap umount_chroot EXIT
+mount --bind /dev root/dev; mount --bind /dev/pts root/dev/pts; mount -t proc proc root/proc
 
 log "Rekindle-Archiv einbetten (/var/lib/rekindle-apt)"
 rm -rf root/var/lib/rekindle-apt; cp -a "$ARCHIVE" root/var/lib/rekindle-apt
@@ -70,6 +80,7 @@ chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -
 chroot root apt-cache policy cutefish-core | sed -n '2,3p'
 
 chroot root apt-get clean
+umount_chroot
 rm -f root/usr/sbin/policy-rc.d root/etc/resolv.conf root/etc/resolv.conf.rekindle
 mv root/etc/resolv.conf.orig root/etc/resolv.conf 2>/dev/null || true
 # Live-Benutzer/Rechnername auf Rekindle
