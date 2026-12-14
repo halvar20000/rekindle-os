@@ -45,11 +45,6 @@ Rekindle OS ist in Entwicklung; es gibt noch kein öffentliches ISO. Die erste �
 vorbereitet: Ablauf in [`docs/release-checkliste.md`](docs/release-checkliste.md), Hochladen mit
 [`tools/release.sh`](tools/release.sh), Release-Notizen in [`docs/release-notes/`](docs/release-notes/).
 
-## Altbestand
-
-`recipes/`, `files/` und `.github/` stammen aus dem Vorgängerkonzept (Bazzite-basierte
-Gaming-Distro „PolyOS“) und werden nicht mehr verwendet.
-
 ## Lizenz
 
 Der eigene Code von Rekindle OS (Skripte, Installer-Logik, Konfiguration, Themes) steht unter der
