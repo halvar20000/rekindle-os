@@ -41,9 +41,9 @@ Hardware-Bestandsaufnahme mit [`testing/mac-hw-check.sh`](testing/mac-hw-check.s
 
 Installation auf dem Mac (macOS behalten, Touch-ID-Daten schützen): [`docs/installation-mac.md`](docs/installation-mac.md).
 
-Rekindle OS ist in Entwicklung; es gibt noch kein öffentliches ISO. Die erste öffentliche Beta (0.1) ist
-vorbereitet: Ablauf in [`docs/release-checkliste.md`](docs/release-checkliste.md), Hochladen mit
-[`tools/release.sh`](tools/release.sh), Release-Notizen in [`docs/release-notes/`](docs/release-notes/).
+Die erste öffentliche Beta **Rekindle OS 0.1** ist erschienen: [Download](https://github.com/halvar20000/rekindle-os/releases/latest)
+bzw. [rekindleos.org](https://rekindleos.org/download.html). Ablauf für neue Versionen:
+[`docs/release-checkliste.md`](docs/release-checkliste.md).
 
 ## Lizenz
 
