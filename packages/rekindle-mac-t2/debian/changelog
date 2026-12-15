@@ -1,3 +1,11 @@
+rekindle-mac-t2 (0.2) unstable; urgency=medium
+
+  * Touch ID: PAM-Profil rekindle-touchid (wie T1), t2-touchid wird
+    aktiviert und ordnet die in macOS angelegten Finger dem ersten
+    normalen Konto zu. Empfiehlt t2-touchid, fprintd, libpam-fprintd.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 15 Dec 2026 18:00:00 +0100
+
 rekindle-mac-t2 (0.1) unstable; urgency=medium
 
   * Erste Version: t2linux-Paketquellen (Schlüssel 9F9873A5 66A73E27
