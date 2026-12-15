@@ -84,6 +84,19 @@ chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -
     >> "$W/chroot-apt.log" 2>&1 || { tail -30 "$W/chroot-apt.log"; exit 1; }
 chroot root apt-cache policy cutefish-core | sed -n '2,3p'
 
+log "Firmware für Hardware entfernen, die in keinem Mac steckt (Server-Netzwerk, Rechenzentrums-GPUs)"
+# netronome (~140 MB), marvell-prestera (~60 MB), nvidia-tesla-gsp (~60 MB). Grafik-Firmware für AMD und Nvidia
+# bleibt (alte Macs und auch PCs brauchen sie). Fliegt auch aus den initrds, die die Firmware mitschleppen.
+DROPFW=""
+for p in firmware-netronome firmware-marvell-prestera firmware-nvidia-tesla-535-gsp; do
+    chroot root dpkg-query -W -f '${Status}' "$p" 2>/dev/null | grep -q "ok installed" && DROPFW="$DROPFW $p"
+done
+if [ -n "$DROPFW" ]; then
+    chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get purge -y -q $DROPFW" >> "$W/chroot-apt.log" 2>&1 \
+        || { tail -30 "$W/chroot-apt.log"; exit 1; }
+    grep -E "^(Removing|Purging) " "$W/chroot-apt.log" | sed 's/^/  /'
+fi
+
 log "Startdateien (initrd) mit xz statt zstd packen und für alle Kernel neu erzeugen"
 # Die initrds stecken viermal im ISO (Live-Start und System, normaler und T2-Kernel), je ~140 MB mit zstd.
 # xz macht sie deutlich kleiner; beide Kernel können xz-initrds lesen. Gilt auch im installierten System.
@@ -188,12 +201,17 @@ fi
 
 # Doppelte Kernel/initrd im Ordner /live: Live-Build legt vmlinuz und initrd.img zusätzlich mit Versionsnummer ab.
 # Liest kein Startmenü die Fassung mit Versionsnummer, fliegt sie aus dem ISO (spart ~150 MB).
+# Das BIOS-Menü (isolinux) nutzt die Namen ohne Version, GRUB die mit Version: isolinux auf die Namen mit
+# Version umstellen, dann werden die Kopien ohne Version nicht mehr gebraucht.
 DROP=()
-if [ -f "$W/bootimg/efi.img" ]; then
+if [ -f "$W/bootimg/efi.img" ] && [ -f "tree/live/vmlinuz-$KV" ] && [ -f "tree/live/initrd.img-$KV" ]; then
+    sed -i -E -e "s#/live/vmlinuz([[:space:]]|\$)#/live/vmlinuz-$KV\1#g" \
+              -e "s#/live/initrd\.img([[:space:]]|\$)#/live/initrd.img-$KV\1#g" tree/isolinux/*.cfg 2>/dev/null || true
     CFGTEXT=$(cat $(grep -rl --include='*.cfg' . tree/boot tree/isolinux tree/EFI 2>/dev/null) 2>/dev/null
               for c in $(mdir -/ -b -i "$W/bootimg/efi.img" :: 2>/dev/null | grep -iE '\.cfg$'); do mtype -i "$W/bootimg/efi.img" "$c"; done)
-    for f in "vmlinuz-$KV" "initrd.img-$KV"; do
-        if [ -f "tree/live/$f" ] && ! grep -q "/live/$f" <<< "$CFGTEXT"; then
+    for f in vmlinuz initrd.img "vmlinuz-$KV" "initrd.img-$KV"; do
+        fe=$(printf '%s' "$f" | sed 's/[.+]/\\&/g')   # Punkte und + im Namen wörtlich nehmen
+        if [ -f "tree/live/$f" ] && ! grep -qE "/live/$fe([[:space:]]|\$)" <<< "$CFGTEXT"; then
             rm -f "tree/live/$f"; DROP+=(-rm "/live/$f" --); echo "  doppelt, entfernt: /live/$f"
         fi
     done
