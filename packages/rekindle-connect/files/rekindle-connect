@@ -24,6 +24,8 @@ CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config", "rek
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share", "rekindle-connect")
 ACCOUNT = CONF + "/account.json"
 VDIR_CONF = CONF + "/vdirsyncer.conf"
+# Nur wenn der Schlüsselbund nicht geht und man „Ohne Schlüsselbund sichern“ wählt (nur für den Benutzer lesbar)
+PW_FILE = CONF + "/app-password"
 CAL_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share", "cutefish-calendar/calendars")
 CONTACTS_DIR = DATA + "/contacts"
 NC_CONF = HOME + "/.config/Nextcloud"
@@ -55,7 +57,13 @@ TEXT = {
         "setting_up": "Setting up …",
         "step_secret": "Saving access in the keyring", "step_files": "Setting up files",
         "step_cal": "Fetching calendars and contacts", "step_immich": "Adding Photos",
-        "secret_err": "The access could not be saved in the keyring. Is the keyring unlocked?",
+        "kr_h": "Keyring not available",
+        "kr_t": "Rekindle could not save the access to your server in the keyring. If a window asked for a "
+                "keyring password, enter your login password there (or choose a new one) and try again.",
+        "kr_detail": "Reason: {e}",
+        "kr_retry": "Try Again", "kr_file": "Save Without Keyring",
+        "kr_file_t": "“Save Without Keyring” keeps the access in a file only you can read. It works without "
+                     "the keyring, but is less protected if someone else gets your disk.",
         "connected_h": "Connected",
         "account": "{user} on {server}",
         "row_files": "Files", "row_cal": "Calendars", "row_contacts": "Contacts", "row_photos": "Photos",
@@ -120,7 +128,15 @@ TEXT = {
         "setting_up": "Wird eingerichtet …",
         "step_secret": "Zugang im Schlüsselbund speichern", "step_files": "Dateien einrichten",
         "step_cal": "Kalender und Kontakte holen", "step_immich": "Fotos hinzufügen",
-        "secret_err": "Der Zugang konnte nicht im Schlüsselbund gespeichert werden. Ist der Schlüsselbund entsperrt?",
+        "kr_h": "Schlüsselbund nicht verfügbar",
+        "kr_t": "Rekindle konnte den Zugang zu deinem Server nicht im Schlüsselbund speichern. Hat ein Fenster "
+                "nach einem Schlüsselbund-Passwort gefragt, gib dort dein Anmeldepasswort ein (oder wähle ein "
+                "neues) und versuche es erneut.",
+        "kr_detail": "Grund: {e}",
+        "kr_retry": "Erneut versuchen", "kr_file": "Ohne Schlüsselbund sichern",
+        "kr_file_t": "„Ohne Schlüsselbund sichern“ legt den Zugang in einer Datei ab, die nur du lesen kannst. "
+                     "Das geht ohne Schlüsselbund, ist aber schlechter geschützt, falls jemand an deine "
+                     "Festplatte kommt.",
         "connected_h": "Verbunden",
         "account": "{user} auf {server}",
         "row_files": "Dateien", "row_cal": "Kalender", "row_contacts": "Kontakte", "row_photos": "Fotos",
@@ -227,28 +243,70 @@ def check_immich(base):
 
 # ---------- Schlüsselbund ----------
 
+def keyring_lookup(login):
+    try:
+        p = subprocess.run(["secret-tool", "lookup", "service", "rekindle-connect", "account", login],
+                           capture_output=True, timeout=60)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    return p.stdout.decode().strip() if p.returncode == 0 else None
+
+
 def secret_store(login, server, password):
+    """App-Passwort in den Schlüsselbund. None = gespeichert, sonst der Grund (für Anzeige und Journal)."""
+    if not shutil.which("secret-tool"):
+        return "secret-tool fehlt (Paket libsecret-tools)"
     try:
         p = subprocess.run(["secret-tool", "store", "--label", f"Rekindle Connect ({server})",
                             "service", "rekindle-connect", "account", login],
                            input=password.encode(), capture_output=True, timeout=120)
     except subprocess.TimeoutExpired:  # Schlüsselbund gesperrt, Abfrage nicht beantwortet
-        return False
-    return p.returncode == 0
+        err = "keine Antwort vom Schlüsselbund (Abfrage nicht beantwortet?)"
+    else:
+        err = None
+        if p.returncode != 0:
+            err = p.stderr.decode(errors="replace").strip() or f"secret-tool Fehler {p.returncode}"
+        elif keyring_lookup(login) != password:
+            err = "gespeichert, aber nicht wieder lesbar"
+    if err:
+        print(f"rekindle-connect: Schlüsselbund: {err}", file=sys.stderr, flush=True)
+        return err
+    try:
+        os.remove(PW_FILE)  # früher ohne Schlüsselbund gesichert: jetzt nicht mehr nötig
+    except OSError:
+        pass
+    return None
+
+
+def file_store(password):
+    os.makedirs(CONF, mode=0o700, exist_ok=True)
+    tmp = PW_FILE + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(password)
+    os.replace(tmp, PW_FILE)
 
 
 def secret_lookup(login):
-    try:
-        p = subprocess.run(["secret-tool", "lookup", "service", "rekindle-connect", "account", login],
-                           capture_output=True, timeout=60)
-    except subprocess.TimeoutExpired:
-        return None
-    return p.stdout.decode().strip() if p.returncode == 0 else None
+    if os.path.exists(PW_FILE):
+        try:
+            with open(PW_FILE) as f:
+                return f.read().strip() or None
+        except OSError:
+            return None
+    return keyring_lookup(login)
 
 
 def secret_clear(login):
-    subprocess.run(["secret-tool", "clear", "service", "rekindle-connect", "account", login],
-                   capture_output=True, timeout=60)
+    try:
+        os.remove(PW_FILE)
+    except OSError:
+        pass
+    try:
+        subprocess.run(["secret-tool", "clear", "service", "rekindle-connect", "account", login],
+                       capture_output=True, timeout=60)
+    except (subprocess.TimeoutExpired, OSError):
+        pass
 
 
 # ---------- Einrichtung ----------
@@ -274,7 +332,10 @@ def q(s):
 
 
 def write_vdirsyncer(acc, cals, books):
-    fetch = q(["command", "secret-tool", "lookup", "service", "rekindle-connect", "account", acc["login"]])
+    if os.path.exists(PW_FILE):
+        fetch = q(["command", "cat", PW_FILE])
+    else:
+        fetch = q(["command", "secret-tool", "lookup", "service", "rekindle-connect", "account", acc["login"]])
     dav = acc["server"] + "/remote.php/dav/"
     os.makedirs(CONF, mode=0o700, exist_ok=True)
     os.makedirs(DATA + "/vdirsyncer", mode=0o700, exist_ok=True)
@@ -1396,6 +1457,40 @@ def main():
 
         # --- Einrichten ---
         def do_setup(self, acc, password):
+            self.frame(T["setting_up"])
+
+            def work():
+                err = secret_store(acc["login"], acc["server"], password)
+                if err:
+                    return ui(self.show_keyring_error, acc, password, err)
+                ui(self.finish_setup, acc, password)
+            threading.Thread(target=work, daemon=True).start()
+
+        def show_keyring_error(self, acc, password, err):
+            box, bar = self.frame(T["kr_h"], T["kr_t"])
+            box.append(label(T["kr_detail"].format(e=err), "note"))
+            box.append(label(T["kr_file_t"], "note"))
+
+            def cancel():
+                # Das App-Passwort ist schon angelegt: auf dem Server wieder widerrufen
+                def work():
+                    try:
+                        http(acc["server"] + "/ocs/v2.php/core/apppassword", method="DELETE",
+                             auth=(acc["login"], password), timeout=10)
+                    except (urllib.error.URLError, OSError, ValueError):
+                        pass
+                threading.Thread(target=work, daemon=True).start()
+                self.show_connect(None, acc["server"], acc.get("immich") or "")
+
+            def to_file():
+                file_store(password)
+                self.finish_setup(acc, password)
+
+            self.button(bar, T["cancel"], cancel)
+            self.button(bar, T["kr_file"], to_file)
+            self.button(bar, T["kr_retry"], lambda: self.do_setup(acc, password), primary=True)
+
+        def finish_setup(self, acc, password):
             box, bar = self.frame(T["setting_up"])
             self.steps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             box.append(self.steps)
@@ -1406,8 +1501,6 @@ def main():
 
             def work():
                 step(T["step_secret"])
-                if not secret_store(acc["login"], acc["server"], password):
-                    return ui(self.show_connect, T["secret_err"], acc["server"], acc.get("immich") or "")
                 acc["files"] = None
                 acc["calendars"] = []
                 save_account(acc)
