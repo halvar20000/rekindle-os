@@ -6,3 +6,34 @@ und darunter „Rekindle OS 0.1 · based on Cutefish“. Auf einem echten Cutefi
 
 Das Paket bringt `/etc/apt/preferences.d/rekindle-cutefish-settings.pref` mit, damit die tägliche Cutefish-Nightly
 diese Fassung nicht überschreibt. Für neue Cutefish-Stände `build.sh` im Build-chroot erneut ausführen.
+
+## Bildschirme anordnen wie am Mac (`rekindle-display-arrange.patch`, ab +rekindle2)
+
+Bei mehreren Bildschirmen zeigt die Seite **Display** oben alle Bildschirme als kleine Bilder mit dem Hintergrundbild,
+so wie sie nebeneinander stehen:
+
+- **Klicken** wählt den Bildschirm; die Einstellungen darunter (Auflösung, Skalierung, Drehung …) gelten für ihn.
+  Die Reiter und die X/Y-Felder gibt es nicht mehr. Abgeschaltete Bildschirme stehen abgedunkelt unten links.
+- **Ziehen** verschiebt einen Bildschirm; beim Loslassen dockt er an der nächsten Kante eines anderen an
+  (Oberkanten, Unterkanten und Mitten rasten ein). Eine blaue Fläche zeigt vorher, wo er landet.
+- Der **weiße Balken** oben auf dem Hauptbildschirm ist die Menüleiste: auf einen anderen Bildschirm ziehen macht
+  diesen zum Hauptbildschirm (Menüleiste und Dock wandern mit).
+- **⌥ (Alt) gedrückt halten** und einen Bildschirm auf einen anderen ziehen spiegelt ihn (als Stapel gezeichnet).
+  ⌥-Ziehen eines Stapels nimmt den obersten Bildschirm wieder heraus und legt ihn dort ab, wo er losgelassen wird.
+
+Jede Änderung gilt sofort, wie bisher. Am Compositor ändert sich nichts: die Bilder nutzen `OutputModel`
+aus cutefish-framework (Position, `setPrimary`, `setReplicationSourceIndex`), der Compositor rechnet die Lage
+ohnehin auf Kanten um. Übersetzungen (de, fr) hängt `build.sh` an die po-Dateien an.
+
+### Auf einem laufenden Rekindle-Rechner bauen und installieren
+
+```bash
+sudo apt install -y git xz-utils dpkg-dev devscripts equivs build-essential
+cd ~/rekindle-os && git fetch origin && git checkout claude/project-thread-h7zf2m && git pull
+VER=1.0~git20261206163027.faf9f87-1+ci20261208060012 tools/cutefish-source-from-git.sh cutefish-settings ~/rekindle-build/src-settings
+sudo bash packages/cutefish-settings/build.sh ~/rekindle-build/src-settings ~/rekindle-build/settings
+sudo apt install -y --allow-downgrades ~/rekindle-build/settings/cutefish-settings_*rekindle2_amd64.deb
+```
+
+Danach Einstellungen schließen und neu öffnen (kein Abmelden nötig). Die Anordnung erscheint nur, wenn mindestens
+zwei Bildschirme angeschlossen sind.
