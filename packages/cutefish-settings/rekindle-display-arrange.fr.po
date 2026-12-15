@@ -1,0 +1,4 @@
+
+#: src/pages/display/displaypage.cpp
+msgid "To rearrange displays, drag them to the desired position. To mirror displays, hold Option (Alt) while dragging them on top of each other. To relocate the menu bar, drag it to a different display."
+msgstr "Pour réorganiser les écrans, faites-les glisser à l’emplacement souhaité. Pour effectuer une recopie vidéo, maintenez la touche Option (⌥) enfoncée en faisant glisser un écran sur un autre. Pour déplacer la barre des menus, faites-la glisser vers un autre écran."
