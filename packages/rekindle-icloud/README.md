@@ -17,7 +17,7 @@ Debian 13 hat nur rclone 1.60 ohne iCloud, deshalb kommt ein aktuelles rclone in
 - **Erweiterter Datenschutz (ADP):** geht, wenn am iPhone „Auf iCloud-Daten im Web zugreifen“ an ist. Nach dem
   Code prüft die App die Verbindung (`rclone lsf`); dabei fragt das iPhone evtl., ob dieser Mac zugreifen darf.
 - **In Files:** systemd-Benutzerdienst `rekindle-icloud-mount.service` → `rekindle-icloud --mount` →
-  `rclone mount icloud: ~/iCloud\ Drive --vfs-cache-mode full --vfs-cache-max-size 5G`. Die App trägt den Ordner
+  `rclone mount icloud: ~/iCloud\ Drive --vfs-cache-mode full --vfs-cache-max-size 5G`. iCloud liefert für Ordner kein Änderungsdatum; `--default-time 1970-01-01T00:00:00Z` sorgt dafür, dass Files die Datumsspalte bei Ordnern leer lässt (statt 01/01/2000). Beim Kopieren bekommen Ordner deshalb das Kopierdatum (`--no-update-dir-modtime`). Die App trägt den Ordner
   als Favorit „iCloud Drive“ in die Files-Seitenleiste ein (`~/.config/cutefish/filemanager.conf`,
   `[Sidebar] favorites`; ohne eigene Liste werden die Standard-Favoriten übernommen). Files muss dafür einmal neu
   geöffnet werden. Schalter aus: aushängen, Favorit weg. Ohne Netz versucht der Dienst es alle 2 Minuten erneut.

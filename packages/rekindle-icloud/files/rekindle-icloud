@@ -521,7 +521,10 @@ def run_mount():
     update_state(mount_error=None)
     cmd = [RCLONE, "--config", RCONF, "mount", REMOTE + ":", MOUNT,
            "--vfs-cache-mode", "full", "--vfs-cache-max-size", "5G", "--vfs-cache-max-age", "336h",
-           "--dir-cache-time", "10m", "--volname", "iCloud Drive", "--log-level", "NOTICE"]
+           "--dir-cache-time", "10m", "--volname", "iCloud Drive", "--log-level", "NOTICE",
+           # iCloud liefert für Ordner kein Änderungsdatum; rclone setzt dann 1.1.2000 ein. Mit 0 (1970) zeigt
+           # Files die Datumsspalte leer, wie der Finder „--“.
+           "--default-time", "1970-01-01T00:00:00Z"]
     log("Einhängen: " + MOUNT)
     p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     signal.signal(signal.SIGTERM, lambda *_: p.terminate())
@@ -764,7 +767,9 @@ def copy_run(kind, dest):
         write_json(path, st)
         cmd = [RCLONE, "--config", tmpconf, "copy", src, dest, "--use-json-log", "--stats", "2s",
                "--stats-log-level", "NOTICE", "--log-level", "NOTICE", "--transfers", "4", "--checkers", "8",
-               "--retries", "5", "--low-level-retries", "10"]
+               "--retries", "5", "--low-level-retries", "10",
+               # Ordner ohne Datum in iCloud bekämen sonst den 1.1.2000; so tragen sie das Kopierdatum
+               "--no-update-dir-modtime"]
         p = state["proc"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         last_err, saved = "", 0.0
         for line in p.stderr:
