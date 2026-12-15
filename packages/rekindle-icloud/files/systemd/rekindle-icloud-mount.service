@@ -1,0 +1,17 @@
+[Unit]
+Description=Rekindle: iCloud Drive in Files einhängen
+ConditionPathExists=%h/.config/rekindle/icloud.json
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/rekindle-icloud --mount
+ExecStopPost=-/usr/bin/fusermount3 -uz "%h/iCloud Drive"
+# Ohne Netz (z. B. direkt nach der Anmeldung am Mac) später noch einmal; bei abgelaufener Anmeldung
+# beendet sich rekindle-icloud mit 0 und es bleibt aus, bis man sich neu anmeldet.
+Restart=on-failure
+RestartSec=2min
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
