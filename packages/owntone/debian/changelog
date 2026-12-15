@@ -1,3 +1,9 @@
+owntone (29.4-0rekindle2) trixie; urgency=medium
+
+  * Auch für arm64 (Apple Silicon M1/M2).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 15 Dec 2026 23:30:00 +0100
+
 owntone (29.4-0rekindle1) trixie; urgency=medium
 
   * OwnTone 29.4 für Rekindle OS (AirPlay 2 an HomePods), ohne Spotify/Last.fm,
