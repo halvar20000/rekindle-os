@@ -9,7 +9,7 @@ Homepage: https://github.com/halvar20000/rekindle-os
 
 Package: rekindle-connect
 Architecture: all
-Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-4.0, vdirsyncer, libsecret-tools, gnome-keyring, libglib2.0-bin, xdg-user-dirs
+Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-4.0, vdirsyncer, libsecret-tools, gnome-keyring, libpam-gnome-keyring, gcr, libglib2.0-bin, xdg-user-dirs
 Recommends: nextcloud-desktop, chromium
 Description: Rekindle OS: mit dem eigenen Server verbinden (Nextcloud, Immich)
  Meldet sich über den Nextcloud Login Flow v2 an (App-Passwort im
