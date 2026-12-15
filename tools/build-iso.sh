@@ -84,6 +84,13 @@ chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -
     >> "$W/chroot-apt.log" 2>&1 || { tail -30 "$W/chroot-apt.log"; exit 1; }
 chroot root apt-cache policy cutefish-core | sed -n '2,3p'
 
+log "Startdateien (initrd) mit xz statt zstd packen und für alle Kernel neu erzeugen"
+# Die initrds stecken viermal im ISO (Live-Start und System, normaler und T2-Kernel), je ~140 MB mit zstd.
+# xz macht sie deutlich kleiner; beide Kernel können xz-initrds lesen. Gilt auch im installierten System.
+echo "COMPRESS=xz" > root/etc/initramfs-tools/conf.d/rekindle-compress.conf
+chroot root update-initramfs -u -k all >> "$W/chroot-apt.log" 2>&1 || { tail -30 "$W/chroot-apt.log"; exit 1; }
+ls -la root/boot/initrd.img-* | awk '{print "  " $5, $9}'
+
 chroot root apt-get clean
 umount_chroot
 rm -f root/usr/sbin/policy-rc.d root/etc/resolv.conf root/etc/resolv.conf.rekindle
@@ -179,6 +186,19 @@ EOG
     [ "$n" -gt 0 ] || echo "WARNUNG: keine GRUB-Datei mit Live-Eintrag gefunden, T2-Eintrag fehlt"
 fi
 
+# Doppelte Kernel/initrd im Ordner /live: Live-Build legt vmlinuz und initrd.img zusätzlich mit Versionsnummer ab.
+# Liest kein Startmenü die Fassung mit Versionsnummer, fliegt sie aus dem ISO (spart ~150 MB).
+DROP=()
+if [ -f "$W/bootimg/efi.img" ]; then
+    CFGTEXT=$(cat $(grep -rl --include='*.cfg' . tree/boot tree/isolinux tree/EFI 2>/dev/null) 2>/dev/null
+              for c in $(mdir -/ -b -i "$W/bootimg/efi.img" :: 2>/dev/null | grep -iE '\.cfg$'); do mtype -i "$W/bootimg/efi.img" "$c"; done)
+    for f in "vmlinuz-$KV" "initrd.img-$KV"; do
+        if [ -f "tree/live/$f" ] && ! grep -q "/live/$f" <<< "$CFGTEXT"; then
+            rm -f "tree/live/$f"; DROP+=(-rm "/live/$f" --); echo "  doppelt, entfernt: /live/$f"
+        fi
+    done
+fi
+
 log "Paketliste und squashfs neu schreiben"
 chroot root dpkg-query -W --showformat='${Package} ${Version}\n' > tree/live/filesystem.packages
 
@@ -215,6 +235,7 @@ XARGS=(-map tree/live /live -map tree/isolinux /isolinux -map tree/boot /boot -m
 [ -d tree/EFI ] && XARGS+=(-map tree/EFI /EFI)
 # Geändertes EFI-Bild auch als angehängte EFI-Partition (die liest der Mac beim Start vom USB-Stick)
 [ -n "$EFI_NEW" ] && [ -n "$EFI_PART" ] && XARGS+=(-append_partition "$EFI_PART" 0xef "$EFI_NEW")
+XARGS+=("${DROP[@]}")
 xorriso -indev "$SRC" -outdev "$OUT" -boot_image any replay \
     -volid "REKINDLE_${VERSION//./_}" "${XARGS[@]}" 2>&1 | grep -E "Writing|FAILURE|SORRY|xorriso : (NOTE|WARNING)" | tail -5
 ls -la "$OUT"
