@@ -46,6 +46,11 @@ TMPINFO=$(mktemp -u)
 if xorriso -osirrox on -indev "$SRC" -extract /.disk/info "$TMPINFO" >/dev/null 2>&1; then
     echo "        $(cat "$TMPINFO")"; rm -f "$TMPINFO"
 fi
+AGE=$(( ($(date +%s) - $(stat -c %Y "$SRC")) / 86400 ))
+echo "        gebaut: $(date -r "$SRC" '+%d.%m.%Y %H:%M')"
+if [ "$AGE" -ge 1 ]; then
+    echo "  WARNUNG das ISO ist $AGE Tag(e) alt. Neuere Änderungen auf main sind darin nicht enthalten."
+fi
 [ -f "$NOTES" ] && ok "Release-Notizen: docs/release-notes/$VERSION.md" || fail "Release-Notizen fehlen: $NOTES"
 if [ "$CHECK_ONLY" = 0 ]; then
     command -v gh >/dev/null && gh auth status >/dev/null 2>&1 && ok "gh ist angemeldet" || fail "gh fehlt oder ist nicht angemeldet (gh auth login)"

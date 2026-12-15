@@ -20,12 +20,17 @@ mkdir -p "$W"; cd "$W"
 if findmnt -no OPTIONS --target "$W" | tr ',' '\n' | grep -qx nodev; then
     echo "Hinweis: $W liegt auf einem Dateisystem mit nodev (z. B. /tmp); besser ~/rekindle-iso nehmen." >&2
 fi
-if [ ! -d tree ]; then
-    log "ISO auspacken"
-    mkdir tree; xorriso -osirrox on -indev "$SRC" -extract / tree >/dev/null 2>&1; chmod -R u+w tree
-fi
+# Altes Ergebnis sofort löschen: bricht der Bau ab, kann kein veraltetes ISO versehentlich hochgeladen werden
+rm -f "$OUT" "$OUT.sha256"
+# Immer frisch aus dem Cutefish-ISO auspacken. Früher blieb tree/ liegen; dann wurde beim nächsten Lauf das
+# schon umgebaute (oder bei einem Abbruch halb geschriebene) squashfs noch einmal umgebaut.
 umount_chroot() { for m in dev/pts dev proc; do umount "$W/root/$m" 2>/dev/null || true; done; }
 umount_chroot   # Reste eines abgebrochenen Laufs, sonst löscht rm -rf das /dev des Bau-Rechners
+log "ISO auspacken"
+rm -rf --one-file-system tree; mkdir tree
+xorriso -osirrox on -indev "$SRC" -extract / tree >/dev/null 2>&1; chmod -R u+w tree
+unsquashfs -s tree/live/filesystem.squashfs >/dev/null 2>&1 \
+    || { echo "FEHLER: $SRC enthält kein gültiges Live-System (Download beschädigt?). sha256sum prüfen." >&2; exit 1; }
 rm -rf --one-file-system root
 log "Live-Dateisystem auspacken"
 unsquashfs -q -no-progress -d root tree/live/filesystem.squashfs
