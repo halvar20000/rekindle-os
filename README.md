@@ -35,7 +35,7 @@ Mac-Modell und richtet die passende Hardware-Unterstützung ein.
 | Ältere Intel-Macs | WLAN (Broadcom), FaceTime-HD-Kamera, Bluetooth-Workarounds |
 | T2-Macs (2018–2020, Beta) | Kernel von [t2linux](https://wiki.t2linux.org) (Tastatur, Trackpad, Touch Bar, Ton, Kamera), WLAN-Firmware aus macOS, eigener Boot-Eintrag im ISO ([`rekindle-mac-t2`](packages/rekindle-mac-t2)) |
 
-Getestet auf MacBookPro11,2 (15" 2013/2014), MacBookPro11,5 (15" 2015) und MacBookPro13,2 (13" 2016, Touch Bar/T1).
+Getestet auf MacBookPro11,2 (15" 2013/2014), MacBookPro11,5 (15" 2015) MacBookPro13,2 (13" 2016, Touch Bar/T1) und MacBookPro16,2 (13" 2020, Touch Bar/T2: Tastatur, Trackpad, Touch Bar, WLAN, Ton, Ruhezustand).
 Hardware-Bestandsaufnahme mit [`testing/mac-hw-check.sh`](testing/mac-hw-check.sh)
 (nur lesend, Bericht ohne Seriennummer).
 
