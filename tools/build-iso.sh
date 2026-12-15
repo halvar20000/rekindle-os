@@ -197,10 +197,14 @@ if [ "${PRUNE:-1}" = 1 ]; then
     # Alte Paketlisten der Rekindle-Quelle weg; rekindle-hwsetup und Discover lesen sie mit apt-get update neu ein
     rm -f root/var/lib/apt/lists/*rekindle-apt*
 fi
+log "Paketlisten und apt-Zwischenspeicher leeren (werden beim ersten apt-get update neu geholt)"
+rm -rf root/var/lib/apt/lists/* root/var/cache/apt/*.bin root/var/cache/apt/archives/*.deb
+mkdir -p root/var/lib/apt/lists/partial
 log "Größte Ordner im Live-System (für die 2-GiB-Grenze von GitHub)"
 du -xh --max-depth=3 root 2>/dev/null | sort -h | tail -15
 rm -f tree/live/filesystem.squashfs
-mksquashfs root tree/live/filesystem.squashfs -comp xz -b 1M -noappend -quiet
+# -Xbcj x86: Filter für Programmdateien, macht das squashfs etwa 5–10 % kleiner
+mksquashfs root tree/live/filesystem.squashfs -comp xz -Xbcj x86 -b 1M -noappend -quiet
 du -sh tree/live/filesystem.squashfs
 echo "Rekindle OS $VERSION amd64 $STAMP (based on Cutefish nightly)" > tree/.disk/info
 (cd tree && find . -type f ! -name sha256sum.txt ! -path './isolinux/*' -print0 | sort -z | xargs -0 sha256sum > sha256sum.txt)
