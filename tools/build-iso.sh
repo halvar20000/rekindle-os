@@ -97,25 +97,32 @@ if [ -f "root/boot/initrd.img-$KV" ] && [ -f "tree/live/vmlinuz-$KV" ]; then
 fi
 
 T2K=$(ls root/boot/vmlinuz-*-t2-* 2>/dev/null | sort -V | tail -1 || true)
-if [ -n "$T2K" ] && ! grep -q "/live/vmlinuz-t2" tree/boot/grub/grub.cfg; then
+EFI_NEW=""; EFI_MAP=""; EFI_PART=""
+if [ -n "$T2K" ]; then
     log "Boot-Eintrag „T2-Mac“ anlegen (${T2K##*/vmlinuz-})"
     cp "$T2K" tree/live/vmlinuz-t2; cp "root/boot/initrd.img-${T2K##*/vmlinuz-}" tree/live/initrd-t2.img
-    # Ersten Live-Eintrag kopieren: T2-Kernel, Parameter laut t2linux, t2bce_vhci laden
-    awk -v title="Rekindle OS $VERSION (Live, T2-Mac 2018–2020)" '
-        !done && /^[[:space:]]*menuentry / { inb=1; buf="" }
-        inb { buf = buf $0 "\n"; if ($0 ~ /^[[:space:]]*}/) { inb=0; printf "%s", buf;
-              if (!done && buf ~ /\/live\/vmlinuz/) { done=1; t=buf
-                  sub(/menuentry "[^"]*"/, "menuentry \"" title "\" --id rekindle-t2", t); gsub(/--hotkey=[^ ]* /, "", t)
-                  gsub(/\/live\/vmlinuz[^ \t\n]*/, "/live/vmlinuz-t2", t)
-                  gsub(/\/live\/initrd[^ \t\n]*/, "/live/initrd-t2.img", t)
-                  sub(/\/live\/vmlinuz-t2[^\n]*/, "& intel_iommu=on iommu=pt pm_async=off modules-load=t2bce_vhci", t)
-                  printf "%s", t } } ; next }
-        { print }' tree/boot/grub/grub.cfg > tree/boot/grub/grub.cfg.new
-    if grep -q "/live/vmlinuz-t2" tree/boot/grub/grub.cfg.new; then
-        mv tree/boot/grub/grub.cfg.new tree/boot/grub/grub.cfg
-        # Menü immer zeigen; auf T2-Macs den T2-Eintrag vorwählen (Modell aus SMBIOS, wie rekindle-hwsetup).
-        # Am Ende der Datei, damit es Einstellungen aus vorher eingelesenen Dateien überschreibt.
-        cat >> tree/boot/grub/grub.cfg <<'EOG'
+    # Eine GRUB-Datei mit Live-Einträgen anpassen: ersten Live-Eintrag als „T2-Mac“ kopieren (T2-Kernel,
+    # Parameter laut t2linux, t2bce_vhci), Menü immer zeigen und auf T2-Macs den T2-Eintrag vorwählen.
+    patch_menu() {
+        local f=$1
+        grep -q "/live/vmlinuz" "$f" || return 1
+        grep -q "/live/vmlinuz-t2" "$f" && return 0
+        sed -i -e 's/username=cutefish/username=rekindle/g' -e 's/hostname=cutefish/hostname=rekindle/g' \
+               -e 's/Live system (amd64)/Rekindle OS '"$VERSION"' (Live)/g' "$f"
+        awk -v title="Rekindle OS $VERSION (Live, T2-Mac 2018–2020)" '
+            !done && /^[[:space:]]*menuentry / { inb=1; buf="" }
+            inb { buf = buf $0 "\n"; if ($0 ~ /^[[:space:]]*}/) { inb=0; printf "%s", buf;
+                  if (!done && buf ~ /\/live\/vmlinuz/) { done=1; t=buf
+                      sub(/menuentry ("[^"]*"|\047[^\047]*\047)/, "menuentry \"" title "\" --id rekindle-t2", t)
+                      gsub(/--hotkey=[^ ]* /, "", t)
+                      gsub(/\/live\/vmlinuz[^ \t\n]*/, "/live/vmlinuz-t2", t)
+                      gsub(/\/live\/initrd[^ \t\n]*/, "/live/initrd-t2.img", t)
+                      sub(/\/live\/vmlinuz-t2[^\n]*/, "& intel_iommu=on iommu=pt pm_async=off modules-load=t2bce_vhci", t)
+                      printf "%s", t } } ; next }
+            { print }' "$f" > "$f.new"
+        grep -q "/live/vmlinuz-t2" "$f.new" || { rm -f "$f.new"; return 1; }
+        mv "$f.new" "$f"
+        cat >> "$f" <<'EOG'
 
 # Rekindle: Startmenü zeigen, auf Macs mit T2-Chip automatisch „T2-Mac“ wählen
 set timeout_style=menu
@@ -127,10 +134,44 @@ if insmod smbios; then
     fi
 fi
 EOG
-        grep -A3 "T2-Mac" tree/boot/grub/grub.cfg | head -4
+    }
+    # 1. Alle GRUB-Dateien im ISO-Baum (nicht nur grub.cfg; manche ISOs haben die Einträge in eigenen Dateien)
+    n=0
+    for f in $(grep -rlE --include='*.cfg' "menuentry|/live/vmlinuz" tree/boot tree/EFI 2>/dev/null); do
+        if patch_menu "$f"; then echo "  T2-Eintrag in ${f#tree}"; n=$((n+1)); else echo "  (ohne Live-Eintrag: ${f#tree})"; fi
+    done
+    # 2. Das EFI-Startbild (FAT): bringt manches ISO mit eigener grub.cfg mit. Was Macs mit „EFI Boot“ starten,
+    #    kommt von hier, nicht aus /boot/grub/grub.cfg.
+    command -v mcopy >/dev/null || { echo "mtools fehlt: sudo apt install mtools" >&2; exit 1; }
+    REP=$(xorriso -indev "$SRC" -report_el_torito as_mkisofs 2>/dev/null)
+    echo "$REP" | grep -E "^-e |^-append_partition|efi" | sed 's/^/  Boot: /'
+    EFI_PART=$(echo "$REP" | sed -n "s/^-append_partition \([0-9]*\) 0x[eE][fF] .*/\1/p" | head -1)
+    EFI_PATH=$(echo "$REP" | sed -n "s/^-e '\(\/[^']*\)'.*/\1/p" | head -1)
+    rm -rf "$W/bootimg"; mkdir -p "$W/bootimg"
+    if [ -n "$EFI_PATH" ] && [ -f "tree$EFI_PATH" ]; then
+        cp "tree$EFI_PATH" "$W/bootimg/efi.img"
     else
-        rm -f tree/boot/grub/grub.cfg.new; echo "WARNUNG: kein Live-Eintrag in grub.cfg gefunden, T2-Eintrag fehlt"
+        xorriso -osirrox on -indev "$SRC" -extract_boot_images "$W/bootimg/" >/dev/null 2>&1 || true
+        mv "$(ls "$W"/bootimg/*uefi* "$W"/bootimg/*efi* 2>/dev/null | head -1)" "$W/bootimg/efi.img" 2>/dev/null || true
     fi
+    if [ -f "$W/bootimg/efi.img" ] && mdir -i "$W/bootimg/efi.img" :: >/dev/null 2>&1; then
+        changed=no
+        for c in $(mdir -/ -b -i "$W/bootimg/efi.img" :: 2>/dev/null | grep -iE '\.cfg$'); do
+            mcopy -n -i "$W/bootimg/efi.img" "$c" "$W/bootimg/x.cfg"
+            echo "  efi-Bild ${c#::}:"; grep -vE '^\s*(#|$)' "$W/bootimg/x.cfg" | head -12 | sed 's/^/      /'
+            if patch_menu "$W/bootimg/x.cfg"; then
+                mcopy -o -i "$W/bootimg/efi.img" "$W/bootimg/x.cfg" "$c"; changed=yes; n=$((n+1))
+                echo "  T2-Eintrag im EFI-Bild: ${c#::}"
+            fi
+        done
+        if [ "$changed" = yes ]; then
+            EFI_NEW="$W/bootimg/efi.img"
+            [ -n "$EFI_PATH" ] && [ -f "tree$EFI_PATH" ] && cp "$EFI_NEW" "tree$EFI_PATH" && EFI_MAP=$EFI_PATH
+        fi
+    else
+        echo "  kein EFI-Startbild gefunden"
+    fi
+    [ "$n" -gt 0 ] || echo "WARNUNG: keine GRUB-Datei mit Live-Eintrag gefunden, T2-Eintrag fehlt"
 fi
 
 log "Paketliste und squashfs neu schreiben"
@@ -161,10 +202,12 @@ echo "Rekindle OS $VERSION amd64 $STAMP (based on Cutefish nightly)" > tree/.dis
 
 log "ISO schreiben"
 rm -f "$OUT"
+XARGS=(-map tree/live /live -map tree/isolinux /isolinux -map tree/boot /boot -map tree/.disk /.disk -map tree/sha256sum.txt /sha256sum.txt)
+[ -d tree/EFI ] && XARGS+=(-map tree/EFI /EFI)
+# Geändertes EFI-Bild auch als angehängte EFI-Partition (die liest der Mac beim Start vom USB-Stick)
+[ -n "$EFI_NEW" ] && [ -n "$EFI_PART" ] && XARGS+=(-append_partition "$EFI_PART" 0xef "$EFI_NEW")
 xorriso -indev "$SRC" -outdev "$OUT" -boot_image any replay \
-    -volid "REKINDLE_${VERSION//./_}" \
-    -map tree/live /live -map tree/isolinux /isolinux -map tree/boot/grub/grub.cfg /boot/grub/grub.cfg \
-    -map tree/.disk /.disk -map tree/sha256sum.txt /sha256sum.txt 2>&1 | grep -E "Writing|FAILURE|SORRY|xorriso : (NOTE|WARNING)" | tail -5
+    -volid "REKINDLE_${VERSION//./_}" "${XARGS[@]}" 2>&1 | grep -E "Writing|FAILURE|SORRY|xorriso : (NOTE|WARNING)" | tail -5
 ls -la "$OUT"
 # Prüfsumme nur mit Dateinamen, damit "sha256sum -c" nach dem Download funktioniert
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")") | tee "$OUT.sha256"
