@@ -7,9 +7,20 @@ import os
 import pwd
 import socket
 import stat
+import subprocess
 import sys
 
-WAIT = 20  # Sekunden: so lange darf man am Handy bestätigen
+WAIT = 20        # Sekunden: so lange darf man am Handy bestätigen
+WAIT_SHORT = 6   # mit Fingerabdruck-Leser (Touch ID): nur kurz auf die Uhr warten, dann ist der Leser dran
+
+
+def has_fingers(user):
+    """True, wenn fprintd für den Benutzer Finger kennt (z. B. Touch ID auf T2-Macs)."""
+    try:
+        out = subprocess.run(["fprintd-list", user], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "Fingerprints for user" in out and " - #" in out
 
 
 def main():
@@ -34,9 +45,12 @@ def main():
         return 1
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(WAIT + 5)
+        # Der Sperrbildschirm prüft danach den Fingerabdruck-Leser. Damit Touch ID nicht 20 s wartet, mit Leser nur
+        # kurz warten. Eine spätere Bestätigung am Handy merkt sich der Dienst und gilt beim nächsten Versuch.
+        wait = WAIT_SHORT if has_fingers(user) else WAIT
+        s.settimeout(wait + 5)
         s.connect(path)
-        s.sendall(b"unlock %d\n" % WAIT)
+        s.sendall(b"unlock %d\n" % wait)
         answer = s.makefile("rb").readline().strip()
     except OSError:
         return 1

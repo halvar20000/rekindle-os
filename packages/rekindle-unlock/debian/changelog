@@ -1,3 +1,10 @@
+rekindle-unlock (0.3) unstable; urgency=medium
+
+  * Mit Fingerabdruck-Leser (Touch ID) nur 6 s auf Handy/Uhr warten,
+    spätere Freigaben vom Handy gelten 45 s für den nächsten Versuch.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 17 Dec 2026 18:30:00 +0100
+
 rekindle-unlock (0.2) unstable; urgency=medium
 
   * Dienst nach der Installation für angemeldete Benutzer sofort starten.

@@ -35,7 +35,7 @@ MARKER = CONF + "/rekindle/unlock-nearby"
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()
 SOCK = RUNTIME + "/rekindle-unlock.sock"
 REQUEST_TTL = 30        # so lange gilt eine Anfrage bzw. eine Freigabe vom Handy
-GRANT_TTL = 15          # eine Freigabe, die nach Ablauf des Helfers kam, gilt so lange für den nächsten Versuch
+GRANT_TTL = 45          # eine Freigabe, die nach Ablauf des Helfers kam, gilt so lange für den nächsten Versuch
 PROTO = "rekindle-unlock-v1"
 
 
