@@ -4,3 +4,5 @@ files/keyrings/rekindle-t2linux.gpg usr/share/keyrings/
 files/grub/zz-rekindle-t2.cfg etc/default/grub.d/
 files/modules/rekindle-t2.conf etc/modules-load.d/
 files/lib/t2-firmware usr/lib/rekindle/
+files/lib/kbd-illum usr/lib/rekindle/
+files/tiny-dfr/config.toml etc/tiny-dfr/
