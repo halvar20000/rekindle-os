@@ -1,3 +1,11 @@
+rekindle-mac-t2 (0.3) unstable; urgency=medium
+
+  * Touch ID: neuer Dienst rekindle-touchid-hint. Wartet t2-touchid auf
+    einen Finger, zeigt die Touch Bar „Mit Touch ID bestätigen“ und einen
+    Pfeil zum Sensor (braucht tiny-dfr 0.3.5-2+rekindle4).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 17 Dec 2026 19:00:00 +0100
+
 rekindle-mac-t2 (0.2) unstable; urgency=medium
 
   * Touch ID: PAM-Profil rekindle-touchid (wie T1), t2-touchid wird

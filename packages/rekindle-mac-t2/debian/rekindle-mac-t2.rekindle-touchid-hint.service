@@ -1,0 +1,12 @@
+[Unit]
+Description=Rekindle: Touch-ID-Hinweis auf der Touch Bar
+After=kait2en-t2-touchid.service
+ConditionPathExists=/usr/bin/t2-touchid
+
+[Service]
+ExecStart=/usr/lib/rekindle/touchid-hint
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -16,6 +16,7 @@ Wird von `rekindle-hwsetup` installiert; danach kommen `linux-t2`, `apple-t2-aud
 | `rekindle-t2-firmware.service` | holt unter dem T2-Kernel einmalig WLAN-/Bluetooth-Firmware aus macOS (`get-apple-firmware -i get_from_macos`), Log `/var/log/rekindle-t2-firmware.log` |
 | `/usr/share/pam-configs/rekindle-touchid` | Touch ID für sudo, Sperrbildschirm, Admin-Dialoge (10 s, dann Passwort); Anmeldebildschirm nur Passwort (wie T1) |
 | `kait2en-t2-touchid.service.d/50-rekindle.conf`, `/usr/lib/rekindle/t2-touchid-start` | t2-touchid ordnet die macOS-Finger dem ersten normalen Konto zu (außer in `/etc/kait2en/t2-touchid.conf` steht ein Benutzer) |
+| `rekindle-touchid-hint.service` (`/usr/lib/rekindle/touchid-hint`) | Wartet t2-touchid auf einen Finger, legt es `/run/rekindle-touchbar/touchid` an; tiny-dfr (ab +rekindle4) zeigt dann „Mit Touch ID bestätigen“ und einen Pfeil zum Sensor |
 | `50-rekindle-t2.preset` | t2-touchid-Dienst wird eingeschaltet |
 
 Das ISO (`tools/build-iso.sh`, abschaltbar mit `T2=0`) bringt das Kernel-Image `linux-image-*-t2-trixie`,
