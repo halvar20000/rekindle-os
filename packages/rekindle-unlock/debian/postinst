@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    systemctl --global enable rekindle-unlockd.service >/dev/null 2>&1 || true
+    # Für schon angemeldete Benutzer gleich starten (sonst erst nach dem nächsten Anmelden)
+    for u in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 {print $2}'); do
+        systemctl --user -M "$u@" daemon-reload >/dev/null 2>&1 || true
+        systemctl --user -M "$u@" restart rekindle-unlockd.service >/dev/null 2>&1 || true
+    done
+fi
+#DEBHELPER#
+exit 0

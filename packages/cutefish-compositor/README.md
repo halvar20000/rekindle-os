@@ -61,6 +61,14 @@ kurz warten = maximieren; ⌃⌘← / ⌃⌘→ / ⌃⌘↑. Rekindle ergänzt:
   (über `org.cutefish.Shortcuts1` änderbar; die Einstellungen-App listet nur die Cutefish-eigenen Aktionen).
 - Damit ⌃⌘←/→/↑ überhaupt ankommen, braucht es `rekindle-mac-keys` ab 0.7 (eigene keyd-Ebene `[control+meta]`).
 
+**Entsperren mit Handy oder Uhr** (`rekindle-nearby-unlock.patch`, gehört zu `rekindle-unlock`)
+
+- Der Sperrbildschirm prüft parallel zum Passwort den Dienst `cutefish-auth-fingerprint`. Rekindle bietet diesen
+  Weg auch ohne Fingerabdruckleser an, solange `~/.config/rekindle/unlock-nearby` existiert (legt
+  `rekindle-unlockd` an, wenn ein gekoppeltes Handy entsperren darf). Text dann „Handy, Uhr oder Passwort“.
+- `/etc/pam.d/cutefish-auth-fingerprint` fragt zuerst `pam_exec /usr/lib/rekindle/unlock/pam-helper`, danach wie
+  bisher `pam_fprintd`. Fehlt der Helfer oder antwortet kein Handy, kommt der Leser bzw. das Passwort.
+
 Das Paket bringt `/etc/apt/preferences.d/rekindle-cutefish-compositor.pref` mit, damit Cutefish-Fassungen
 diese nicht überschreiben. Bauen im Build-chroot: `bash build.sh <ordner-mit-dsc>` (Quellpaket des
 eingefrorenen Stands, siehe `packages/cutefish-freeze`).

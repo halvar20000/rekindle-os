@@ -1,0 +1,3 @@
+files/rekindle-unlockd usr/lib/rekindle/unlock/
+files/pam-helper usr/lib/rekindle/unlock/
+files/systemd/rekindle-unlockd.service usr/lib/systemd/user/
