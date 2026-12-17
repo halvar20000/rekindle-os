@@ -12,6 +12,8 @@ from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 BUS = "net.reactivated.Fprint"
 ICON = "/usr/share/rekindle/fingerprint/rekindle-fingerprint.svg"
+# T2-Macs: Finger kommen aus macOS (t2-touchid), Anlernen unter Linux geht nicht
+T2 = os.path.exists("/usr/bin/t2-touchid")
 NO_TIMEOUT = 0x7FFFFFFF  # Polkit-Abfrage und Finger auflegen dürfen dauern
 
 FINGERS = ["right-index-finger", "right-thumb", "right-middle-finger", "right-ring-finger", "right-little-finger",
@@ -43,6 +45,8 @@ TEXT = {
         "nodevice": "No fingerprint sensor found.",
         "nodevice_sub": "On MacBooks with Touch ID the sensor is set up automatically. "
                         "If it is missing, run in the Terminal: sudo rekindle-hwsetup --force",
+        "t2_note": "On this Mac, fingerprints are added in macOS (System Settings → Touch ID & Password) "
+                   "and are then available here automatically.",
         "busy": "The sensor is busy (for example by the lock screen). Try again in a moment.",
         "denied": "Not authorised.",
         "error": "Error: {}",
@@ -80,6 +84,8 @@ TEXT = {
         "nodevice": "Kein Fingerabdrucksensor gefunden.",
         "nodevice_sub": "Bei MacBooks mit Touch ID wird der Sensor automatisch eingerichtet. "
                         "Fehlt er, im Terminal ausführen: sudo rekindle-hwsetup --force",
+        "t2_note": "Auf diesem Mac legst du Fingerabdrücke in macOS an (Systemeinstellungen → Touch ID & Passwort). "
+                   "Sie stehen danach hier automatisch zur Verfügung.",
         "busy": "Der Sensor ist gerade belegt (zum Beispiel vom Sperrbildschirm). Gleich noch einmal versuchen.",
         "denied": "Nicht berechtigt.",
         "error": "Fehler: {}",
@@ -245,6 +251,9 @@ class Window(Gtk.ApplicationWindow):
         self.add_btn.add_css_class("primary")
         self.add_btn.connect("clicked", self.on_add)
         bar.append(self.add_btn)
+        if T2:
+            self.add_btn.set_visible(False)
+            box.append(label(T["t2_note"], "note"))
         box.append(bar)
         return box
 
