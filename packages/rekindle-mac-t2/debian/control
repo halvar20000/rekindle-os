@@ -9,7 +9,7 @@ Homepage: https://github.com/halvar20000/rekindle-os
 Package: rekindle-mac-t2
 Architecture: all
 Depends: ${misc:Depends}, systemd, kmod, sudo, python3, libpam-runtime
-Recommends: linux-t2, apple-t2-audio-config, apple-firmware-script, tiny-dfr,
+Recommends: linux-t2, apple-t2-audio-config, apple-firmware-script, tiny-dfr (>= 0.3.5-2+rekindle4),
  t2-touchid, fprintd, libpam-fprintd
 Conflicts: rekindle-touchbar-t1
 Suggests: t2-dsp
