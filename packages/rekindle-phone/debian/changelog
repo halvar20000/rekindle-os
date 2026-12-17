@@ -1,0 +1,8 @@
+rekindle-phone (0.1) unstable; urgency=medium
+
+  * Erste Fassung: App „Handy“ zum Koppeln von Android-Handys (QR-Code zur
+    App, Code-Vergleich), Dateien senden (Knopf, Ziehen, „Öffnen mit › An
+    Handy senden“), Zwischenablage senden, Akku, Klingeln, Dateien auf dem
+    Handy. KDE Connect läuft unsichtbar; seine Menüeinträge sind ausgeblendet.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 14 Dec 2026 08:00:00 +0100
