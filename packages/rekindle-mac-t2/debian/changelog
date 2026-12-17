@@ -4,7 +4,17 @@ rekindle-mac-t2 (0.2) unstable; urgency=medium
     aktiviert und ordnet die in macOS angelegten Finger dem ersten
     normalen Konto zu. Empfiehlt t2-touchid, fprintd, libpam-fprintd.
 
- -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 15 Dec 2026 18:00:00 +0100
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 17 Dec 2026 18:00:00 +0100
+
+rekindle-mac-t2 (0.1.1) unstable; urgency=medium
+
+  * Touch Bar wie unter macOS: Medientasten als Standard, F1–F12 nur mit
+    gedrückter fn-Taste (/etc/tiny-dfr/config.toml, MediaLayerDefault = true).
+  * Neuer Dienst rekindle-kbd-illum: Tastaturbeleuchtung heller/dunkler über
+    die Touch Bar (KEY_KBDILLUMUP/DOWN/TOGGLE), 16 Stufen; Cutefish wertet
+    diese Tasten nicht aus.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 17 Dec 2026 17:50:00 +0100
 
 rekindle-mac-t2 (0.1) unstable; urgency=medium
 

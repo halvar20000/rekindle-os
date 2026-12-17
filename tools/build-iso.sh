@@ -20,12 +20,17 @@ mkdir -p "$W"; cd "$W"
 if findmnt -no OPTIONS --target "$W" | tr ',' '\n' | grep -qx nodev; then
     echo "Hinweis: $W liegt auf einem Dateisystem mit nodev (z. B. /tmp); besser ~/rekindle-iso nehmen." >&2
 fi
-if [ ! -d tree ]; then
-    log "ISO auspacken"
-    mkdir tree; xorriso -osirrox on -indev "$SRC" -extract / tree >/dev/null 2>&1; chmod -R u+w tree
-fi
+# Altes Ergebnis sofort löschen: bricht der Bau ab, kann kein veraltetes ISO versehentlich hochgeladen werden
+rm -f "$OUT" "$OUT.sha256"
+# Immer frisch aus dem Cutefish-ISO auspacken. Früher blieb tree/ liegen; dann wurde beim nächsten Lauf das
+# schon umgebaute (oder bei einem Abbruch halb geschriebene) squashfs noch einmal umgebaut.
 umount_chroot() { for m in dev/pts dev proc; do umount "$W/root/$m" 2>/dev/null || true; done; }
 umount_chroot   # Reste eines abgebrochenen Laufs, sonst löscht rm -rf das /dev des Bau-Rechners
+log "ISO auspacken"
+rm -rf --one-file-system tree; mkdir tree
+xorriso -osirrox on -indev "$SRC" -extract / tree >/dev/null 2>&1; chmod -R u+w tree
+unsquashfs -s tree/live/filesystem.squashfs >/dev/null 2>&1 \
+    || { echo "FEHLER: $SRC enthält kein gültiges Live-System (Download beschädigt?). sha256sum prüfen." >&2; exit 1; }
 rm -rf --one-file-system root
 log "Live-Dateisystem auspacken"
 unsquashfs -q -no-progress -d root tree/live/filesystem.squashfs
@@ -78,6 +83,26 @@ CF=$(chroot root dpkg-query -W -f '${Package}\n' 'cutefish-*' 'xdg-desktop-porta
 chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -y -q --only-upgrade $CF" \
     >> "$W/chroot-apt.log" 2>&1 || { tail -30 "$W/chroot-apt.log"; exit 1; }
 chroot root apt-cache policy cutefish-core | sed -n '2,3p'
+
+log "Firmware für Hardware entfernen, die in keinem Mac steckt (Server-Netzwerk, Rechenzentrums-GPUs)"
+# netronome (~140 MB), marvell-prestera (~60 MB), nvidia-tesla-gsp (~60 MB). Grafik-Firmware für AMD und Nvidia
+# bleibt (alte Macs und auch PCs brauchen sie). Fliegt auch aus den initrds, die die Firmware mitschleppen.
+DROPFW=""
+for p in firmware-netronome firmware-marvell-prestera firmware-nvidia-tesla-535-gsp; do
+    chroot root dpkg-query -W -f '${Status}' "$p" 2>/dev/null | grep -q "ok installed" && DROPFW="$DROPFW $p"
+done
+if [ -n "$DROPFW" ]; then
+    chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get purge -y -q $DROPFW" >> "$W/chroot-apt.log" 2>&1 \
+        || { tail -30 "$W/chroot-apt.log"; exit 1; }
+    grep -E "^(Removing|Purging) " "$W/chroot-apt.log" | sed 's/^/  /'
+fi
+
+log "Startdateien (initrd) mit xz statt zstd packen und für alle Kernel neu erzeugen"
+# Die initrds stecken viermal im ISO (Live-Start und System, normaler und T2-Kernel), je ~140 MB mit zstd.
+# xz macht sie deutlich kleiner; beide Kernel können xz-initrds lesen. Gilt auch im installierten System.
+echo "COMPRESS=xz" > root/etc/initramfs-tools/conf.d/rekindle-compress.conf
+chroot root update-initramfs -u -k all >> "$W/chroot-apt.log" 2>&1 || { tail -30 "$W/chroot-apt.log"; exit 1; }
+ls -la root/boot/initrd.img-* | awk '{print "  " $5, $9}'
 
 chroot root apt-get clean
 umount_chroot
@@ -174,6 +199,24 @@ EOG
     [ "$n" -gt 0 ] || echo "WARNUNG: keine GRUB-Datei mit Live-Eintrag gefunden, T2-Eintrag fehlt"
 fi
 
+# Doppelte Kernel/initrd im Ordner /live: Live-Build legt vmlinuz und initrd.img zusätzlich mit Versionsnummer ab.
+# Liest kein Startmenü die Fassung mit Versionsnummer, fliegt sie aus dem ISO (spart ~150 MB).
+# Das BIOS-Menü (isolinux) nutzt die Namen ohne Version, GRUB die mit Version: isolinux auf die Namen mit
+# Version umstellen, dann werden die Kopien ohne Version nicht mehr gebraucht.
+DROP=()
+if [ -f "$W/bootimg/efi.img" ] && [ -f "tree/live/vmlinuz-$KV" ] && [ -f "tree/live/initrd.img-$KV" ]; then
+    sed -i -E -e "s#/live/vmlinuz([[:space:]]|\$)#/live/vmlinuz-$KV\1#g" \
+              -e "s#/live/initrd\.img([[:space:]]|\$)#/live/initrd.img-$KV\1#g" tree/isolinux/*.cfg 2>/dev/null || true
+    CFGTEXT=$(cat $(grep -rl --include='*.cfg' . tree/boot tree/isolinux tree/EFI 2>/dev/null) 2>/dev/null
+              for c in $(mdir -/ -b -i "$W/bootimg/efi.img" :: 2>/dev/null | grep -iE '\.cfg$'); do mtype -i "$W/bootimg/efi.img" "$c"; done)
+    for f in vmlinuz initrd.img "vmlinuz-$KV" "initrd.img-$KV"; do
+        fe=$(printf '%s' "$f" | sed 's/[.+]/\\&/g')   # Punkte und + im Namen wörtlich nehmen
+        if [ -f "tree/live/$f" ] && ! grep -qE "/live/$fe([[:space:]]|\$)" <<< "$CFGTEXT"; then
+            rm -f "tree/live/$f"; DROP+=(-rm "/live/$f" --); echo "  doppelt, entfernt: /live/$f"
+        fi
+    done
+fi
+
 log "Paketliste und squashfs neu schreiben"
 chroot root dpkg-query -W --showformat='${Package} ${Version}\n' > tree/live/filesystem.packages
 
@@ -192,10 +235,14 @@ if [ "${PRUNE:-1}" = 1 ]; then
     # Alte Paketlisten der Rekindle-Quelle weg; rekindle-hwsetup und Discover lesen sie mit apt-get update neu ein
     rm -f root/var/lib/apt/lists/*rekindle-apt*
 fi
+log "Paketlisten und apt-Zwischenspeicher leeren (werden beim ersten apt-get update neu geholt)"
+rm -rf root/var/lib/apt/lists/* root/var/cache/apt/*.bin root/var/cache/apt/archives/*.deb
+mkdir -p root/var/lib/apt/lists/partial
 log "Größte Ordner im Live-System (für die 2-GiB-Grenze von GitHub)"
 du -xh --max-depth=3 root 2>/dev/null | sort -h | tail -15
 rm -f tree/live/filesystem.squashfs
-mksquashfs root tree/live/filesystem.squashfs -comp xz -b 1M -noappend -quiet
+# -Xbcj x86: Filter für Programmdateien, macht das squashfs etwa 5–10 % kleiner
+mksquashfs root tree/live/filesystem.squashfs -comp xz -Xbcj x86 -b 1M -noappend -quiet
 du -sh tree/live/filesystem.squashfs
 echo "Rekindle OS $VERSION amd64 $STAMP (based on Cutefish nightly)" > tree/.disk/info
 (cd tree && find . -type f ! -name sha256sum.txt ! -path './isolinux/*' -print0 | sort -z | xargs -0 sha256sum > sha256sum.txt)
@@ -206,6 +253,7 @@ XARGS=(-map tree/live /live -map tree/isolinux /isolinux -map tree/boot /boot -m
 [ -d tree/EFI ] && XARGS+=(-map tree/EFI /EFI)
 # Geändertes EFI-Bild auch als angehängte EFI-Partition (die liest der Mac beim Start vom USB-Stick)
 [ -n "$EFI_NEW" ] && [ -n "$EFI_PART" ] && XARGS+=(-append_partition "$EFI_PART" 0xef "$EFI_NEW")
+XARGS+=("${DROP[@]}")
 xorriso -indev "$SRC" -outdev "$OUT" -boot_image any replay \
     -volid "REKINDLE_${VERSION//./_}" "${XARGS[@]}" 2>&1 | grep -E "Writing|FAILURE|SORRY|xorriso : (NOTE|WARNING)" | tail -5
 ls -la "$OUT"
