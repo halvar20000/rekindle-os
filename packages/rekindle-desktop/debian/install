@@ -21,5 +21,5 @@ files/skel/.config/chromium/Default/Preferences etc/skel/.config/chromium/Defaul
 files/craft-titlebar.env usr/share/rekindle-desktop/
 files/steam-skin usr/lib/rekindle/
 files/autostart/rekindle-steam-skin.desktop etc/xdg/autostart/
-files/vesktop-titlebar usr/lib/rekindle/
-files/autostart/rekindle-vesktop-titlebar.desktop etc/xdg/autostart/
+files/app-titlebars usr/lib/rekindle/
+files/autostart/rekindle-app-titlebars.desktop etc/xdg/autostart/

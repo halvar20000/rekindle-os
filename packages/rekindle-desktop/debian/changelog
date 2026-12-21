@@ -8,9 +8,10 @@ rekindle-desktop (0.13) unstable; urgency=medium
     den Skin „Adwaita for Steam“ 4.5 (macOS-Knöpfe links) ein, wenn Steam
     installiert ist (Debian oder Flatpak). Steam-Updates setzen ihn sonst
     zurück. Abschalten: ~/.config/rekindle/steam-skin.off.
-  * Vesktop (Discord, Flathub): stellt einmal je Konto die System-Titelleiste
-    ein (nativeTitleBar), damit auch dort die Mac-Knöpfe erscheinen. Die
-    offizielle Discord-App bietet dafür keine Einstellung.
+  * Chromium und Vesktop (Discord, Flathub): /usr/lib/rekindle/app-titlebars
+    stellt beim Anmelden einmal je Konto die System-Titelleiste ein
+    (Chromium: custom_chrome_frame, auch für bestehende Konten; Vesktop:
+    nativeTitleBar). Die offizielle Discord-App bietet dafür keine Einstellung.
 
  -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 21 Dec 2026 12:00:00 +0100
 

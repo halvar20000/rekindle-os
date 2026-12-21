@@ -1,0 +1,64 @@
+#!/usr/bin/python3
+# Rekindle: Apps mit eigener Titelleiste einmal je Konto auf die System-Titelleiste umstellen,
+# damit Rekindle die farbigen Mac-Knöpfe zeichnet. Danach bleibt die Wahl in der App beim Benutzer.
+#  - Chromium: browser.custom_chrome_frame=false („System-Titelleiste und Rahmen verwenden“).
+#    Nur wenn Chromium nicht läuft (es schreibt die Datei beim Beenden zurück).
+#  - Vesktop (Discord, Flathub): nativeTitleBar=true, customTitleBar=false.
+# Läuft beim Anmelden; ein Merker je App in ~/.config/rekindle/ verhindert Wiederholung.
+import json, os, pathlib, subprocess
+
+home = pathlib.Path.home()
+cfg = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", home / ".config"))
+conf = cfg / "rekindle"
+
+
+def update(path, change):
+    """change(d) ändert d und gibt True zurück, wenn etwas zu schreiben ist."""
+    try:
+        d = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return False
+    if change(d):
+        tmp = path.with_name(path.name + ".rekindle")
+        tmp.write_text(json.dumps(d, indent=2 if "vesktop" in str(path) else None, separators=None))
+        tmp.replace(path)
+    return True
+
+
+def once(name, paths, change, busy=None):
+    done = conf / f"{name}-titlebar.done"
+    if done.exists():
+        return
+    for p in paths:
+        if p.is_file():
+            if busy and busy():
+                return  # nächstes Anmelden
+            if update(p, change):
+                conf.mkdir(parents=True, exist_ok=True)
+                done.touch()
+            return
+
+
+def chromium_runs():
+    return subprocess.run(["pgrep", "-x", "chromium"], capture_output=True).returncode == 0
+
+
+def chromium(d):
+    b = d.setdefault("browser", {})
+    if b.get("custom_chrome_frame") is False:
+        return False
+    b["custom_chrome_frame"] = False
+    return True
+
+
+def vesktop(d):
+    if d.get("nativeTitleBar") is True and d.get("customTitleBar") is False:
+        return False
+    d["nativeTitleBar"] = True
+    d["customTitleBar"] = False
+    return True
+
+
+once("chromium", [cfg / "chromium/Default/Preferences"], chromium, busy=chromium_runs)
+once("vesktop", [home / ".var/app/dev.vencord.Vesktop/config/vesktop/settings.json",
+                 cfg / "vesktop/settings.json"], vesktop)

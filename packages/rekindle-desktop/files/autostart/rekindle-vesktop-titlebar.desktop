@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Vesktop mit Mac-Knöpfen
-Comment=Stellt Vesktop einmalig auf die System-Titelleiste um
-Exec=/usr/lib/rekindle/vesktop-titlebar
-NoDisplay=true
-X-GNOME-Autostart-enabled=true

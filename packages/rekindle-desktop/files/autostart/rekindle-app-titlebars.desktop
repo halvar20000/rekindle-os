@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Mac-Knöpfe für Chromium und Vesktop
+Comment=Stellt Chromium und Vesktop einmalig auf die System-Titelleiste um
+Exec=/usr/lib/rekindle/app-titlebars
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
