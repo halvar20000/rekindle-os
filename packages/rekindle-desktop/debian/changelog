@@ -4,6 +4,10 @@ rekindle-desktop (0.13) unstable; urgency=medium
     die System-Titelleiste (CRAFT_TITLEBAR=system und je App
     <APP>_TITLEBAR / <APP>_SYSTEM_TITLEBAR in /etc/environment). Dann zeichnet
     Rekindle die farbigen Mac-Knöpfe statt der Windows-Knöpfe der Apps.
+  * Steam mit Mac-Knöpfen: Beim Anmelden spielt /usr/lib/rekindle/steam-skin
+    den Skin „Adwaita for Steam“ 4.5 (macOS-Knöpfe links) ein, wenn Steam
+    installiert ist (Debian oder Flatpak). Steam-Updates setzen ihn sonst
+    zurück. Abschalten: ~/.config/rekindle/steam-skin.off.
 
  -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 21 Dec 2026 12:00:00 +0100
 
