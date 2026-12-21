@@ -1,0 +1,62 @@
+Description: Schalter „Mit drei Fingern ziehen“ auf der Seite Trackpad
+ Nutzt threeFingerDrag/setThreeFingerDrag des Compositors (rekindle-three-finger-drag.patch in
+ cutefish-compositor). Nur sichtbar, wenn das Trackpad es kann; ein Hinweis nennt die Vier-Finger-Gesten.
+Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Forwarded: no
+---
+diff --git a/src/pages/touchpad/touchpadpage.cpp b/src/pages/touchpad/touchpadpage.cpp
+index 343fba7..0630250 100644
+--- a/src/pages/touchpad/touchpadpage.cpp
++++ b/src/pages/touchpad/touchpadpage.cpp
+@@ -10,6 +10,7 @@
+ #include "widgets/card.h"
+ #include "widgets/listrow.h"
+ #include "widgets/rowcombobox.h"
++#include "widgets/sections.h"
+ #include "widgets/sliderrow.h"
+ #include "window/page.h"
+ #include "window/pagelist.h"
+@@ -54,6 +55,10 @@ public:
+         m_tapDragging = m_gestureCard->addChild<SwitchRow>(tr("Tap and drag"));
+         m_tapDragging->setName("touchpad:tapDragging");
+         m_tapDragging->onToggled = [this](bool checked) { m_touchpad.call("setTapDragging", checked); };
++        // Rekindle: three fingers move windows and select text, as on a Mac.
++        m_threeFingerDrag = m_gestureCard->addChild<SwitchRow>(tr("Three-finger drag"));
++        m_threeFingerDrag->setName("touchpad:threeFingerDrag");
++        m_threeFingerDrag->onToggled = [this](bool checked) { m_touchpad.call("setThreeFingerDrag", checked); };
+         m_secondaryClick = m_gestureCard->addChild<ComboRow>(tr("Secondary click"));
+         m_secondaryClick->setName("touchpad:secondaryClick");
+         m_secondaryClick->control()->setItems(
+@@ -80,6 +85,11 @@ public:
+                             kDefaultScrollSpeed * std::pow(2, (std::round(value) - kDefaultScrollStep) / 3));
+         };
+ 
++        m_threeFingerDragNote = content()->addChild<Footnote>(
++                tr("Drag windows and select text with three fingers. To switch desks or show all windows, "
++                   "swipe with four fingers."));
++        m_threeFingerDragNote->setName("touchpad:threeFingerDragNote");
++
+         m_changed = m_touchpad.changed.connect([this] { update(); });
+         update();
+     }
+@@ -102,6 +112,11 @@ private:
+         // Tap and drag starts with a tap, so it needs tapping on.
+         m_tapDragging->setEnabled(tapToClick);
+         m_tapDragging->setChecked(m_touchpad.boolValue("tapDragging", false));
++        const bool threeFingerDragAvailable = m_touchpad.boolValue("threeFingerDragAvailable", false);
++        const bool threeFingerDrag = m_touchpad.boolValue("threeFingerDrag", false);
++        m_threeFingerDrag->setVisible(threeFingerDragAvailable);
++        m_threeFingerDrag->setChecked(threeFingerDrag);
++        m_threeFingerDragNote->setVisible(threeFingerDragAvailable && threeFingerDrag);
+         m_secondaryClick->setVisible(m_touchpad.boolValue("secondaryClickConfigurable", false));
+         m_secondaryClick->control()->setCurrentIndex(m_touchpad.boolValue("twoFingerSecondaryClick", true) ? 0 : 1);
+         m_naturalScroll->setChecked(m_touchpad.boolValue("naturalScroll", true));
+@@ -121,6 +136,8 @@ private:
+     Card* m_gestureCard;
+     SwitchRow* m_tapToClick;
+     SwitchRow* m_tapDragging;
++    SwitchRow* m_threeFingerDrag;
++    Footnote* m_threeFingerDragNote;
+     ComboRow* m_secondaryClick;
+     SwitchRow* m_naturalScroll;
+     SliderRow* m_pointerSpeed;

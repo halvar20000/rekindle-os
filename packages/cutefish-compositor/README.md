@@ -47,6 +47,21 @@ Neu: `src/shell/screenshot/capture_thumbnail.{h,cpp}`; angebunden in `screen_cap
   legt dafür einen Alias an, siehe `packages/cutefish-filemanager`.
 - Programme, die „ask“ nicht annehmen, bekommen wie bisher ihre bevorzugte Aktion (meist Kopieren).
 
+**Mit drei Fingern ziehen** (`rekindle-three-finger-drag.patch`, ab `+rekindle11`), wie am Mac
+(dort: Bedienungshilfen › Zeigersteuerung › Trackpad-Optionen › Ziehstil „Mit drei Fingern ziehen“):
+
+- Drei Finger auf dem Trackpad wirken wie gedrückte Taste plus Bewegen: Fenster an der Titelleiste verschieben,
+  Text markieren, Dateien ziehen. Kurz alle Finger abheben und neu aufsetzen setzt das Ziehen fort; nach einer
+  kurzen Pause lässt es los.
+- Umgesetzt von libinput selbst (ab 1.28, Debian 13 hat 1.28.1): `libinput_device_config_3fg_drag_set_enabled`.
+  Ohne libinput 1.28 baut der Patch trotzdem, der Schalter bleibt dann unsichtbar.
+- Ist es an, schickt libinput keine Drei-Finger-Wischgesten mehr. Schreibtische wechseln und die Fensterübersicht
+  gehen deshalb jetzt auch mit **vier** Fingern (wie am Mac, wenn Drei-Finger-Ziehen an ist). Ist es aus, gehen
+  drei und vier Finger.
+- Standard: aus (wie am Mac). Schalter in Einstellungen › Trackpad („Mit drei Fingern ziehen“, cutefish-settings
+  ab +rekindle3), gespeichert als `Touchpad/threeFingerDrag` in der Compositor-Einstellungsdatei. D-Bus
+  `org.cutefish.Touchpad1`: Eigenschaften `threeFingerDrag`, `threeFingerDragAvailable`, Methode `setThreeFingerDrag`.
+
 Das Paket bringt `/etc/apt/preferences.d/rekindle-cutefish-compositor.pref` mit, damit Cutefish-Fassungen
 diese nicht überschreiben. Bauen im Build-chroot: `bash build.sh <ordner-mit-dsc>` (Quellpaket des
 eingefrorenen Stands, siehe `packages/cutefish-freeze`).
