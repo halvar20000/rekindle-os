@@ -13,7 +13,7 @@ Homepage: https://owntone.github.io/owntone-server/
 Rules-Requires-Root: no
 
 Package: owntone
-Architecture: amd64
+Architecture: amd64 arm64
 Depends: ${shlibs:Depends}, ${misc:Depends}, avahi-daemon
 Description: Media server with AirPlay 2 output (HomePod, Apple TV)
  OwnTone streams audio to AirPlay 1 and AirPlay 2 speakers, including
