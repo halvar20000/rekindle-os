@@ -45,3 +45,12 @@ Compositor (cutefish-compositor ab +rekindle11) das Drei-Finger-Ziehen von libin
 markieren mit drei Fingern, wie am Mac. Ist er an, erklärt ein Hinweis darunter, dass Schreibtische wechseln und die
 Fensterübersicht dann mit vier Fingern gehen. Der Schalter erscheint nur, wenn das Trackpad es kann
 (`threeFingerDragAvailable`). Übersetzungen (de, fr) hängt `build.sh` an die po-Dateien an.
+
+## Tastaturbeleuchtung (`rekindle-kbd-backlight.patch`, ab +rekindle4)
+
+Die Seite **Tastatur** hat unter **Beleuchtung** den Regler **Tastaturbeleuchtung** (0–100 %, links aus). Er gilt für
+die erste LED `/sys/class/leds/*kbd_backlight` (Apple Silicon `kbd_backlight`, T2 `:white:kbd_backlight`, ältere Macs
+`smc::kbd_backlight`) und setzt sie über logind (`org.freedesktop.login1.Session.SetBrightness "leds"`), was für die
+angemeldete Sitzung ohne root geht. Ohne solche LED erscheint der Abschnitt nicht. Die Helligkeitstasten
+(rekindle-kbd-illum auf T2) und der Regler stören sich nicht; der Regler liest den Wert beim Öffnen der Seite.
+Übersetzungen (de, fr) hängt `build.sh` an die po-Dateien an.

@@ -8,6 +8,14 @@ DONE=/var/lib/rekindle/hwsetup.done
 LOG=/var/log/rekindle-hwsetup.log
 vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)
 product=$(cat /sys/class/dmi/id/product_name 2>/dev/null)
+arch=$(dpkg --print-architecture 2>/dev/null)
+# Apple Silicon (M1/M2) hat kein DMI, sondern einen Gerätebaum: compatible "apple,j473" usw.
+dtcompat=$(tr '\0' ' ' 2>/dev/null < /proc/device-tree/compatible)
+case "$dtcompat" in
+  *apple,arm-platform*|apple,j*|*" apple,t8"*|*" apple,t6"*)
+    vendor="Apple Silicon"
+    product="$(tr -d '\0' 2>/dev/null < /proc/device-tree/model) (${dtcompat%% *})" ;;
+esac
 pkgs=""
 backports=no
 t2=no
@@ -15,6 +23,14 @@ keys=pc
 note=""
 
 case "$vendor" in
+  "Apple Silicon")
+    keys=mac
+    # Kernel, Grafik, Ton und Firmware kommen von Debian Bananas (Asahi); hier nur die Tastatur.
+    note="Apple Silicon: $product"
+    case "$dtcompat" in
+      apple,j293*|apple,j493*)   # MacBook Pro 13" M1/M2 mit Touch Bar
+        pkgs="$pkgs tiny-dfr"; note="$note, Touch Bar" ;;
+    esac ;;
   Apple*)
     keys=mac
     case "$product" in
@@ -39,6 +55,7 @@ esac
 
 if [ "${1:-}" = "--plan" ]; then
     echo "Modell:      $vendor $product"
+    echo "Architektur: $arch"
     echo "Erkannt:     $note"
     echo "Tastatur:    $keys"
     echo "Backports:   $backports"
@@ -68,7 +85,7 @@ fi
 apt-get update -q || exit 1
 if [ "$backports" = yes ]; then
     $APT -t trixie-backports install linux-image-amd64 linux-headers-amd64 || exit 1
-else
+elif [ "$arch" = amd64 ]; then
     $APT install linux-headers-amd64 || true
 fi
 if [ -n "$pkgs" ]; then
