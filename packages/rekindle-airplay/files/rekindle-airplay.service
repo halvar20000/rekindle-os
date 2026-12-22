@@ -2,6 +2,10 @@
 Description=Rekindle AirPlay (OwnTone)
 After=pipewire-pulse.service
 Wants=pipewire-pulse.service rekindle-airplay-feed.service
+# Stürzt OwnTone immer wieder ab, nach 5 Versuchen aufgeben, statt den
+# Lautsprecher "AirPlay" endlos an- und abzumelden.
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 ExecStart=/usr/lib/rekindle/rekindle-airplay

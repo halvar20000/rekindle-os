@@ -75,6 +75,15 @@ def sinks():
     return [line.split("\t")[1] for line in pactl("list", "short", "sinks").splitlines() if "\t" in line]
 
 
+def sink_id():
+    """Laufende Nummer des Lautsprechers "AirPlay" (nach jedem Anlegen neu) oder None."""
+    for line in pactl("list", "short", "sinks").splitlines():
+        fields = line.split("\t")
+        if len(fields) > 1 and fields[1] == SINK:
+            return fields[0]
+    return None
+
+
 def move_all(sink):
     pactl("set-default-sink", sink)
     for line in pactl("list", "short", "sink-inputs").splitlines():
@@ -169,6 +178,7 @@ class AirPlayMenu:
         self.outputs = []          # None = OwnTone antwortet nicht
         self.device_ids = {}       # OwnTone-ID -> Menü-ID
         self.volume = 50
+        self.routed = None         # Nummer des Lautsprechers, auf den der Ton gelegt wurde
         self.revision = 1
         self.items = {}            # Menü-ID -> Aktion
         self.name = "org.kde.StatusNotifierItem-%d-1" % os.getpid()
@@ -360,11 +370,19 @@ class AirPlayMenu:
             self.bus.emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewIcon", None)
             self.bus.emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewToolTip", None)
             self.emit_changed()
-        if self.any_selected() != was_selected:
-            try:
-                route(self.any_selected())
-            except (OSError, subprocess.SubprocessError):
-                pass
+        # Auch umschalten, wenn der Lautsprecher neu angelegt wurde (Neustart von
+        # OwnTone) oder beim Auswählen noch fehlte.
+        try:
+            if self.any_selected():
+                current = sink_id()
+                if current and current != self.routed:
+                    route(True)
+                    self.routed = current
+            elif was_selected:
+                self.routed = None
+                route(False)
+        except (OSError, subprocess.SubprocessError):
+            pass
         return changed
 
     def refresh_tick(self):
