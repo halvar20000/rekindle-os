@@ -1,0 +1,10 @@
+[Unit]
+Description=Rekindle: täglich prüfen, ob die iCloud-Anmeldung bald abläuft
+
+[Timer]
+OnStartupSec=10min
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

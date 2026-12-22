@@ -1,0 +1,1284 @@
+#!/usr/bin/python3 -I
+# Rekindle OS – iCloud-Zugang (Beta). Meldet sich mit der Apple-ID an (rclone-Backend iclouddrive), zeigt
+# iCloud Drive in Files als „iCloud Drive“ (rclone mount, systemd-Benutzerdienst) und kopiert iCloud Drive und
+# iCloud Fotos mit einem Klick auf diesen Mac – gedacht vor allem als Umzugshilfe vom Mac.
+# Ohne Argumente: App. --mount: Einhängen (vom Dienst). --check: Erinnerung vor Ablauf der Anmeldung (Timer).
+# --copy-run drive|photos ZIEL: Kopieren (von der App gestartet, läuft nach dem Schließen weiter).
+# GPL-3.0-or-later
+import configparser
+import datetime
+import errno
+import fcntl
+import json
+import locale
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+
+HOME = os.path.expanduser("~")
+CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config"
+CONF_DIR = os.path.join(CONFIG_HOME, "rekindle")
+STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or HOME + "/.local/state", "rekindle")
+CONF = CONF_DIR + "/icloud.json"            # Apple-ID, Anmeldedatum, Einstellungen der App
+RCONF = CONF_DIR + "/icloud-rclone.conf"    # eigene rclone-Konfiguration (Passwort verschleiert, Sitzung)
+STATE = STATE_DIR + "/icloud-state.json"    # Anmeldung abgelaufen?, letzte Erinnerung
+LOG = STATE_DIR + "/icloud.log"
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "rekindle-icloud")
+MOUNT = os.environ.get("REKINDLE_ICLOUD_MOUNT", HOME + "/iCloud Drive")
+FM_CONF = os.path.join(CONFIG_HOME, "cutefish", "filemanager.conf")
+SHARE = os.environ.get("REKINDLE_ICLOUD_SHARE", "/usr/share/rekindle/icloud")
+ICON = SHARE + "/rekindle-icloud.svg"
+RCLONE = os.environ.get("REKINDLE_ICLOUD_RCLONE", "/usr/bin/rclone")
+REMOTE = "icloud"
+PHOTOS = "icloud-photos"
+MOUNT_UNIT = "rekindle-icloud-mount.service"
+CHECK_TIMER = "rekindle-icloud-check.timer"
+VALID_DAYS = 30           # so lange gilt Apples Vertrauens-Token, danach neu anmelden mit Code
+WARN_DAYS = 3             # so viele Tage vorher erinnern
+KINDS = ("drive", "photos")
+# Woran man erkennt, dass Apple eine neue Anmeldung will (rclone-Meldungen, englisch)
+AUTH_HINTS = ("trust token", "reauth", "config reconnect", "missing pcs", "pcs cookies", "termsupdateneeded",
+              "terms and conditions", "x-apple-webauth", "-20101", "invalid_grant")
+
+TEXT = {
+    "en": {
+        "title": "iCloud Access",
+        "intro": "See your iCloud Drive in Files and copy your files and photos to this Mac with one click.",
+        "beta": "Beta: Apple offers no official way to do this on Linux. If Apple changes something, it can stop "
+                "working for a while until Rekindle gets an update.",
+        "before": "Before you start",
+        "before1": "Sign in once at icloud.com and accept new terms if Apple asks for it.",
+        "before2": "If you use Advanced Data Protection: on your iPhone, turn on Settings › your name › iCloud › "
+                   "Access iCloud Data on the Web.",
+        "open_web": "Open icloud.com",
+        "apple_id": "Apple Account (email or phone number)", "password": "Password",
+        "pw_note": "Rekindle keeps your password on this Mac (obscured, readable only by you) so the connection "
+                   "stays up. Signing out deletes it.",
+        "signin": "Sign In", "cancel": "Cancel", "signing_in": "Signing in to Apple …",
+        "code_title": "Verification code",
+        "code_sub": "Apple sent a code to your iPhone, iPad or Mac. Enter it here.",
+        "code_sms_sub": "Enter the code that was sent to {num}.",
+        "code": "6-digit code", "verify": "Verify", "send_sms": "Send Code by Text Message",
+        "phones": "Where should Apple send the code?",
+        "verifying": "Checking the code …",
+        "connecting": "Connecting to iCloud Drive … With Advanced Data Protection, allow access on your iPhone now.",
+        "signed_in": "Signed in as {id}",
+        "valid": "Sign-in valid until", "expired": "Expired – please sign in again",
+        "files": "Show iCloud Drive in Files", "files_note": "Appears in the sidebar as “iCloud Drive”. "
+                 "Opened files are kept on this Mac, so it stays quick.",
+        "st_on": "Connected", "st_wait": "Connecting …", "st_off": "Off", "st_err": "Not connected",
+        "copy_title": "Copy to this Mac",
+        "copy_note": "So you have everything without iCloud. Only what's missing is copied; you can stop at any "
+                     "time and continue later. Your iCloud stays unchanged.",
+        "drive": "iCloud Drive", "photos": "iCloud Photos (All Photos)",
+        "drive_folder": "iCloud Drive (Copy)", "photos_folder": "iCloud Photos",
+        "to": "To: {path}", "change": "Change …", "choose_title": "Choose a folder for the copy",
+        "copy": "Copy", "stop": "Stop", "show": "Show in Folder", "again": "Copy Again",
+        "p_start": "Starting …", "p_size": "Counting files in iCloud …",
+        "p_copy": "{done} of {total} · {files} files", "p_done": "Done: {total} in {path}",
+        "p_done_err": "Done, {n} files could not be copied (see the log). Copy again to retry them.",
+        "p_cancel": "Stopped. Copy again to continue where it left off.",
+        "open_files": "Open in Files", "relogin": "Sign In Again …", "signout": "Sign Out",
+        "signout_note": "Your copies on this Mac stay.",
+        "err_login": "Apple did not accept the Apple Account or password.",
+        "err_terms": "Apple wants you to accept new terms first. Sign in at icloud.com, accept them, then try again.",
+        "err_adp": "Apple did not allow access to your data. With Advanced Data Protection: turn on “Access iCloud "
+                   "Data on the Web” on your iPhone, allow this Mac when your iPhone asks, then sign in again.",
+        "err_net": "No connection to Apple. Check the internet connection.",
+        "err_code": "The code is not correct or has expired.",
+        "err_expired": "Apple wants a new sign-in with a code. Click “Sign In Again”.",
+        "err_space": "Not enough space on this Mac: {need} needed, {free} free.",
+        "err_library": "No photo library found in iCloud Photos.",
+        "err_mount_dir": "The folder {path} is not empty, so iCloud Drive can't appear there. Move its contents "
+                         "elsewhere, then turn the switch off and on.",
+        "err_generic": "That didn't work: {e}",
+        "err_rclone": "rclone is missing or too old (version 1.76 or newer is needed).",
+        "n_soon": "iCloud: sign in again within {days} days",
+        "n_now": "iCloud: please sign in again",
+        "n_body": "Open “iCloud Access” and click “Sign In Again”. Apple asks for a new code every 30 days.",
+        "n_copied_drive": "iCloud Drive copied", "n_copied_photos": "iCloud Photos copied",
+        "n_copy_failed": "Copying from iCloud stopped",
+    },
+    "de": {
+        "title": "iCloud-Zugang",
+        "intro": "Sieh dir dein iCloud Drive in Files an und übernimm deine Dateien und Fotos mit einem Klick auf "
+                 "diesen Mac.",
+        "beta": "Beta: Apple bietet dafür unter Linux keinen offiziellen Weg an. Ändert Apple etwas, kann es "
+                "zeitweise nicht gehen, bis Rekindle ein Update bekommt.",
+        "before": "Vorher kurz prüfen",
+        "before1": "Melde dich einmal auf icloud.com an und bestätige neue Nutzungsbedingungen, falls Apple danach "
+                   "fragt.",
+        "before2": "Wenn du den Erweiterten Datenschutz nutzt: Am iPhone unter Einstellungen › dein Name › iCloud "
+                   "„Auf iCloud-Daten im Web zugreifen“ einschalten.",
+        "open_web": "icloud.com öffnen",
+        "apple_id": "Apple Account (E-Mail oder Telefonnummer)", "password": "Passwort",
+        "pw_note": "Rekindle bewahrt dein Passwort auf diesem Mac auf (verschleiert, nur für dich lesbar), damit "
+                   "die Verbindung bestehen bleibt. Beim Abmelden wird es gelöscht.",
+        "signin": "Anmelden", "cancel": "Abbrechen", "signing_in": "Anmeldung bei Apple …",
+        "code_title": "Bestätigungscode",
+        "code_sub": "Apple hat einen Code an dein iPhone, iPad oder deinen Mac geschickt. Gib ihn hier ein.",
+        "code_sms_sub": "Gib den Code ein, der an {num} geschickt wurde.",
+        "code": "6-stelliger Code", "verify": "Bestätigen", "send_sms": "Code per SMS senden",
+        "phones": "Wohin soll Apple den Code schicken?",
+        "verifying": "Code wird geprüft …",
+        "connecting": "Verbinde mit iCloud Drive … Mit Erweitertem Datenschutz jetzt am iPhone den Zugriff erlauben.",
+        "signed_in": "Angemeldet als {id}",
+        "valid": "Anmeldung gültig bis", "expired": "Abgelaufen – bitte neu anmelden",
+        "files": "iCloud Drive in Files anzeigen", "files_note": "Erscheint in der Seitenleiste als „iCloud Drive“. "
+                 "Geöffnete Dateien bleiben auf diesem Mac zwischengespeichert, damit es flüssig läuft.",
+        "st_on": "Verbunden", "st_wait": "Verbindet …", "st_off": "Aus", "st_err": "Nicht verbunden",
+        "copy_title": "Auf diesen Mac übernehmen",
+        "copy_note": "So hast du alles auch ohne iCloud. Kopiert wird nur, was noch fehlt; du kannst jederzeit "
+                     "anhalten und später weitermachen. In iCloud ändert sich nichts.",
+        "drive": "iCloud Drive", "photos": "iCloud Fotos (Alle Fotos)",
+        "drive_folder": "iCloud Drive (Kopie)", "photos_folder": "iCloud-Fotos",
+        "to": "Nach: {path}", "change": "Ändern …", "choose_title": "Ordner für die Kopie wählen",
+        "copy": "Kopieren", "stop": "Anhalten", "show": "Im Ordner zeigen", "again": "Erneut kopieren",
+        "p_start": "Wird gestartet …", "p_size": "Dateien in iCloud werden gezählt …",
+        "p_copy": "{done} von {total} · {files} Dateien", "p_done": "Fertig: {total} in {path}",
+        "p_done_err": "Fertig, {n} Dateien ließen sich nicht kopieren (siehe Protokoll). „Erneut kopieren“ "
+                      "versucht sie noch einmal.",
+        "p_cancel": "Angehalten. „Kopieren“ macht dort weiter, wo es aufgehört hat.",
+        "open_files": "In Files öffnen", "relogin": "Neu anmelden …", "signout": "Abmelden",
+        "signout_note": "Deine Kopien auf diesem Mac bleiben erhalten.",
+        "err_login": "Apple hat Apple Account oder Passwort nicht angenommen.",
+        "err_terms": "Apple möchte, dass du zuerst neue Bedingungen bestätigst. Melde dich auf icloud.com an, "
+                     "bestätige sie und versuch es dann noch einmal.",
+        "err_adp": "Apple hat den Zugriff auf deine Daten nicht erlaubt. Mit Erweitertem Datenschutz: Am iPhone "
+                   "„Auf iCloud-Daten im Web zugreifen“ einschalten, diesen Mac erlauben, wenn das iPhone fragt, "
+                   "dann neu anmelden.",
+        "err_net": "Keine Verbindung zu Apple. Prüfe die Internetverbindung.",
+        "err_code": "Der Code stimmt nicht oder ist abgelaufen.",
+        "err_expired": "Apple möchte eine neue Anmeldung mit Code. Klick auf „Neu anmelden“.",
+        "err_space": "Nicht genug Platz auf diesem Mac: {need} nötig, {free} frei.",
+        "err_library": "In iCloud Fotos wurde keine Mediathek gefunden.",
+        "err_mount_dir": "Der Ordner {path} ist nicht leer, deshalb kann iCloud Drive dort nicht erscheinen. "
+                         "Verschieb seinen Inhalt woandershin und schalte den Schalter aus und wieder ein.",
+        "err_generic": "Das hat nicht geklappt: {e}",
+        "err_rclone": "rclone fehlt oder ist zu alt (nötig ist Version 1.76 oder neuer).",
+        "n_soon": "iCloud: in {days} Tagen neu anmelden",
+        "n_now": "iCloud: bitte neu anmelden",
+        "n_body": "Öffne „iCloud-Zugang“ und klick auf „Neu anmelden“. Apple will alle 30 Tage einen neuen Code.",
+        "n_copied_drive": "iCloud Drive kopiert", "n_copied_photos": "iCloud Fotos kopiert",
+        "n_copy_failed": "Kopieren aus iCloud angehalten",
+    },
+}
+MONTHS = {"en": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(),
+          "de": "Jan. Feb. März Apr. Mai Juni Juli Aug. Sep. Okt. Nov. Dez.".split()}
+
+
+def lang():
+    for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        v = os.environ.get(var, "")
+        if v:
+            return "de" if v.startswith("de") else "en"
+    return "de" if (locale.getlocale()[0] or "").startswith("de") else "en"
+
+
+L = lang()
+T = TEXT[L]
+
+
+# --- Hilfsfunktionen ----------------------------------------------------------
+def read_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
+
+
+def update_state(**kw):
+    st = read_json(STATE, {})
+    st.update(kw)
+    write_json(STATE, st)
+    return st
+
+
+def log(msg):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    with open(LOG, "a") as f:
+        f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg.rstrip() + "\n")
+    try:  # Protokoll klein halten
+        if os.path.getsize(LOG) > 512 * 1024:
+            with open(LOG) as f:
+                tail = f.readlines()[-2000:]
+            with open(LOG, "w") as f:
+                f.writelines(tail)
+    except OSError:
+        pass
+
+
+def human(n):
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1000 or unit == "TB":
+            return (f"{n:.0f} {unit}" if unit in ("B", "KB") or n >= 100 else f"{n:.1f} {unit}").replace(
+                ".", "," if L == "de" else ".")
+        n /= 1000
+
+
+def date_text(d):
+    m = MONTHS[L][d.month - 1]
+    return f"{d.day}. {m} {d.year}" if L == "de" else f"{d.day} {m} {d.year}"
+
+
+def short_path(p):
+    return "~" + p[len(HOME):] if p == HOME or p.startswith(HOME + "/") else p
+
+
+def notify(summary, body="", urgent=False):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", T["title"], "-i", ICON] + (["-u", "critical"] if urgent else [])
+                       + [summary, body], capture_output=True)
+
+
+def now_iso():
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+def user_dir(name, fallback):
+    try:
+        out = subprocess.run(["xdg-user-dir", name], capture_output=True, text=True, timeout=5).stdout.strip()
+        if out and out != HOME:
+            return out
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.join(HOME, fallback)
+
+
+def default_dest(kind):
+    if kind == "photos":
+        return os.path.join(user_dir("PICTURES", "Pictures"), T["photos_folder"])
+    return os.path.join(HOME, T["drive_folder"])
+
+
+# --- rclone -------------------------------------------------------------------
+def rclone(*args, conf=RCONF, timeout=300, stdin=None):
+    try:
+        return subprocess.run([RCLONE, "--config", conf, *args], capture_output=True, text=True, timeout=timeout,
+                              input=stdin)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 1, "", "Error: timeout")
+    except OSError as e:
+        return subprocess.CompletedProcess(args, 127, "", f"Error: {e}")
+
+
+def rclone_ok():
+    """Gibt es ein rclone mit dem iclouddrive-Backend in brauchbarer Version (>= 1.76)?"""
+    r = rclone("version", timeout=20)
+    try:
+        ver = r.stdout.split()[1].lstrip("v").split("-")[0]
+        return tuple(int(x) for x in ver.split(".")[:2]) >= (1, 76)
+    except (IndexError, ValueError):
+        return False
+
+
+def err_text(r):
+    """Die eigentliche Fehlermeldung aus der rclone-Ausgabe."""
+    lines = [ln.strip() for ln in (r.stderr or r.stdout or "").splitlines() if ln.strip()]
+    for ln in reversed(lines):
+        for key in ("Fatal error:", "Error:", "ERROR :", "CRITICAL:"):
+            if key in ln:
+                return ln.split(key, 1)[1].strip()[:400]
+    return (lines[-1] if lines else "?")[:400]
+
+
+def is_auth_problem(msg):
+    m = (msg or "").lower()
+    return any(h in m for h in AUTH_HINTS)
+
+
+def friendly(msg):
+    m = (msg or "").lower()
+    if "terms" in m:
+        return T["err_terms"]
+    if "pcs" in m or "adp" in m or "web access" in m:
+        return T["err_adp"]
+    if "trust token" in m or "reauth" in m or "reconnect" in m:
+        return T["err_expired"]
+    if any(k in m for k in ("no such host", "network is unreachable", "dial tcp", "i/o timeout", "timeout",
+                            "connection refused", "temporary failure in name resolution")):
+        return T["err_net"]
+    if "2fa" in m or "verification code" in m or "security code" in m or "incorrect code" in m:
+        return T["err_code"]
+    if "401" in m or "-20101" in m or "unauthorized" in m or "srp" in m or "password" in m:
+        return T["err_login"]
+    return T["err_generic"].format(e=msg)
+
+
+def read_rconf():
+    cp = configparser.RawConfigParser(interpolation=None, strict=False)
+    cp.optionxform = str
+    try:
+        cp.read(RCONF)
+    except configparser.Error:
+        return {}
+    return {s: dict(cp[s]) for s in cp.sections()}
+
+
+def write_rconf(sections, path=RCONF):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    text = ""
+    for name, sec in sections.items():
+        text += f"[{name}]\n" + "".join(f"{k} = {v}\n" for k, v in sec.items() if v is not None) + "\n"
+    tmp = f"{path}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+# --- Anmeldung (Zustandsautomat von „rclone config“, nicht interaktiv) --------------
+def login_start(apple_id, password):
+    if not rclone_ok():
+        return {"kind": "error", "error": T["err_rclone"]}
+    r = rclone("obscure", "-", stdin=password + "\n", timeout=20)
+    if r.returncode != 0 or not r.stdout.strip():
+        return {"kind": "error", "error": T["err_generic"].format(e=err_text(r))}
+    # Frisch anfangen: alte Sitzung und Fotos-Eintrag weg (Passwort wird nie im Klartext gespeichert)
+    write_rconf({REMOTE: {"type": "iclouddrive", "service": "drive", "apple_id": apple_id.strip(),
+                          "password": r.stdout.strip()}})
+    conf = read_json(CONF, {})
+    conf["apple_id"] = apple_id.strip()
+    conf.pop("login", None)
+    write_json(CONF, conf)
+    log(f"Anmeldung gestartet ({apple_id.strip()})")
+    return login_step()
+
+
+def login_step(state=None, result=None):
+    """Ein Schritt: Ergebnis kind=done|code|phones|error."""
+    args = ["config", "update", REMOTE]
+    args += ["--continue", "--state", state, "--result", result] if state is not None else ["service", "drive"]
+    r = rclone(*args, "--non-interactive", timeout=180)
+    if r.returncode != 0:
+        e = err_text(r)
+        log("Anmeldung: " + e)
+        msg = friendly(e)
+        if state is not None and msg == T["err_generic"].format(e=e):  # beim Code: meist falscher Code
+            msg = T["err_code"]
+        return {"kind": "error", "error": msg, "raw": e}
+    try:
+        out = json.loads(r.stdout)
+    except ValueError:
+        out = {"State": "", "Option": None}
+    if out.get("Error"):
+        log("Anmeldung: " + out["Error"])
+        return {"kind": "error", "error": friendly(out["Error"]), "raw": out["Error"]}
+    st, opt = out.get("State") or "", out.get("Option")
+    if not st and not opt:
+        return {"kind": "done"}
+    opt = opt or {}
+    if opt.get("Name") == "config_2fa_phone":
+        return {"kind": "phones", "state": st,
+                "phones": [(e.get("Value"), e.get("Help")) for e in opt.get("Examples") or []]}
+    help_ = opt.get("Help") or ""
+    num = help_.split(" sent to ", 1)[1].strip() if " sent to " in help_ else ""
+    return {"kind": "code", "state": st, "sms": opt.get("Name") == "config_2fa_sms", "num": num}
+
+
+def finish_login():
+    """Nach dem Code: Verbindung prüfen (holt bei ADP die Freigabe), Fotos-Eintrag anlegen, Files einrichten."""
+    r = rclone("lsf", REMOTE + ":", "--max-depth", "1", timeout=600)
+    if r.returncode != 0:
+        e = err_text(r)
+        log("Erste Verbindung: " + e)
+        return False, friendly(e)
+    secs = read_rconf()
+    drive = secs.get(REMOTE, {})
+    photos = {k: drive[k] for k in ("type", "apple_id", "password", "trust_token", "cookies", "client_id")
+              if drive.get(k)}
+    photos["service"] = "photos"
+    secs[PHOTOS] = photos
+    write_rconf(secs)
+    conf = read_json(CONF, {})
+    conf["login"] = now_iso()
+    conf.setdefault("show_in_files", True)
+    write_json(CONF, conf)
+    write_json(STATE, {})
+    log("Angemeldet")
+    set_files(conf["show_in_files"], restart=True)
+    systemctl("enable", "--now", CHECK_TIMER)
+    return True, None
+
+
+def login_info():
+    conf = read_json(CONF, None)
+    if not conf or not conf.get("login"):
+        return None
+    try:
+        since = datetime.datetime.fromisoformat(conf["login"])
+    except ValueError:
+        since = datetime.datetime.now()
+    until = since + datetime.timedelta(days=VALID_DAYS)
+    st = read_json(STATE, {})
+    expired = st.get("auth") == "expired" or datetime.datetime.now() >= until
+    return {"apple_id": conf.get("apple_id", "?"), "until": until, "expired": expired,
+            "days_left": (until.date() - datetime.date.today()).days, "error": st.get("error")}
+
+
+def mark_expired(msg):
+    log("Neue Anmeldung nötig: " + (msg or ""))
+    first = read_json(STATE, {}).get("auth") != "expired"
+    update_state(auth="expired", error=friendly(msg))
+    if first:
+        notify(T["n_now"], T["n_body"], urgent=True)
+        update_state(notified=datetime.date.today().isoformat())
+
+
+def sign_out():
+    set_files(False)
+    systemctl("disable", "--now", CHECK_TIMER)
+    for kind in KINDS:
+        copy_cancel(kind)
+    for p in (RCONF, CONF, STATE):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    for d in (os.path.expanduser("~/.cache/rclone/vfs/" + REMOTE), os.path.expanduser("~/.cache/rclone/vfsMeta/" + REMOTE),
+              os.path.expanduser("~/.cache/rclone/iclouddrive-photos/" + PHOTOS)):
+        shutil.rmtree(d, ignore_errors=True)
+    log("Abgemeldet")
+
+
+# --- In Files anzeigen ---------------------------------------------------------
+def systemctl(*args):
+    if shutil.which("systemctl"):
+        subprocess.run(["systemctl", "--user", *args], capture_output=True, timeout=60)
+
+
+def set_files(on, restart=False):
+    conf = read_json(CONF, None)
+    if conf is not None:
+        conf["show_in_files"] = on
+        write_json(CONF, conf)
+    systemctl("daemon-reload")
+    if on:
+        os.makedirs(MOUNT, exist_ok=True)
+        systemctl("enable", MOUNT_UNIT)
+        systemctl("restart" if restart else "start", MOUNT_UNIT)
+    else:
+        systemctl("disable", "--now", MOUNT_UNIT)
+        subprocess.run(["fusermount3", "-uz", MOUNT], capture_output=True)
+        try:
+            os.rmdir(MOUNT)  # nur, wenn leer
+        except OSError:
+            pass
+    favorite(on)
+
+
+def mount_status():
+    """on | wait | off | err"""
+    conf = read_json(CONF, {})
+    if not conf.get("show_in_files", True):
+        return "off"
+    if os.path.ismount(MOUNT):
+        return "on"
+    st = read_json(STATE, {})
+    if st.get("auth") == "expired" or st.get("mount_error"):
+        return "err"
+    r = subprocess.run(["systemctl", "--user", "is-active", MOUNT_UNIT], capture_output=True, text=True) \
+        if shutil.which("systemctl") else None
+    return "wait" if r and r.stdout.strip() in ("active", "activating", "reloading") else "err"
+
+
+def run_mount():
+    """Vom Dienst rekindle-icloud-mount: hängt iCloud Drive ein, bis der Dienst gestoppt wird.
+    Exit 0 = nicht neu starten (aus, abgelaufen), sonst startet systemd nach 2 Minuten neu."""
+    conf = read_json(CONF, None)
+    if not conf or not conf.get("login") or not conf.get("show_in_files", True):
+        return 0
+    if read_json(STATE, {}).get("auth") == "expired":
+        log("Einhängen übersprungen: Anmeldung abgelaufen")
+        return 0
+    try:
+        os.makedirs(MOUNT, exist_ok=True)
+        busy = os.listdir(MOUNT)
+    except OSError as e:
+        if e.errno != errno.ENOTCONN:
+            raise
+        subprocess.run(["fusermount3", "-uz", MOUNT], capture_output=True)  # Rest eines abgestürzten rclone
+        busy = []
+    if busy and not os.path.ismount(MOUNT):
+        log(f"Einhängen nicht möglich, Ordner nicht leer: {MOUNT}")
+        update_state(mount_error=T["err_mount_dir"].format(path=short_path(MOUNT)))
+        return 0
+    update_state(mount_error=None)
+    cmd = [RCLONE, "--config", RCONF, "mount", REMOTE + ":", MOUNT,
+           "--vfs-cache-mode", "full", "--vfs-cache-max-size", "5G", "--vfs-cache-max-age", "336h",
+           "--dir-cache-time", "10m", "--volname", "iCloud Drive", "--log-level", "NOTICE",
+           # iCloud liefert für Ordner kein Änderungsdatum; rclone setzt dann 1.1.2000 ein. Mit 0 (1970) zeigt
+           # Files die Datumsspalte leer, wie der Finder „--“.
+           "--default-time", "1970-01-01T00:00:00Z"]
+    log("Einhängen: " + MOUNT)
+    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    signal.signal(signal.SIGTERM, lambda *_: p.terminate())
+    auth, last = False, ""
+    for line in p.stderr:
+        if not line.strip():
+            continue
+        log("mount: " + line.strip())
+        if is_auth_problem(line):
+            auth, last = True, line.strip()
+    rc = p.wait()
+    if auth:
+        mark_expired(last)
+        return 0
+    log(f"rclone mount beendet ({rc})")
+    return 0 if rc in (0, -signal.SIGTERM, 143) else 1
+
+
+def check():
+    """Timer: einmal am Tag an eine fällige Neuanmeldung erinnern."""
+    info = login_info()
+    if not info:
+        return 0
+    st = read_json(STATE, {})
+    today = datetime.date.today().isoformat()
+    if st.get("notified") == today:
+        return 0
+    if info["expired"]:
+        notify(T["n_now"], T["n_body"], urgent=True)
+    elif info["days_left"] <= WARN_DAYS:
+        notify(T["n_soon"].format(days=max(info["days_left"], 1)), T["n_body"])
+    else:
+        return 0
+    update_state(notified=today)
+    return 0
+
+
+# Favoriten in der Files-Seitenleiste: ~/.config/cutefish/filemanager.conf, [Sidebar] favorites
+# (QSettings-Format: Liste aus file://-Adressen, durch „, “ getrennt; Einträge mit , ; = in Anführungszeichen).
+def _split_list(value):
+    if value.strip() in ("", "@Invalid()"):
+        return []
+    items, cur, quoted, esc = [], "", False, False
+    for ch in value:
+        if esc:
+            cur += ch
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == '"':
+            quoted = not quoted
+        elif ch == "," and not quoted:
+            items.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    items.append(cur.strip())
+    return [i for i in items if i]
+
+
+def _join_list(items):
+    def q(s):
+        return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"' if any(c in s for c in ',;="') else s
+    return ", ".join(q(i) for i in items) if items else "@Invalid()"
+
+
+def _url(path):
+    return "file://" + urllib.parse.quote(path)
+
+
+def _default_favorites():
+    """Wie Files ohne eigene Liste: /Applications, Benutzerordner, Schreibtisch, Dokumente, Downloads, Musik,
+    Bilder, Videos – jeweils nur, wenn vorhanden."""
+    paths = ["/Applications", HOME] + [user_dir(n, f) for n, f in (
+        ("DESKTOP", "Desktop"), ("DOCUMENTS", "Documents"), ("DOWNLOAD", "Downloads"), ("MUSIC", "Music"),
+        ("PICTURES", "Pictures"), ("VIDEOS", "Videos"))]
+    out = []
+    for p in paths:
+        if os.path.isdir(p) and _url(p) not in out:
+            out.append(_url(p))
+    return out
+
+
+def favorite(add):
+    try:
+        with open(FM_CONF) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        lines = []
+    url = _url(MOUNT)
+    sec = next((i for i, ln in enumerate(lines) if ln.strip() == "[Sidebar]"), None)
+    key = None
+    if sec is not None:
+        for i in range(sec + 1, len(lines)):
+            if lines[i].startswith("["):
+                break
+            if lines[i].split("=", 1)[0].strip() == "favorites":
+                key = i
+                break
+    items = _split_list(lines[key].split("=", 1)[1]) if key is not None else None
+    if items is None:
+        if not add:
+            return
+        items = _default_favorites()
+    same = [i for i in items if urllib.parse.unquote(i) == urllib.parse.unquote(url)]
+    if add == bool(same):
+        return
+    items = items + [url] if add else [i for i in items if i not in same]
+    line = "favorites=" + _join_list(items)
+    if key is not None:
+        lines[key] = line
+    elif sec is not None:
+        lines.insert(sec + 1, line)
+    else:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines += ["[Sidebar]", line]
+    os.makedirs(os.path.dirname(FM_CONF), exist_ok=True)
+    tmp = FM_CONF + ".rekindle.tmp"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp, FM_CONF)
+
+
+# --- Auf diesen Mac kopieren ---------------------------------------------------
+def copy_state_path(kind):
+    return f"{STATE_DIR}/icloud-copy-{kind}.json"
+
+
+def copy_running(kind):
+    st = read_json(copy_state_path(kind), {})
+    pid = st.get("pid")
+    if not pid or st.get("phase") not in ("start", "size", "copy"):
+        return False
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return b"--copy-run" in f.read()
+    except OSError:
+        return False
+
+
+def copy_start(kind, dest):
+    if copy_running(kind):
+        return
+    conf = read_json(CONF, {})
+    conf["dest_" + kind] = dest
+    write_json(CONF, conf)
+    write_json(copy_state_path(kind), {"phase": "start", "dest": dest, "started": now_iso()})
+    subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--copy-run", kind, dest],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+
+
+def copy_cancel(kind):
+    if not copy_running(kind):
+        return
+    try:
+        os.killpg(read_json(copy_state_path(kind), {})["pid"], signal.SIGTERM)
+    except (OSError, KeyError):
+        pass
+
+
+def folder_size(path):
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(root, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def copy_run(kind, dest):
+    """Kopiert iCloud Drive (alles) bzw. iCloud Fotos (Album „All Photos“) nach dest. Nur Fehlendes wird
+    übertragen; ein zweiter Lauf setzt fort. Fortschritt in ~/.local/state/rekindle/icloud-copy-<kind>.json."""
+    path = copy_state_path(kind)
+    os.makedirs(STATE_DIR, exist_ok=True)
+    lockf = open(f"{STATE_DIR}/icloud-copy-{kind}.lock", "a")
+    try:
+        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 1
+    st = {"phase": "size", "dest": dest, "pid": os.getpid(), "started": now_iso()}
+    write_json(path, st)
+    os.makedirs(RUNTIME, exist_ok=True)
+    tmpconf = f"{RUNTIME}/copy-{kind}.conf"  # eigene Kopie: die Sitzung des Einhängens bleibt unberührt
+    state = {"proc": None, "cancel": False}
+
+    def on_term(*_):
+        state["cancel"] = True
+        if state["proc"]:
+            state["proc"].terminate()
+    signal.signal(signal.SIGTERM, on_term)
+
+    def fail(msg, raw=""):
+        if is_auth_problem(raw):
+            mark_expired(raw)
+        st.update(phase="cancelled" if state["cancel"] else "error", error=None if state["cancel"] else msg,
+                  finished=now_iso())
+        write_json(path, st)
+        if not state["cancel"]:
+            log(f"Kopieren ({kind}): {raw or msg}")
+            notify(T["n_copy_failed"], msg)
+        return 1
+
+    try:
+        secs = read_rconf()
+        if kind not in KINDS or not secs.get(REMOTE):
+            return fail(T["err_expired"])
+        write_rconf(secs, tmpconf)
+        if kind == "photos":
+            r = rclone("lsf", "--dirs-only", PHOTOS + ":PrimarySync", conf=tmpconf, timeout=1800)
+            if state["cancel"]:
+                return fail("")
+            if r.returncode != 0:
+                return fail(friendly(err_text(r)), err_text(r))
+            albums = [a.rstrip("/") for a in r.stdout.splitlines() if a.strip()]
+            album = next((a for a in ("All Photos", "Alle Fotos", "Library", "Mediathek") if a in albums), None)
+            if not album:
+                log("Fotos-Alben: " + ", ".join(albums))
+                return fail(T["err_library"])
+            src = f"{PHOTOS}:PrimarySync/{album}"
+        else:
+            src = REMOTE + ":"
+        r = rclone("size", src, "--json", conf=tmpconf, timeout=6 * 3600)
+        if state["cancel"]:
+            return fail("")
+        if r.returncode != 0:
+            return fail(friendly(err_text(r)), err_text(r))
+        info = json.loads(r.stdout or "{}")
+        total, count = int(info.get("bytes") or 0), int(info.get("count") or 0)
+        os.makedirs(dest, exist_ok=True)
+        have = folder_size(dest)
+        free = shutil.disk_usage(dest).free
+        need = max(0, total - have)
+        if need > free - 500 * 1000 * 1000:  # etwas Luft lassen
+            return fail(T["err_space"].format(need=human(need), free=human(free)))
+        st.update(phase="copy", total=total, count=count, base=have, done=0)
+        write_json(path, st)
+        cmd = [RCLONE, "--config", tmpconf, "copy", src, dest, "--use-json-log", "--stats", "2s",
+               "--stats-log-level", "NOTICE", "--log-level", "NOTICE", "--transfers", "4", "--checkers", "8",
+               "--retries", "5", "--low-level-retries", "10",
+               # Ordner ohne Datum in iCloud bekämen sonst den 1.1.2000; so tragen sie das Kopierdatum
+               "--no-update-dir-modtime"]
+        p = state["proc"] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        last_err, saved = "", 0.0
+        for line in p.stderr:
+            try:
+                j = json.loads(line)
+            except ValueError:
+                if line.strip():
+                    log(f"copy {kind}: {line.strip()}")
+                continue
+            s = j.get("stats")
+            if s:
+                st.update(done=int(s.get("bytes") or 0), errors=int(s.get("errors") or 0),
+                          transfers=int(s.get("transfers") or 0), checks=int(s.get("checks") or 0))
+                if time.monotonic() - saved > 1.5:
+                    write_json(path, st)
+                    saved = time.monotonic()
+            elif j.get("level") in ("error", "critical"):
+                last_err = (j.get("msg") or "").strip()
+                log(f"copy {kind}: {j.get('object', '')}: {last_err}")
+        rc = p.wait()
+        if state["cancel"]:
+            return fail("")
+        if rc != 0 and not st.get("transfers") and not st.get("checks"):
+            return fail(friendly(last_err), last_err)
+        st.update(phase="done", finished=now_iso(), error=None)
+        write_json(path, st)
+        notify(T["n_copied_" + kind], short_path(dest))
+        log(f"Kopieren ({kind}) fertig: {human(total)} nach {dest}, Fehler: {st.get('errors', 0)}")
+        return 0
+    except Exception as e:  # nie in „läuft“ hängen bleiben
+        return fail(T["err_generic"].format(e=e), str(e))
+    finally:
+        try:
+            os.remove(tmpconf)
+        except OSError:
+            pass
+
+
+def copy_view(kind):
+    """Was die App zu einer Kopie zeigt: (laufend, Anteil 0..1 oder None, Text, Fehler?)."""
+    st = read_json(copy_state_path(kind), {})
+    running = copy_running(kind)
+    phase = st.get("phase")
+    if running:
+        if phase == "copy":
+            total = st.get("total") or 0
+            done = min(total, (st.get("base") or 0) + (st.get("done") or 0)) if total else 0
+            files = (st.get("transfers") or 0) + (st.get("checks") or 0)
+            return True, (done / total if total else None), \
+                T["p_copy"].format(done=human(done), total=human(total), files=f"{files} / {st.get('count', 0)}"), False
+        return True, None, T["p_size"] if phase == "size" else T["p_start"], False
+    if phase in ("start", "size", "copy"):  # Prozess weg ohne Abschluss (z. B. abgemeldet, Neustart)
+        return False, None, T["p_cancel"], False
+    if phase == "done":
+        if st.get("errors"):
+            return False, 1.0, T["p_done_err"].format(n=st["errors"]), True
+        return False, 1.0, T["p_done"].format(total=human(st.get("total")), path=short_path(st.get("dest", ""))), False
+    if phase == "cancelled":
+        return False, None, T["p_cancel"], False
+    if phase == "error":
+        return False, None, st.get("error") or "?", True
+    return False, None, "", False
+
+
+# --- Oberfläche ---------------------------------------------------------------
+CSS = b"""
+window.rekindle { background: #FAF8F5; color: #1C1917; }
+window.rekindle.dark { background: #1C1917; color: #F5F5F4; }
+.hero { font-size: 24pt; font-weight: 700; }
+.subtitle { font-size: 12pt; opacity: 0.72; }
+.note { font-size: 10pt; opacity: 0.6; }
+.section { font-weight: 700; font-size: 12pt; margin-top: 6px; }
+.card { padding: 14px 16px; border-radius: 14px; background: alpha(currentColor, 0.05); }
+.card-title { font-weight: 700; font-size: 12pt; }
+.value { font-size: 12pt; }
+.beta { font-size: 10pt; padding: 8px 12px; border-radius: 10px; background: alpha(#EA580C, 0.10); }
+entry.code { font-size: 18pt; letter-spacing: 6px; }
+button.primary { background: #EA580C; color: white; font-weight: 700; padding: 8px 22px; border-radius: 10px; }
+button.primary:disabled { opacity: 0.5; }
+progressbar > trough > progress { background: #EA580C; border-color: #EA580C; }
+.status-ok { color: #16A34A; }
+.status-err { color: #DC2626; }
+"""
+
+
+def gui():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+
+    def label(text, *classes, wrap=True, xalign=0.0):
+        w = Gtk.Label(label=text, xalign=xalign, wrap=wrap)
+        w.set_wrap_mode(2)
+        for c in classes:
+            w.add_css_class(c)
+        return w
+
+    def bg(work, done):
+        """work() im Hintergrund, done(Ergebnis) danach im GTK-Thread."""
+        def run():
+            res = work()
+            GLib.idle_add(lambda: done(res) and False)
+        threading.Thread(target=run, daemon=True).start()
+
+    def set_msg(lbl, text, err=False):
+        lbl.set_label(text or "")
+        (lbl.add_css_class if err else lbl.remove_css_class)("status-err")
+
+    def open_path(path):
+        Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(path).get_uri(), None)
+
+    class Window(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title=T["title"])
+            self.add_css_class("rekindle")
+            if Gtk.Settings.get_default().get_property("gtk-application-prefer-dark-theme"):
+                self.add_css_class("dark")
+            self.set_default_size(720, 880)
+            self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+            self.set_child(Gtk.ScrolledWindow(child=self.stack, hscrollbar_policy=Gtk.PolicyType.NEVER))
+            self.busy = False
+            self.step = None
+            self.stack.add_named(self.build_login(), "login")
+            self.stack.add_named(self.build_code(), "code")
+            self.stack.add_named(self.build_status(), "status")
+            self.show_page("status" if login_info() else "login")
+            GLib.timeout_add_seconds(2, self.tick)
+
+        def page(self, title, sub=None):
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_start=40, margin_end=40,
+                          margin_top=32, margin_bottom=24)
+            head = Gtk.Box(spacing=16)
+            if os.path.exists(ICON):
+                head.append(Gtk.Image(file=ICON, pixel_size=56, valign=Gtk.Align.START))
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+            txt.append(label(title, "hero"))
+            sub_lbl = label(sub or "", "subtitle")
+            sub_lbl.set_visible(bool(sub))
+            txt.append(sub_lbl)
+            head.append(txt)
+            box.append(head)
+            box.sub_label = sub_lbl
+            return box
+
+        def show_page(self, name):
+            if name == "login":
+                conf = read_json(CONF, {})
+                if conf.get("apple_id") and not self.apple_id.get_text():
+                    self.apple_id.set_text(conf["apple_id"])
+                self.cancel_btn.set_visible(bool(login_info()))
+                self.validate()
+            elif name == "status":
+                self.refresh_status()
+            self.stack.set_visible_child_name(name)
+
+        def tick(self):
+            if self.stack.get_visible_child_name() == "status":
+                self.refresh_status()
+            return True
+
+        # --- Anmelden ------------------------------------------------------------
+        def build_login(self):
+            box = self.page(T["title"], T["intro"])
+            box.append(label(T["beta"], "beta"))
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            card.add_css_class("card")
+            card.append(label(T["before"], "card-title"))
+            card.append(label("1. " + T["before1"]))
+            card.append(label("2. " + T["before2"]))
+            web = Gtk.Button(label=T["open_web"], halign=Gtk.Align.START, margin_top=4)
+            web.connect("clicked", lambda *_: Gio.AppInfo.launch_default_for_uri("https://www.icloud.com", None))
+            card.append(web)
+            box.append(card)
+            self.apple_id = Gtk.Entry(placeholder_text=T["apple_id"], margin_top=8)
+            self.apple_id.set_input_purpose(Gtk.InputPurpose.EMAIL)
+            self.password = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text=T["password"])
+            for e in (self.apple_id, self.password):
+                e.connect("changed", lambda *_: self.validate())
+                box.append(e)
+            self.password.connect("activate", lambda *_: self.signin_btn.get_sensitive() and self.on_signin())
+            box.append(label(T["pw_note"], "note"))
+            self.login_msg = label("", "note")
+            box.append(self.login_msg)
+            bar = Gtk.Box(spacing=10, halign=Gtk.Align.END)
+            self.cancel_btn = Gtk.Button(label=T["cancel"])
+            self.cancel_btn.connect("clicked", lambda *_: self.show_page("status"))
+            bar.append(self.cancel_btn)
+            self.login_spin = Gtk.Spinner()
+            bar.append(self.login_spin)
+            self.signin_btn = Gtk.Button(label=T["signin"], sensitive=False)
+            self.signin_btn.add_css_class("primary")
+            self.signin_btn.connect("clicked", lambda *_: self.on_signin())
+            bar.append(self.signin_btn)
+            box.append(bar)
+            return box
+
+        def validate(self):
+            self.signin_btn.set_sensitive(not self.busy and bool(self.apple_id.get_text().strip())
+                                          and bool(self.password.get_text()))
+
+        def on_signin(self):
+            self.busy = True
+            self.validate()
+            self.login_spin.start()
+            set_msg(self.login_msg, T["signing_in"])
+            aid, pw = self.apple_id.get_text().strip(), self.password.get_text()
+            bg(lambda: login_start(aid, pw), self.on_step)
+
+        def on_step(self, res):
+            """Ergebnis eines Anmeldeschritts anzeigen (von Anmelden, Code, SMS, Telefonwahl)."""
+            self.busy = False
+            self.login_spin.stop()
+            self.code_spin.stop()
+            kind = res["kind"]
+            if kind == "error":
+                on_code = self.stack.get_visible_child_name() == "code"
+                set_msg(self.code_msg if on_code else self.login_msg, res["error"], True)
+                self.validate()
+                self.validate_code()
+                return
+            if kind == "done":
+                self.password.set_text("")
+                self.code.set_text("")
+                self.show_connecting()
+                return
+            self.step = res
+            self.code.set_text("")
+            set_msg(self.code_msg, "")
+            phones = kind == "phones"
+            self.code_box.set_visible(not phones)
+            self.phone_box.set_visible(phones)
+            if phones:
+                self.code_page.sub_label.set_label(T["phones"])
+                while (c := self.phone_box.get_first_child()):
+                    self.phone_box.remove(c)
+                for value, text in res["phones"]:
+                    b = Gtk.Button(label=text or value, halign=Gtk.Align.START)
+                    b.connect("clicked", lambda _b, v=value: self.send_step(v))
+                    self.phone_box.append(b)
+            else:
+                self.code_page.sub_label.set_label(T["code_sms_sub"].format(num=res["num"]) if res.get("sms") and
+                                                   res.get("num") else T["code_sub"])
+                self.sms_btn.set_visible(not res.get("sms"))
+            self.show_page("code")
+            self.code.grab_focus()
+            self.validate_code()
+
+        # --- Code ----------------------------------------------------------------
+        def build_code(self):
+            box = self.code_page = self.page(T["code_title"], T["code_sub"])
+            self.code_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            self.code_box.append(label(T["code"], "note"))
+            self.code = Gtk.Entry(max_length=8, width_chars=10, halign=Gtk.Align.START)
+            self.code.add_css_class("code")
+            self.code.set_input_purpose(Gtk.InputPurpose.DIGITS)
+            self.code.connect("changed", lambda *_: self.validate_code())
+            self.code.connect("activate", lambda *_: self.verify_btn.get_sensitive() and self.send_step(None))
+            self.code_box.append(self.code)
+            self.sms_btn = Gtk.Button(label=T["send_sms"], halign=Gtk.Align.START)
+            self.sms_btn.connect("clicked", lambda *_: self.send_step("sms"))
+            self.code_box.append(self.sms_btn)
+            box.append(self.code_box)
+            self.phone_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, visible=False)
+            box.append(self.phone_box)
+            self.code_msg = label("", "note")
+            box.append(self.code_msg)
+            bar = Gtk.Box(spacing=10, halign=Gtk.Align.END)
+            back = Gtk.Button(label=T["cancel"])
+            back.connect("clicked", lambda *_: self.show_page("status" if login_info() else "login"))
+            bar.append(back)
+            self.code_spin = Gtk.Spinner()
+            bar.append(self.code_spin)
+            self.verify_btn = Gtk.Button(label=T["verify"], sensitive=False)
+            self.verify_btn.add_css_class("primary")
+            self.verify_btn.connect("clicked", lambda *_: self.send_step(None))
+            bar.append(self.verify_btn)
+            box.append(bar)
+            return box
+
+        def validate_code(self):
+            digits = "".join(c for c in self.code.get_text() if c.isdigit())
+            self.verify_btn.set_sensitive(not self.busy and len(digits) >= 6 and bool(self.code_box.get_visible()))
+
+        def send_step(self, value):
+            """value None = eingegebener Code, sonst 'sms' oder die gewählte Telefonnummer."""
+            if not self.step:
+                return
+            result = value if value is not None else "".join(c for c in self.code.get_text() if c.isdigit())
+            self.busy = True
+            self.validate_code()
+            self.code_spin.start()
+            set_msg(self.code_msg, T["verifying"] if value is None else "")
+            state = self.step["state"]
+            bg(lambda: login_step(state, result), self.on_step)
+
+        def show_connecting(self):
+            self.busy = True
+            self.code_spin.start()
+            set_msg(self.code_msg, T["connecting"])
+            self.code_box.set_visible(False)
+            self.phone_box.set_visible(False)
+            self.show_page("code")
+
+            def done(res):
+                ok, err = res
+                self.busy = False
+                self.code_spin.stop()
+                if ok:
+                    self.step = None
+                    self.show_page("status")
+                else:
+                    set_msg(self.login_msg, err, True)
+                    self.show_page("login")
+            bg(finish_login, done)
+
+        # --- Status --------------------------------------------------------------
+        def build_status(self):
+            box = self.status_page = self.page(T["title"], " ")
+            grid = Gtk.Grid(column_spacing=24, row_spacing=10)
+            grid.add_css_class("card")
+            grid.attach(label(T["valid"], "note"), 0, 0, 1, 1)
+            self.valid_lbl = label("", "value")
+            self.valid_lbl.set_hexpand(True)
+            grid.attach(self.valid_lbl, 1, 0, 1, 1)
+            box.append(grid)
+            self.status_msg = label("", "note")
+            box.append(self.status_msg)
+            # In Files anzeigen
+            row = Gtk.Box(spacing=12)
+            row.add_css_class("card")
+            txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
+            txt.append(label(T["files"], "card-title"))
+            txt.append(label(T["files_note"], "note"))
+            self.files_state = label("", "note")
+            txt.append(self.files_state)
+            row.append(txt)
+            self.files_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+            self.files_switch.connect("state-set", self.on_files)
+            row.append(self.files_switch)
+            box.append(row)
+            # Kopieren
+            box.append(label(T["copy_title"], "section"))
+            box.append(label(T["copy_note"], "note"))
+            self.cards = {kind: self.build_copy_card(kind) for kind in KINDS}
+            for kind in KINDS:
+                box.append(self.cards[kind]["box"])
+            box.append(Gtk.Box(vexpand=True))
+            bar = Gtk.Box(spacing=10, margin_top=8)
+            self.open_btn = Gtk.Button(label=T["open_files"])
+            self.open_btn.add_css_class("primary")
+            self.open_btn.connect("clicked", lambda *_: open_path(MOUNT))
+            bar.append(self.open_btn)
+            bar.append(Gtk.Box(hexpand=True))
+            again = Gtk.Button(label=T["relogin"])
+            again.connect("clicked", lambda *_: self.show_page("login"))
+            out = Gtk.Button(label=T["signout"], tooltip_text=T["signout_note"])
+            out.connect("clicked", self.on_signout)
+            bar.append(again)
+            bar.append(out)
+            box.append(bar)
+            return box
+
+        def build_copy_card(self, kind):
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            box.add_css_class("card")
+            head = Gtk.Box(spacing=10)
+            head.append(Gtk.Image(icon_name="folder-pictures", pixel_size=32) if kind == "photos" or
+                        not os.path.exists(ICON) else Gtk.Image(file=ICON, pixel_size=32))
+            head.append(label(T[kind], "card-title"))
+            head.get_last_child().set_hexpand(True)
+            btn = Gtk.Button(label=T["copy"])
+            btn.connect("clicked", lambda *_: self.on_copy(kind))
+            head.append(btn)
+            box.append(head)
+            dest_row = Gtk.Box(spacing=8)
+            dest = label("", "note")
+            dest.set_hexpand(True)
+            dest_row.append(dest)
+            change = Gtk.Button(label=T["change"])
+            change.add_css_class("flat")
+            change.connect("clicked", lambda *_: self.on_change_dest(kind))
+            dest_row.append(change)
+            box.append(dest_row)
+            bar = Gtk.ProgressBar(visible=False)
+            box.append(bar)
+            info_row = Gtk.Box(spacing=8)
+            info = label("", "note")
+            info.set_hexpand(True)
+            info_row.append(info)
+            show = Gtk.Button(label=T["show"], visible=False)
+            show.add_css_class("flat")
+            show.connect("clicked", lambda *_: open_path(self.dest(kind)))
+            info_row.append(show)
+            box.append(info_row)
+            return {"box": box, "btn": btn, "dest": dest, "change": change, "bar": bar, "info": info, "show": show}
+
+        def dest(self, kind):
+            return read_json(CONF, {}).get("dest_" + kind) or default_dest(kind)
+
+        def refresh_status(self):
+            info = login_info()
+            if not info:
+                return
+            self.status_page.sub_label.set_label(T["signed_in"].format(id=info["apple_id"]))
+            self.valid_lbl.set_label(T["expired"] if info["expired"] else date_text(info["until"]))
+            (self.valid_lbl.add_css_class if info["expired"] else self.valid_lbl.remove_css_class)("status-err")
+            st = read_json(STATE, {})
+            msg = (st.get("error") if info["expired"] else None) or st.get("mount_error")
+            set_msg(self.status_msg, msg, True)
+            self.status_msg.set_visible(bool(msg))
+            conf = read_json(CONF, {})
+            self.files_switch.handler_block_by_func(self.on_files)
+            self.files_switch.set_active(conf.get("show_in_files", True))
+            self.files_switch.handler_unblock_by_func(self.on_files)
+            ms = mount_status()
+            self.files_state.set_label(T["st_" + ms])
+            for c in ("status-ok", "status-err"):
+                self.files_state.remove_css_class(c)
+            if ms in ("on", "err"):
+                self.files_state.add_css_class("status-ok" if ms == "on" else "status-err")
+            self.open_btn.set_sensitive(ms == "on")
+            for kind, c in self.cards.items():
+                running, frac, text, err = copy_view(kind)
+                c["dest"].set_label(T["to"].format(path=short_path(self.dest(kind))))
+                c["change"].set_sensitive(not running)
+                c["btn"].set_label(T["stop"] if running else (T["again"] if frac == 1.0 else T["copy"]))
+                c["btn"].set_sensitive(running or not info["expired"])
+                (c["btn"].remove_css_class if running else c["btn"].add_css_class)("primary")
+                c["bar"].set_visible(running or frac is not None)
+                if frac is None:
+                    c["bar"].pulse() if running else None
+                else:
+                    c["bar"].set_fraction(frac)
+                set_msg(c["info"], text, err)
+                c["show"].set_visible(not running and frac is not None)
+
+        def on_files(self, sw, state):
+            bg(lambda: set_files(state), lambda *_: self.refresh_status())
+            return False
+
+        def on_copy(self, kind):
+            if copy_running(kind):
+                copy_cancel(kind)
+            else:
+                copy_start(kind, self.dest(kind))
+            GLib.timeout_add(500, lambda: self.refresh_status() and False)
+            self.refresh_status()
+
+        def on_change_dest(self, kind):
+            dlg = Gtk.FileDialog(title=T["choose_title"], modal=True)
+            parent = os.path.dirname(self.dest(kind))
+            if os.path.isdir(parent):
+                dlg.set_initial_folder(Gio.File.new_for_path(parent))
+
+            def done(d, res):
+                try:
+                    f = d.select_folder_finish(res)
+                except GLib.Error:
+                    return
+                if f and f.get_path():
+                    conf = read_json(CONF, {})
+                    conf["dest_" + kind] = f.get_path()
+                    write_json(CONF, conf)
+                    self.refresh_status()
+            dlg.select_folder(self, None, done)
+
+        def on_signout(self, *_):
+            bg(sign_out, lambda *_: (self.apple_id.set_text(""), self.show_page("login")))
+
+    app = Gtk.Application(application_id="org.rekindle.ICloud")
+
+    def activate(a):
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        win = a.get_active_window() or Window(a)
+        if os.environ.get("REKINDLE_ICLOUD_PAGE"):  # zum Testen: login|code|status
+            win.show_page(os.environ["REKINDLE_ICLOUD_PAGE"])
+        win.present()
+
+    app.connect("activate", activate)
+    return app.run([sys.argv[0]])
+
+
+def main():
+    args = sys.argv[1:]
+    if "--mount" in args:
+        return run_mount()
+    if "--check" in args:
+        return check()
+    if "--copy-run" in args:
+        i = args.index("--copy-run")
+        return copy_run(args[i + 1], args[i + 2])
+    if "--status" in args:
+        info = login_info()
+        print(json.dumps({"login": info and dict(info, until=info["until"].isoformat()), "files": mount_status(),
+                          "copy": {k: read_json(copy_state_path(k), {}) for k in KINDS}}, indent=1))
+        return 0
+    if "--copy" in args:  # rekindle-icloud --copy drive|photos [ZIEL]: Kopieren von der Kommandozeile starten
+        i = args.index("--copy")
+        kind = args[i + 1]
+        copy_start(kind, args[i + 2] if len(args) > i + 2 else default_dest(kind))
+        return 0
+    if "--sign-out" in args:
+        sign_out()
+        return 0
+    return gui()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

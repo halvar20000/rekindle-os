@@ -1,0 +1,6 @@
+files/rekindle-icloud usr/bin/
+files/rekindle-icloud.desktop usr/share/applications/
+files/rekindle-icloud.svg usr/share/rekindle/icloud/
+files/systemd/rekindle-icloud-mount.service usr/lib/systemd/user/
+files/systemd/rekindle-icloud-check.service usr/lib/systemd/user/
+files/systemd/rekindle-icloud-check.timer usr/lib/systemd/user/

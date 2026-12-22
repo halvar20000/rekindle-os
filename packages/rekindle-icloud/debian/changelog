@@ -1,0 +1,17 @@
+rekindle-icloud (0.2) unstable; urgency=medium
+
+  * Ordner in iCloud Drive zeigen in Files kein Datum mehr statt 01/01/2000
+    (iCloud liefert für Ordner keins; rclone mount --default-time 1970).
+  * Kopierte Ordner bekommen das Kopierdatum statt 1.1.2000
+    (rclone copy --no-update-dir-modtime).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 15 Dec 2026 15:50:00 +0100
+
+rekindle-icloud (0.1) unstable; urgency=medium
+
+  * Erste Fassung (Beta): Anmeldung mit Apple-ID und Code (auch per SMS),
+    iCloud Drive in der Files-Seitenleiste, iCloud Drive und iCloud Fotos mit
+    einem Klick auf den Mac kopieren (setzt fort, prüft den Platz), Erinnerung
+    vor Ablauf der 30-Tage-Anmeldung.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 15 Dec 2026 12:30:00 +0100
