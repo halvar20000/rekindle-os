@@ -1,0 +1,8 @@
+
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "Backlight"
+msgstr "Beleuchtung"
+
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "Keyboard brightness"
+msgstr "Tastaturbeleuchtung"
