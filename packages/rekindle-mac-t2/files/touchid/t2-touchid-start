@@ -3,7 +3,10 @@
 # /etc/kait2en/t2-touchid.conf kein Benutzer (BIND_USER=none), werden die in
 # macOS angelegten Finger dem ersten normalen Konto (UID >= 1000) zugeordnet.
 set -e
-. /etc/kait2en/t2-touchid.conf
+# Vorgaben aus dem Paket, danach eigene Einstellungen (beide dürfen fehlen)
+for conf in /usr/share/kait2en/t2-touchid.conf /etc/kait2en/t2-touchid.conf; do
+    if [ -r "$conf" ]; then . "$conf"; fi
+done
 user=${T2_TOUCHID_BIND_USER:-none}
 if [ "$user" = none ]; then
     user=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 { print $1; exit }')

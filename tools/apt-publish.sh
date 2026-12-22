@@ -13,11 +13,11 @@ mkdir -p "$OUT"
 RR="reprepro --silent -b $REPO/apt --outdir $OUT --dbdir $DB"
 # Frisch aufbauen: alter Stand raus, alle Pakete rein (je Paket gewinnt die höchste Version)
 rm -rf "$OUT/dists" "$OUT/pool"
-# APT_EXCLUDE=<datei>: Zeilen „paket version“, die NICHT ins Archiv sollen (build-iso.sh: schon im
-# Live-System installierte Pakete). Debug-Pakete (*-dbgsym) kommen nie ins Archiv.
+# APT_EXCLUDE=<datei>: Paketnamen (einer je Zeile), die in keiner Version ins Archiv sollen (build-iso.sh:
+# schon im Live-System installierte Pakete). Debug-Pakete (*-dbgsym) kommen nie ins Archiv.
 EXCL=${APT_EXCLUDE:-/dev/null}
 find "$REPO/testing/pkg" -name '*.deb' ! -name '*-dbgsym_*' | sort | while read -r deb; do
-    if [ "$EXCL" != /dev/null ] && grep -qxF "$(dpkg-deb -f "$deb" Package) $(dpkg-deb -f "$deb" Version)" "$EXCL"; then
+    if [ "$EXCL" != /dev/null ] && grep -qxF "$(dpkg-deb -f "$deb" Package)" "$EXCL"; then
         continue
     fi
     # Fremdpakete ohne Section/Priority (z. B. open-quickshare) bekommen Standardwerte

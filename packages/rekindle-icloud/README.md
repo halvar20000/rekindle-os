@@ -45,4 +45,4 @@ Seite zum Testen: `REKINDLE_ICLOUD_PAGE=login|code|status`. Zum Testen ohne Appl
 Grenzen (Stand Dezember 2026): rclone stuft das Backend als experimentell ein; Apple hat 2026 die Anmeldung
 mehrmals geändert (z. B. Push-Code seit iOS 26.4). Konten nur mit Passkey/Sicherheitsschlüssel gehen nicht,
 App-spezifische Passwörter auch nicht. Bricht etwas, zuerst ein neueres rclone versuchen (siehe
-`packages/rclone/README.md`). Noch nicht im ISO (`tools/build-iso.sh`), bis es auf echter Hardware getestet ist.
+`packages/rclone/README.md`). Ab Rekindle OS 0.2 im ISO (Beta).

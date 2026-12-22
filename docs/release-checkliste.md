@@ -1,40 +1,62 @@
 # Checkliste: Release veröffentlichen
 
-Gilt für jede Version, zuerst für **0.1 (erste öffentliche Beta)**. Ausführen auf dem Rechner mit dem
-Projektordner, in dem `testing/pkg/` (alle gebauten Pakete) und `../os-private/apt-signing` liegen.
+Gilt für jede Version, aktuell für **0.2**. Ausführen auf dem Rechner mit dem Projektordner, in dem
+`testing/pkg/` (alle gebauten Pakete), `testing/iso/` (Cutefish-Grund-ISO) und `../os-private/apt-signing` liegen.
 
 ## 1. Vorher prüfen
 
-- [ ] Alle gewünschten PRs sind gemergt, `git pull` im Projektordner.
-- [ ] Version stimmt: `VERSION_ID` in `packages/rekindle-release/os-release` (für 0.1 schon gesetzt).
-      Für eine neue Version dort und in `debian/changelog` erhöhen, Paket neu bauen.
+- [ ] Alle gewünschten PRs sind gemergt, `git checkout main && git pull` im Projektordner.
+- [ ] Version stimmt: `VERSION_ID` in `packages/rekindle-release/os-release`. Für eine neue Version dort (drei Stellen),
+      in `packages/rekindle-release/debian/changelog` und in `apt/conf/distributions` erhöhen.
 - [ ] Release-Notizen auf Englisch liegen unter `docs/release-notes/<version>.md`.
-- [ ] Die neuesten Pakete liegen in `testing/pkg/` (nach jedem gemergten PR neu gebaut).
+- [ ] Neue Pakete stehen in `tools/build-iso.sh` (`PKGS`) bzw. werden von `rekindle-hwsetup` nachinstalliert.
 
-## 2. Paketarchiv und ISO bauen
+## 2. Pakete, Archiv und ISO bauen
 
 ```bash
-cd <projektordner>
-tools/apt-publish.sh                                    # Archiv neu aufbauen und signieren
-sudo tools/build-iso.sh testing/iso/cutefish-*.iso ~/rekindle-iso ~/rekindle-os-0.1-amd64.iso   # nicht /tmp (nodev)
+cd ~/rekindle-os
+sudo apt install -y git curl devscripts debhelper dpkg-dev equivs build-essential xz-utils xorriso squashfs-tools reprepro gnupg mtools gh
+tools/build-packages.sh --check      # zeigt, welche Pakete fehlen oder zu alt sind
+tools/build-packages.sh              # baut genau diese nach testing/pkg/neu-<version>
 ```
+
+Erst wenn „Alle Pakete … sind da“ erscheint (dauert, die drei Cutefish-Pakete sind die größten Brocken):
+
+```bash
+cd ~/rekindle-os
+V=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' packages/rekindle-release/os-release)
+tools/apt-publish.sh > /dev/null &&
+sudo tools/build-iso.sh testing/iso/cutefish-*.iso ~/rekindle-iso-build ~/rekindle-os-$V-amd64.iso 2>&1 | tee ~/iso-bau.log   # nicht /tmp (nodev)
+tools/release.sh --check ~/rekindle-os-$V-amd64.iso    # Größe (< 2 GiB), Name, Baudatum, Notizen
+```
+
+In `testing/iso/` darf nur ein Cutefish-ISO liegen. Das Log zeigt entfernte Firmware als Zeilen mit „Removing“.
 
 ## 3. ISO testen (vor dem Hochladen)
 
 - [ ] ISO mit balenaEtcher auf einen USB-Stick schreiben.
-- [ ] Auf mindestens einem Mac live starten (⌥ halten, „EFI Boot“): Startmenü zeigt „Rekindle OS 0.1“,
-      WLAN, Ton, Tastatur, Trackpad gehen.
+- [ ] Live starten (⌥ halten, „EFI Boot“): Startmenü zeigt „Rekindle OS <version>“, WLAN, Ton, Tastatur, Trackpad gehen.
 - [ ] Einmal installieren (z. B. auf dem MacBook Pro 11,2 oder einer zweiten Platte):
       Installer läuft durch, nach dem Neustart richtet `rekindle-hwsetup` die Hardware ein,
       Willkommensfenster erscheint.
 - [ ] Bei T1-Macs: `EFI/APPLE` ist nach der Installation noch da.
 
+Zusätzlich für 0.2:
+
+- [ ] Apps „Handy“ und „iCloud-Zugang“ sind da und starten.
+- [ ] iCloud-Zugang: einmal einen kleinen Ordner und ein paar Fotos kopieren (bisher nie mit echten Daten getestet).
+      Klappt das nicht: `rekindle-icloud` in `tools/build-iso.sh` aus `PKGS` nehmen, Abschnitt in den Notizen streichen.
+- [ ] T2-Mac, frisch installiert: nach der Einrichtung und einem Neustart zeigt
+      `systemctl is-active kait2en-t2-touchid` „active“, und `sudo -k; sudo true` nimmt den Finger.
+
 ## 4. Veröffentlichen
 
 ```bash
-tools/release.sh --check ~/rekindle-os-0.1-amd64.iso    # prüft Größe (< 2 GiB), Name, Notizen
-tools/release.sh ~/rekindle-os-0.1-amd64.iso            # GitHub-Release als Entwurf
-# mit SourceForge-Spiegel:  SF_USER=<sourceforge-name> tools/release.sh ~/rekindle-os-0.1-amd64.iso
+cd ~/rekindle-os
+V=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' packages/rekindle-release/os-release)
+gh auth login                                          # nur beim ersten Mal
+tools/release.sh ~/rekindle-os-$V-amd64.iso            # GitHub-Release als Entwurf
+# mit SourceForge-Spiegel:  SF_USER=<sourceforge-name> tools/release.sh ~/rekindle-os-$V-amd64.iso
 ```
 
 Dann auf GitHub unter *Releases* den Entwurf öffnen, ansehen, **„Set as the latest release“** anhaken
@@ -43,8 +65,7 @@ Dann auf GitHub unter *Releases* den Entwurf öffnen, ansehen, **„Set as the l
 ## 5. Danach
 
 - [ ] rekindleos.org/download.html zeigt Dateiname, Größe und Prüfsumme an.
-- [ ] Roadmap: Zeile „Public ISO on GitHub Releases and a mirror“ auf Done.
-- [ ] README: Satz „es gibt noch kein öffentliches ISO“ entfernen.
+- [ ] Roadmap und README nennen die neue Version.
 
 ## Einmalig: SourceForge einrichten
 
