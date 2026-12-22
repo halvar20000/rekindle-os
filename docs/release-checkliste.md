@@ -48,6 +48,9 @@ Zusätzlich für 0.2:
       vom 22.12. liefen.
 - [ ] T2-Mac: Touch Bar geht nach einem Neustart (`systemctl is-active tiny-dfr`). Am 22.12. blieb sie auf dem
       16,2 mit Kernel 7.3.10-1-t2 dunkel (`appletbdrm … error -110`); ISO erst bauen, wenn das geklärt ist.
+- [ ] Vor dem ISO-Bau: cutefish-settings +rekindle4 auf einem Mac installieren und testen. Einstellungen › Tastatur ›
+      Beleuchtung: Der Regler ändert die Helligkeit (0 % = aus), auch auf einem Intel-Mac ohne T2; die
+      Helligkeitstasten gehen weiter, und die übrigen Einstellungsseiten öffnen sich.
 - [ ] Apps „Handy“ und „iCloud-Zugang“ sind da und starten.
 - [ ] iCloud-Zugang: einmal einen kleinen Ordner und ein paar Fotos kopieren (bisher nie mit echten Daten getestet).
       Klappt das nicht: `rekindle-icloud` in `tools/build-iso.sh` aus `PKGS` nehmen, Abschnitt in den Notizen streichen.
