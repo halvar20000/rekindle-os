@@ -18,3 +18,8 @@ files/icons/rekindle-whatsapp.svg usr/share/rekindle-desktop/icons/
 files/xdg/mimeapps.list etc/xdg/
 files/icons/rekindle-systeminfo.svg usr/share/rekindle-desktop/icons/
 files/skel/.config/chromium/Default/Preferences etc/skel/.config/chromium/Default/
+files/craft-titlebar.env usr/share/rekindle-desktop/
+files/steam-skin usr/lib/rekindle/
+files/autostart/rekindle-steam-skin.desktop etc/xdg/autostart/
+files/app-titlebars usr/lib/rekindle/
+files/autostart/rekindle-app-titlebars.desktop etc/xdg/autostart/

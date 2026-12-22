@@ -8,6 +8,14 @@ if [ "$1" = configure ]; then
     if ! grep -q '^PACKET_BLE_ADVERT=' /etc/environment; then
         printf '%s\nPACKET_BLE_ADVERT=header\n' "$MARK" >> /etc/environment
     fi
+    # Craft-Apps: System-Titelleiste (Mac-Knöpfe). Block wird bei jedem Update erneuert;
+    # Flatpaks erben die Variablen beim Start (flatpak run reicht sie durch).
+    sed -i '/^# >>> rekindle-desktop: Craft-Titelleiste/,/^# <<< rekindle-desktop: Craft-Titelleiste/d' /etc/environment
+    {
+        echo '# >>> rekindle-desktop: Craft-Titelleiste'
+        grep -E '^[A-Z_]+=' /usr/share/rekindle-desktop/craft-titlebar.env
+        echo '# <<< rekindle-desktop: Craft-Titelleiste'
+    } >> /etc/environment
 fi
 #DEBHELPER#
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
