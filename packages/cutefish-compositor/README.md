@@ -47,6 +47,20 @@ Neu: `src/shell/screenshot/capture_thumbnail.{h,cpp}`; angebunden in `screen_cap
   legt dafür einen Alias an, siehe `packages/cutefish-filemanager`.
 - Programme, die „ask“ nicht annehmen, bekommen wie bisher ihre bevorzugte Aktion (meist Kopieren).
 
+**Fenster andocken wie am Mac** (`rekindle-window-tiling.patch`, ab `+rekindle10`):
+
+Cutefish kann schon: Fenster an die linke/rechte Kante ziehen = halber Bildschirm; an die obere Kante ziehen und
+kurz warten = maximieren; ⌃⌘← / ⌃⌘→ / ⌃⌘↑. Rekindle ergänzt:
+
+- Fenster in eine Ecke ziehen (Seitenkante nahe oben/unten, oder obere Kante nahe links/rechts) = Viertel,
+  mit derselben blauen Vorschau. Ein angedocktes Fenster wieder wegziehen gibt ihm seine alte Größe zurück.
+- Tastenkürzel wie die Mac-App Rectangle: ⌃⌥← / ⌃⌥→ linke/rechte Hälfte, ⌃⌥↑ / ⌃⌥↓ obere/untere Hälfte,
+  ⌃⌥↩ maximieren. Dieselbe Taste noch einmal = alte Größe. Viertel gibt es nur durch Ziehen in eine Ecke
+  (die Buchstaben-Kürzel ⌃⌥U/I/J/K wurden nach dem Test wieder entfernt).
+- Aktionen `window-snap-top-half`, `-bottom-half`, `-top-left`, `-top-right`, `-bottom-left`, `-bottom-right`
+  (über `org.cutefish.Shortcuts1` änderbar; die Einstellungen-App listet nur die Cutefish-eigenen Aktionen).
+- Damit ⌃⌘←/→/↑ überhaupt ankommen, braucht es `rekindle-mac-keys` ab 0.7 (eigene keyd-Ebene `[control+meta]`).
+
 **Mit drei Fingern ziehen** (`rekindle-three-finger-drag.patch`, ab `+rekindle11`), wie am Mac
 (dort: Bedienungshilfen › Zeigersteuerung › Trackpad-Optionen › Ziehstil „Mit drei Fingern ziehen“):
 
