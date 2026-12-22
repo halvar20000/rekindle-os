@@ -1,0 +1,88 @@
+#!/usr/bin/python3
+"""Rekindle: Hinweis „Touch ID“ auf der Touch Bar, solange ein Finger erwartet wird.
+
+Liest das Protokoll von t2-touchid (kait2en-t2-touchid.service) mit und legt
+/run/rekindle-touchbar/touchid an, sobald der Sensor auf einen Finger wartet.
+tiny-dfr (Rekindle-Patch) zeigt dann statt der Tasten den Text aus der Datei
+und einen Pfeil nach rechts zum Sensor, wie macOS. Nach Erkennung, Abbruch
+oder spätestens nach TIMEOUT Sekunden wird die Datei wieder entfernt.
+Nur Python-Standardbibliothek.
+"""
+import os
+import select
+import subprocess
+import time
+
+DIR = "/run/rekindle-touchbar"
+FILE = os.path.join(DIR, "touchid")
+TIMEOUT = 15.0
+UNIT = "kait2en-t2-touchid.service"
+
+SHOW = ("put your finger on the sensor",)
+HIDE = ("recognised finger", "nothing recognised", "verification cancelled", "failed")
+
+TEXT = {
+    "de": "Mit Touch ID bestätigen",
+    "fr": "Confirmer avec Touch ID",
+    "en": "Confirm with Touch ID",
+}
+
+
+def lang():
+    for path in ("/etc/default/locale", "/etc/locale.conf"):
+        try:
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("LANG="):
+                        return line.split("=", 1)[1].strip().strip('"')[:2]
+        except OSError:
+            pass
+    return "en"
+
+
+def show(text):
+    os.makedirs(DIR, mode=0o755, exist_ok=True)
+    tmp = FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text + "\n")
+    os.replace(tmp, FILE)
+
+
+def hide():
+    try:
+        os.unlink(FILE)
+    except FileNotFoundError:
+        pass
+
+
+def main():
+    text = TEXT.get(lang(), TEXT["en"])
+    hide()
+    proc = subprocess.Popen(
+        ["journalctl", "-f", "-n", "0", "-o", "cat", "-u", UNIT],
+        stdout=subprocess.PIPE, text=True, bufsize=1)
+    shown_at = None
+    try:
+        while True:
+            wait = None if shown_at is None else max(0.0, shown_at + TIMEOUT - time.monotonic())
+            ready, _, _ = select.select([proc.stdout], [], [], wait)
+            if not ready:
+                hide()
+                shown_at = None
+                continue
+            line = proc.stdout.readline()
+            if not line:
+                raise SystemExit("journalctl beendet")
+            if any(s in line for s in SHOW):
+                show(text)
+                shown_at = time.monotonic()
+            elif shown_at is not None and any(s in line for s in HIDE):
+                hide()
+                shown_at = None
+    finally:
+        hide()
+        proc.terminate()
+
+
+if __name__ == "__main__":
+    main()

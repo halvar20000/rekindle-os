@@ -1,0 +1,7 @@
+[Unit]
+Description=Rekindle: an die iCloud-Neuanmeldung erinnern
+ConditionPathExists=%h/.config/rekindle/icloud.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rekindle-icloud --check

@@ -55,13 +55,28 @@ kurz warten = maximieren; ⌃⌘← / ⌃⌘→ / ⌃⌘↑. Rekindle ergänzt:
 - Fenster in eine Ecke ziehen (Seitenkante nahe oben/unten, oder obere Kante nahe links/rechts) = Viertel,
   mit derselben blauen Vorschau. Ein angedocktes Fenster wieder wegziehen gibt ihm seine alte Größe zurück.
 - Tastenkürzel wie die Mac-App Rectangle: ⌃⌥← / ⌃⌥→ linke/rechte Hälfte, ⌃⌥↑ / ⌃⌥↓ obere/untere Hälfte,
-  ⌃⌥U / I / J / K Viertel (oben links, oben rechts, unten links, unten rechts), ⌃⌥↩ maximieren.
-  Dieselbe Taste noch einmal = alte Größe.
+  ⌃⌥↩ maximieren. Dieselbe Taste noch einmal = alte Größe. Viertel gibt es nur durch Ziehen in eine Ecke
+  (die Buchstaben-Kürzel ⌃⌥U/I/J/K wurden nach dem Test wieder entfernt).
 - Aktionen `window-snap-top-half`, `-bottom-half`, `-top-left`, `-top-right`, `-bottom-left`, `-bottom-right`
   (über `org.cutefish.Shortcuts1` änderbar; die Einstellungen-App listet nur die Cutefish-eigenen Aktionen).
 - Damit ⌃⌘←/→/↑ überhaupt ankommen, braucht es `rekindle-mac-keys` ab 0.7 (eigene keyd-Ebene `[control+meta]`).
 
-**Entsperren mit Handy oder Uhr** (`rekindle-nearby-unlock.patch`, gehört zu `rekindle-unlock`)
+**Mit drei Fingern ziehen** (`rekindle-three-finger-drag.patch`, ab `+rekindle11`), wie am Mac
+(dort: Bedienungshilfen › Zeigersteuerung › Trackpad-Optionen › Ziehstil „Mit drei Fingern ziehen“):
+
+- Drei Finger auf dem Trackpad wirken wie gedrückte Taste plus Bewegen: Fenster an der Titelleiste verschieben,
+  Text markieren, Dateien ziehen. Kurz alle Finger abheben und neu aufsetzen setzt das Ziehen fort; nach einer
+  kurzen Pause lässt es los.
+- Umgesetzt von libinput selbst (ab 1.28, Debian 13 hat 1.28.1): `libinput_device_config_3fg_drag_set_enabled`.
+  Ohne libinput 1.28 baut der Patch trotzdem, der Schalter bleibt dann unsichtbar.
+- Ist es an, schickt libinput keine Drei-Finger-Wischgesten mehr. Schreibtische wechseln und die Fensterübersicht
+  gehen deshalb jetzt auch mit **vier** Fingern (wie am Mac, wenn Drei-Finger-Ziehen an ist). Ist es aus, gehen
+  drei und vier Finger.
+- Standard: aus (wie am Mac). Schalter in Einstellungen › Touchpad („Mit drei Fingern ziehen“, cutefish-settings
+  ab +rekindle3), gespeichert als `Touchpad/threeFingerDrag` in der Compositor-Einstellungsdatei. D-Bus
+  `org.cutefish.Touchpad1`: Eigenschaften `threeFingerDrag`, `threeFingerDragAvailable`, Methode `setThreeFingerDrag`.
+
+**Entsperren mit Handy oder Uhr** (`rekindle-nearby-unlock.patch`, ab `+rekindle14`, gehört zu `rekindle-unlock`)
 
 - Der Sperrbildschirm prüft parallel zum Passwort den Dienst `cutefish-auth-fingerprint`. Rekindle bietet diesen
   Weg auch ohne Fingerabdruckleser an, solange `~/.config/rekindle/unlock-nearby` existiert (legt

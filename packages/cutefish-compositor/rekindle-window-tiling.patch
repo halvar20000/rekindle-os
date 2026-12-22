@@ -3,8 +3,8 @@ Description: Fenster andocken wie am Mac: Viertel, obere/untere Hälfte, Tastenk
  sie an der oberen Kante. Rekindle ergänzt:
  - Ziehen in eine Ecke (Seitenkante nahe oben/unten oder obere Kante nahe links/rechts)
    füllt ein Viertel, mit derselben Vorschau.
- - ⌃⌥←/→ linke/rechte Hälfte, ⌃⌥↑/↓ obere/untere Hälfte, ⌃⌥U/I/J/K Viertel
-   (oben links, oben rechts, unten links, unten rechts), ⌃⌥↩ Vollbild-Fenster (maximieren).
+ - ⌃⌥←/→ linke/rechte Hälfte, ⌃⌥↑/↓ obere/untere Hälfte, ⌃⌥↩ Vollbild-Fenster (maximieren).
+   Viertel nur durch Ziehen in eine Ecke (keine Buchstaben-Kürzel).
    Noch einmal dieselbe Taste stellt die alte Größe wieder her (wie bei Rectangle).
  - Technisch: WindowState merkt sich die Region (SnapType); Viertel und obere/untere Hälfte
    laufen in den vorhandenen Zuständen PrimarySnapped/SecondarySnapped, damit Wiederherstellen,
@@ -142,46 +142,38 @@ index 57ae124..d385320 100644
          break;
      case AcceleratorAction::WindowMinimize:
 diff --git a/src/accelerators/accelerator_table.h b/src/accelerators/accelerator_table.h
-index 1fa63c3..50cff99 100644
+index 1fa63c3..8771073 100644
 --- a/src/accelerators/accelerator_table.h
 +++ b/src/accelerators/accelerator_table.h
-@@ -47,6 +47,17 @@ inline constexpr auto kAcceleratorData = std::to_array<AcceleratorData>({
+@@ -47,6 +47,13 @@ inline constexpr auto kAcceleratorData = std::to_array<AcceleratorData>({
          {true, XKB_KEY_Left, MetaDown, AcceleratorAction::WindowCycleSnapLeft},
          {true, XKB_KEY_bracketright, AltDown, AcceleratorAction::WindowCycleSnapRight},
          {true, XKB_KEY_Right, MetaDown, AcceleratorAction::WindowCycleSnapRight},
 +        // Rekindle: Control+Option like the Rectangle app on macOS: arrows for halves,
-+        // U I J K for quarters, Return to fill the screen.
++        // Return to fill the screen; quarters come from dragging into a corner.
 +        {true, XKB_KEY_Left, ControlDown | AltDown, AcceleratorAction::WindowCycleSnapLeft},
 +        {true, XKB_KEY_Right, ControlDown | AltDown, AcceleratorAction::WindowCycleSnapRight},
 +        {true, XKB_KEY_Up, ControlDown | AltDown, AcceleratorAction::WindowSnapTopHalf},
 +        {true, XKB_KEY_Down, ControlDown | AltDown, AcceleratorAction::WindowSnapBottomHalf},
-+        {true, XKB_KEY_u, ControlDown | AltDown, AcceleratorAction::WindowSnapTopLeft},
-+        {true, XKB_KEY_i, ControlDown | AltDown, AcceleratorAction::WindowSnapTopRight},
-+        {true, XKB_KEY_j, ControlDown | AltDown, AcceleratorAction::WindowSnapBottomLeft},
-+        {true, XKB_KEY_k, ControlDown | AltDown, AcceleratorAction::WindowSnapBottomRight},
 +        {true, XKB_KEY_Return, ControlDown | AltDown, AcceleratorAction::ToggleMaximized},
          {true, XKB_KEY_F4, AltDown, AcceleratorAction::CloseWindow},
          {true, XKB_KEY_m, MetaDown | AltDown, AcceleratorAction::MoveActiveWindowBetweenDisplays},
          {true, XKB_KEY_Tab, MetaDown, AcceleratorAction::ToggleOverview},
-@@ -107,6 +118,17 @@ inline constexpr auto kCommandAcceleratorData = std::to_array<AcceleratorData>({
+@@ -107,6 +114,13 @@ inline constexpr auto kCommandAcceleratorData = std::to_array<AcceleratorData>({
          {true, XKB_KEY_Up, ControlDown | MetaDown, AcceleratorAction::ToggleMaximized},
          {true, XKB_KEY_Left, ControlDown | MetaDown, AcceleratorAction::WindowCycleSnapLeft},
          {true, XKB_KEY_Right, ControlDown | MetaDown, AcceleratorAction::WindowCycleSnapRight},
 +        // Rekindle: Control+Option like the Rectangle app on macOS: arrows for halves,
-+        // U I J K for quarters, Return to fill the screen.
++        // Return to fill the screen; quarters come from dragging into a corner.
 +        {true, XKB_KEY_Left, ControlDown | AltDown, AcceleratorAction::WindowCycleSnapLeft},
 +        {true, XKB_KEY_Right, ControlDown | AltDown, AcceleratorAction::WindowCycleSnapRight},
 +        {true, XKB_KEY_Up, ControlDown | AltDown, AcceleratorAction::WindowSnapTopHalf},
 +        {true, XKB_KEY_Down, ControlDown | AltDown, AcceleratorAction::WindowSnapBottomHalf},
-+        {true, XKB_KEY_u, ControlDown | AltDown, AcceleratorAction::WindowSnapTopLeft},
-+        {true, XKB_KEY_i, ControlDown | AltDown, AcceleratorAction::WindowSnapTopRight},
-+        {true, XKB_KEY_j, ControlDown | AltDown, AcceleratorAction::WindowSnapBottomLeft},
-+        {true, XKB_KEY_k, ControlDown | AltDown, AcceleratorAction::WindowSnapBottomRight},
 +        {true, XKB_KEY_Return, ControlDown | AltDown, AcceleratorAction::ToggleMaximized},
          {true, XKB_KEY_m, ControlDown | MetaDown,
           AcceleratorAction::MoveActiveWindowBetweenDisplays},
          {true, XKB_KEY_Up, ControlDown, AcceleratorAction::ToggleOverview},
-@@ -211,6 +233,12 @@ inline constexpr std::array kActionsNeedingWindow = {
+@@ -211,6 +225,12 @@ inline constexpr std::array kActionsNeedingWindow = {
          AcceleratorAction::ToggleMaximized,
          AcceleratorAction::WindowCycleSnapLeft,
          AcceleratorAction::WindowCycleSnapRight,
@@ -194,7 +186,7 @@ index 1fa63c3..50cff99 100644
          AcceleratorAction::WindowMinimize,
          AcceleratorAction::QuitApplication,
          AcceleratorAction::HideApplication,
-@@ -226,6 +254,12 @@ inline constexpr std::array kActionsBlockedInOverview = {
+@@ -226,6 +246,12 @@ inline constexpr std::array kActionsBlockedInOverview = {
          AcceleratorAction::ToggleMaximized,
          AcceleratorAction::WindowCycleSnapLeft,
          AcceleratorAction::WindowCycleSnapRight,
