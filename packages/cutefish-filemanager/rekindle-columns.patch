@@ -5,7 +5,8 @@ Description: Spaltenansicht wie im Finder (Darstellung › Als Spalten, ⌘3)
  und öffnet den Inhalt rechts daneben; Pfeil rechts öffnet den gewählten Ordner, Pfeil links
  geht eine Ebene zurück. Ordner zeigen einen Pfeil am Zeilenende. Passt nicht alles ins
  Fenster, entfallen links die obersten Ordner. Bei Suche, Papierkorb, Tags und „Zuletzt
- benutzt“ nur eine Spalte. Keine Dateivorschau in der letzten Spalte (dafür Leertaste).
+ benutzt“ nur eine Spalte. Ist eine Datei gewählt, zeigt die letzte Spalte wie im Finder ein großes Vorschaubild
+ (oder Symbol), den Namen sowie Art und Größe.
 Author: Rekindle OS
 Forwarded: no
 Last-Update: 2026-12-13
@@ -68,19 +69,188 @@ index 6eee0b8..1916514 100644
      };
  
      // Sort columns, the directory model's.
+diff --git a/src/views/filepane.h b/src/views/filepane.h
+new file mode 100644
+index 0000000..43b5fa2
+--- /dev/null
++++ b/src/views/filepane.h
+@@ -0,0 +1,153 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Rekindle: the column view's last column for a selected file, as the
++// Finder's: a large picture of it, its name, and its kind and size.
++
++#pragma once
++
++#include "core/fileitem.h"
++#include "core/thumbnails.h"
++
++#include "ui/bitmap.h"
++#include "ui/icon.h"
++#include "ui/icon_image.h"
++#include "ui/image_view.h"
++#include "ui/label.h"
++#include "ui/theme.h"
++#include "ui/view.h"
++#include "ui/window.h"
++
++#include <algorithm>
++#include <cmath>
++#include <memory>
++#include <string>
++
++namespace fm {
++
++class FilePane : public ui::View
++{
++public:
++    static constexpr double kWidth = 280;
++
++    FilePane()
++    {
++        setName("filePane");
++        m_icon = addChild<ui::IconImage>();
++        m_image = addChild<ui::ImageView>();
++        m_image->setFillMode(ui::ImageView::FillMode::PreserveAspectFit);
++        m_image->setVisible(false);
++        m_name = addChild<ui::Label>();
++        m_name->setWeight(600);
++        m_name->setWrap(true);
++        m_name->setWrapAnywhere(true);
++        m_name->setMaximumLineCount(3);
++        m_name->setTextAlignment(ui::Label::TextAlignment::Center);
++        m_info = addChild<ui::Label>();
++        m_info->setColor(ui::Theme::current().disabledText);
++        m_info->setTextAlignment(ui::Label::TextAlignment::Center);
++    }
++    ~FilePane() override { *m_alive = false; }
++
++    const FileItemPtr& item() const { return m_item; }
++    void setItem(FileItemPtr item)
++    {
++        if (item == m_item)
++            return;
++        m_item = std::move(item);
++        m_bitmap = {};
++        m_key.clear();
++        m_image->setVisible(false);
++        if (!m_item)
++            return;
++        std::string icon = m_item->iconName;
++        if (icon.empty() || ui::themeIconPath(icon, 96).empty())
++            icon = m_item->isDir ? "folder" : "unknown";
++        m_icon->setName(icon);
++        m_name->setText(m_item->text());
++        std::string info = mimeComment(m_item->mimeType);
++        if (!m_item->isDir) {
++            const std::string size = formatSize(m_item->size);
++            info = info.empty() ? size : info + " – " + size;
++        }
++        m_info->setText(info);
++        requestLayout();
++    }
++    void setTopInset(double inset)
++    {
++        m_topInset = inset;
++        requestLayout();
++    }
++
++protected:
++    void layout() override
++    {
++        const double width = geometry().width;
++        const double margin = 20;
++        const double box = std::max(0.0, std::min(width - 2 * margin, 220.0));
++        const ui::RectF picture {(width - box) / 2, m_topInset + 24, box, box};
++        const ui::Window* window = this->window();
++        const double scale = window ? window->scale() : 1;
++        m_icon->setGeometry({picture.x + box * 0.1, picture.y + box * 0.1, box * 0.8, box * 0.8});
++        m_icon->setPixels(int(std::round(256 * std::max(1.0, std::ceil(scale)))));
++        loadPicture(int(std::round(box * scale)));
++        if (!m_bitmap.isNull()) {
++            const double fit = std::min(box / m_bitmap.width(), box / m_bitmap.height());
++            const double w = m_bitmap.width() * fit;
++            const double h = m_bitmap.height() * fit;
++            m_image->setGeometry({picture.x + (box - w) / 2, picture.y + (box - h) / 2, w, h});
++            m_image->setCornerRadius(4);
++        }
++        m_image->setVisible(!m_bitmap.isNull());
++        m_icon->setVisible(m_bitmap.isNull());
++        double y = picture.y + box + 16;
++        const double textWidth = std::max(0.0, width - 2 * margin);
++        m_name->setGeometry({margin, y, textWidth, 1});
++        const double nameHeight = m_name->sizeHint().height;
++        m_name->setGeometry({margin, y, textWidth, nameHeight});
++        y += nameHeight + 4;
++        m_info->setGeometry({margin, y, textWidth, m_info->sizeHint().height});
++    }
++
++private:
++    void loadPicture(int pixels)
++    {
++        if (!m_item || m_item->isDir || pixels <= 0 || !thumbnails::canThumbnail(m_item->mimeType)
++            || thumbnails::isOnMount(m_item->path))
++            return;
++        const std::string key = m_item->path + '\n' + std::to_string(m_item->modified) + '\n' + std::to_string(pixels);
++        if (key == m_key)
++            return;
++        m_key = key;
++        const ui::Bitmap cached = thumbnails::cached(m_item->path, m_item->modified, pixels, pixels);
++        if (!cached.isNull()) {
++            apply(cached);
++            return;
++        }
++        const std::weak_ptr<bool> alive = m_alive;
++        thumbnails::load(m_item->path, m_item->modified, pixels, pixels, [this, alive, key](const ui::Bitmap& image) {
++            if (alive.expired() || image.isNull() || key != m_key)
++                return;
++            apply(image);
++            requestLayout();
++        });
++    }
++
++    void apply(const ui::Bitmap& bitmap)
++    {
++        m_bitmap = bitmap;
++        const ui::Bitmap image = bitmap.converted(ui::Bitmap::Format::Argb32Premultiplied);
++        m_image->setPixels(image.width(), image.height(), reinterpret_cast<const uint32_t*>(image.bits()),
++                           image.stride(), true, 1);
++    }
++
++    FileItemPtr m_item;
++    ui::IconImage* m_icon;
++    ui::ImageView* m_image;
++    ui::Label* m_name;
++    ui::Label* m_info;
++    ui::Bitmap m_bitmap;
++    std::string m_key;
++    double m_topInset = 0;
++    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
++};
++
++} // namespace fm
 diff --git a/src/views/folderpage.cpp b/src/views/folderpage.cpp
-index 385359e..2f78e62 100644
+index 385359e..84c9c7d 100644
 --- a/src/views/folderpage.cpp
 +++ b/src/views/folderpage.cpp
-@@ -5,6 +5,7 @@
+@@ -5,7 +5,9 @@
  #include "views/previewclient.h"
  #include "core/mounts.h"
  #include "core/preferences.h"
 +#include "core/standardfolders.h"
  #include "model/foldermodel.h"
++#include "views/filepane.h"
  #include "views/gridview.h"
  #include "views/listview.h"
-@@ -31,11 +32,25 @@ namespace fm {
+ #include "views/pathbar.h"
+@@ -23,6 +25,7 @@
+ #include "ui/theme.h"
+ 
+ #include <algorithm>
++#include <cstdio>
+ 
+ using cutefish::i18n::format;
+ using cutefish::i18n::tr;
+@@ -31,11 +34,25 @@ namespace fm {
  
  static constexpr double kSmallSpacing = 6;
  static constexpr double kLargeSpacing = 12;
@@ -106,7 +276,7 @@ index 385359e..2f78e62 100644
      setName("folderPage");
      setClipsChildren(true);
  
-@@ -60,6 +75,8 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+@@ -60,6 +77,8 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
          applySort();
          if (wantedViewMethod() != m_viewMethod)
              createView();
@@ -115,7 +285,7 @@ index 385359e..2f78e62 100644
      }));
      m_subscriptions.push_back(MountsClient::instance().mountsChanged.connect([this] {
          // The window may open before the mount is listed.
-@@ -74,8 +91,10 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+@@ -74,8 +93,10 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
              m_pendingViewPosition = m_model->viewPosition();
              focusView();
          }
@@ -126,7 +296,7 @@ index 385359e..2f78e62 100644
      m_subscriptions.push_back(model.aboutToLeaveFolder.connect([this] {
          // Left again before the offset was reached: it still stands.
          if (m_view)
-@@ -95,7 +114,10 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+@@ -95,7 +116,10 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
          m_pendingViewPosition = NAN;
      }));
      // Not a new location: the path editor keeps the keys while the scope changes.
@@ -138,7 +308,7 @@ index 385359e..2f78e62 100644
      m_subscriptions.push_back(model.openTabRequested.connect([this](const std::string& url) {
          if (onOpenInNewTab)
              onOpenInNewTab(url);
-@@ -118,7 +140,16 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
+@@ -118,7 +142,16 @@ FolderPage::FolderPage(FolderModelHost* host, const Start& start)
      applySort();
  }
  
@@ -156,7 +326,7 @@ index 385359e..2f78e62 100644
  
  void FolderPage::activatePreview()
  {
-@@ -272,10 +303,13 @@ void FolderPage::createView()
+@@ -272,10 +305,16 @@ void FolderPage::createView()
      }
  
      FolderView* view;
@@ -166,6 +336,9 @@ index 385359e..2f78e62 100644
 +    if (m_viewMethod == Preferences::List || m_viewMethod == Preferences::Columns) {
 +        auto* list = addChild<FolderListView>(*m_model);
 +        list->setColumnMode(m_viewMethod == Preferences::Columns);
++        // Rekindle: shows in a terminal which build draws the columns.
++        if (m_viewMethod == Preferences::Columns)
++            std::fprintf(stderr, "rekindle-columns: Spaltenansicht v3 (schmale Spalten, Dateivorschau)\n");
 +        view = list;
 +    } else {
          view = addChild<FolderGridView>(*m_model);
@@ -173,7 +346,7 @@ index 385359e..2f78e62 100644
      if (auto* grid = dynamic_cast<FolderGridView*>(view))
          grid->setArrangement(m_arrangement);
      view->setBottomCornerRadius(ui::Theme::current().windowRadius);
-@@ -290,7 +324,7 @@ void FolderPage::createView()
+@@ -290,7 +329,7 @@ void FolderPage::createView()
      // Inside the view, so the list's column header stays above the blur.
      m_backdrop = view->addChild<ui::HeaderBackdrop>(view);
      m_backdrop->setBaseColor(ui::Theme::current().secondBackground);
@@ -182,7 +355,7 @@ index 385359e..2f78e62 100644
      if (!m_pathStrip) {
          m_pathStrip = addChild<SearchPathStrip>(this);
          m_subscriptions.push_back(m_model->selectionChanged.connect([this] { m_pathStrip->update(); }));
-@@ -298,10 +332,155 @@ void FolderPage::createView()
+@@ -298,10 +337,164 @@ void FolderPage::createView()
      m_pathStrip->setBackdrop(view);
      raiseChild(m_pathStrip);
      raiseChild(m_noResults);
@@ -220,6 +393,7 @@ index 385359e..2f78e62 100644
 +    };
 +    std::vector<Wanted> wanted;
 +    size_t left = 0;
++    FileItemPtr paneItem;
 +    const FolderModel& model = *m_model;
 +    if (showsColumns() && model.searchText().empty() && !model.isVirtualListing() && !model.isTrash()) {
 +        const auto local = base::url::toLocalFile(model.resolvedUrl());
@@ -247,6 +421,8 @@ index 385359e..2f78e62 100644
 +            const FileItemPtr item = model.item(rows.front());
 +            if (item && item->isDir && !item->isBundle)
 +                wanted.push_back({item->url, {}});
++            else if (item)
++                paneItem = item;
 +        }
 +    }
 +
@@ -286,6 +462,12 @@ index 385359e..2f78e62 100644
 +            destroyColumn(std::move(column));
 +    }
 +    m_leftColumns = left;
++    if (paneItem && !m_filePane)
++        m_filePane = addChild<FilePane>();
++    if (m_filePane) {
++        m_filePane->setItem(paneItem);
++        m_filePane->setVisible(bool(paneItem));
++    }
 +    if (m_pathStrip)
 +        raiseChild(m_pathStrip);
 +    raiseChild(m_noResults);
@@ -338,7 +520,7 @@ index 385359e..2f78e62 100644
  void FolderPage::setHeaderHeight(double height)
  {
      if (m_headerHeight == height)
-@@ -314,14 +493,55 @@ void FolderPage::layout()
+@@ -314,14 +507,66 @@ void FolderPage::layout()
  {
      const ui::RectF rect = localRect();
      if (m_view) {
@@ -351,7 +533,8 @@ index 385359e..2f78e62 100644
 +        const double radius = ui::Theme::current().windowRadius;
 +        if (showsColumns()) {
 +            const int fit = std::max(1, int((rect.width + 1) / (kColumnWidth + 1)));
-+            const bool preview = m_columns.size() > m_leftColumns && fit >= 2;
++            const bool pane = m_filePane && m_filePane->item();
++            const bool preview = (m_columns.size() > m_leftColumns || pane) && fit >= 2;
 +            const size_t shownLeft = std::min<size_t>(m_leftColumns, size_t(std::max(0, fit - 1 - (preview ? 1 : 0))));
 +            const double inset = m_headerHeight + kSmallSpacing;
 +            double x = 0;
@@ -381,9 +564,19 @@ index 385359e..2f78e62 100644
 +                else
 +                    m_columns[i]->view->setVisible(false);
 +            }
++            if (m_filePane) {
++                m_filePane->setVisible(pane && preview);
++                if (pane && preview) {
++                    const double width = std::min(FilePane::kWidth, std::max(0.0, rect.width - x));
++                    m_filePane->setGeometry({x, 0, width, rect.height});
++                    m_filePane->setTopInset(inset);
++                }
++            }
 +            m_view->setBottomCornerRadius(0);
 +        } else {
 +            m_view->setBottomCornerRadius(radius);
++            if (m_filePane)
++                m_filePane->setVisible(false);
 +        }
 +        m_view->setGeometry(viewRect);
 +        if (m_viewMethod != Preferences::Grid)
@@ -397,7 +590,7 @@ index 385359e..2f78e62 100644
          const bool searching = !m_model->searchText().empty();
          m_pathStrip->setVisible(searching);
          m_pathStrip->setGeometry({0, rect.height - 28, rect.width, 28});
-@@ -339,6 +559,28 @@ void FolderPage::layout()
+@@ -339,6 +584,32 @@ void FolderPage::layout()
  void FolderPage::paint(ui::Painter& painter)
  {
      painter.fillRect(localRect(), ui::Theme::current().secondBackground);
@@ -421,13 +614,17 @@ index 385359e..2f78e62 100644
 +        if (column->view->isVisible())
 +            right = std::max(right, column->view->geometry().x + column->view->geometry().width);
 +    }
++    if (m_filePane && m_filePane->isVisible()) {
++        divider(m_filePane->geometry().x - 1);
++        right = std::max(right, m_filePane->geometry().x + m_filePane->geometry().width);
++    }
 +    if (right < localRect().width - 1)
 +        divider(right);
  }
  
  void FolderPage::openUrl(const std::string& url)
 diff --git a/src/views/folderpage.h b/src/views/folderpage.h
-index e7e3131..5fef695 100644
+index e7e3131..d30a76a 100644
 --- a/src/views/folderpage.h
 +++ b/src/views/folderpage.h
 @@ -23,6 +23,7 @@ namespace fm {
@@ -438,7 +635,7 @@ index e7e3131..5fef695 100644
  class FolderView;
  class PreviewClient;
  struct ArrangedFolder;
-@@ -88,6 +89,27 @@ private:
+@@ -88,6 +89,29 @@ private:
      void restoreViewPosition(bool complete);
      bool handleKey(const ui::KeyEvent& event);
  
@@ -461,6 +658,8 @@ index e7e3131..5fef695 100644
 +    // most one, show the selected folder.
 +    size_t m_leftColumns = 0;
 +    bool m_columnsQueued = false;
++    // The selected file's picture, name and kind, right of the columns.
++    class FilePane* m_filePane = nullptr;
 +    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 +
      std::unique_ptr<FolderModel> m_model;

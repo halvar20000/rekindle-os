@@ -1,0 +1,13 @@
+#!/bin/sh
+# Rekindle: die eigenen Fenster von KDE Connect aus Launchpad und Menüs ausblenden.
+# Der Dienst (kdeconnectd) bleibt; die App „Handy“ ersetzt Oberfläche, SMS-App und Leisten-Symbol.
+set -e
+if [ "$1" = configure ]; then
+    mkdir -p /usr/share/rekindle/phone/hidden
+    for f in org.kde.kdeconnect.app org.kde.kdeconnect-settings org.kde.kdeconnect.sms org.kde.kdeconnect.nonplasma; do
+        dpkg-divert --package rekindle-phone --rename \
+            --divert "/usr/share/rekindle/phone/hidden/$f.desktop" \
+            --add "/usr/share/applications/$f.desktop" >/dev/null
+    done
+fi
+
