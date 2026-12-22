@@ -1,3 +1,11 @@
+rekindle-fingerprint (0.3) unstable; urgency=medium
+
+  * T2-Macs (t2-touchid): kein „Fingerabdruck hinzufügen“, stattdessen
+    Hinweis, Finger in macOS anzulegen. Anlernen unter Linux geht dort nicht
+    und hinterließ den Sensor ohne Vergleich.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 17 Dec 2026 18:00:00 +0100
+
 rekindle-fingerprint (0.2) unstable; urgency=medium
 
   * Erstes Anlernen am T1: scheitert der Versuch sofort (Chip legt gerade

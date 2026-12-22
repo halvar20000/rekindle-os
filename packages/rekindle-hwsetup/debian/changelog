@@ -1,3 +1,11 @@
+rekindle-hwsetup (0.2) unstable; urgency=medium
+
+  * T2-Macs: rekindle-mac-t2 (t2linux-Quellen), danach linux-t2,
+    apple-t2-audio-config, apple-firmware-script und tiny-dfr.
+  * Andere Rechner: den vom ISO mitgebrachten T2-Kernel wieder entfernen.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 14 Dec 2026 18:45:00 +0100
+
 rekindle-hwsetup (0.1) unstable; urgency=medium
 
   * Erste Version: erkennt T1-MacBook-Pros, ältere Intel-Macs, T2-Macs und

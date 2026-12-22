@@ -1,3 +1,20 @@
+rekindle-desktop (0.13) unstable; urgency=medium
+
+  * Craft-Apps (ArtCraft Launcher, GridCraft, WordCraft, DeckCraft …) nutzen
+    die System-Titelleiste (CRAFT_TITLEBAR=system und je App
+    <APP>_TITLEBAR / <APP>_SYSTEM_TITLEBAR in /etc/environment). Dann zeichnet
+    Rekindle die farbigen Mac-Knöpfe statt der Windows-Knöpfe der Apps.
+  * Steam mit Mac-Knöpfen: Beim Anmelden spielt /usr/lib/rekindle/steam-skin
+    den Skin „Adwaita for Steam“ 4.5 (macOS-Knöpfe links) ein, wenn Steam
+    installiert ist (Debian oder Flatpak). Steam-Updates setzen ihn sonst
+    zurück. Abschalten: ~/.config/rekindle/steam-skin.off.
+  * Chromium und Vesktop (Discord, Flathub): /usr/lib/rekindle/app-titlebars
+    stellt beim Anmelden einmal je Konto die System-Titelleiste ein
+    (Chromium: custom_chrome_frame, auch für bestehende Konten; Vesktop:
+    nativeTitleBar). Die offizielle Discord-App bietet dafür keine Einstellung.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 21 Dec 2026 12:00:00 +0100
+
 rekindle-desktop (0.12) unstable; urgency=medium
 
   * Farbige Fensterknöpfe (rot/gelb/grün) für neue Konten, wie am Mac

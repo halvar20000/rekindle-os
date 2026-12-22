@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    command -v update-grub >/dev/null && update-grub 2>/dev/null || true
+    # neue Touch-Bar-Einstellungen (Medientasten als Standard) sofort übernehmen
+    if [ -d /run/systemd/system ]; then
+        systemctl try-restart tiny-dfr.service 2>/dev/null || true
+    fi
+    # Touch ID: eigenes PAM-Profil statt des fprintd-Standardprofils
+    pam-auth-update --package --disable fprintd 2>/dev/null || true
+    pam-auth-update --package
+    if [ -d /run/systemd/system ] && [ -e /usr/lib/systemd/system/kait2en-t2-touchid.service ]; then
+        systemctl daemon-reload || true
+        systemctl enable kait2en-t2-touchid.service 2>/dev/null || true
+        systemctl try-restart kait2en-t2-touchid.service 2>/dev/null || true
+    fi
+fi
+#DEBHELPER#
+exit 0

@@ -16,7 +16,7 @@ Projektordner, in dem `testing/pkg/` (alle gebauten Pakete) und `../os-private/a
 ```bash
 cd <projektordner>
 tools/apt-publish.sh                                    # Archiv neu aufbauen und signieren
-sudo tools/build-iso.sh testing/iso/cutefish-*.iso /tmp/rekindle-iso ~/rekindle-os-0.1-amd64.iso
+sudo tools/build-iso.sh testing/iso/cutefish-*.iso ~/rekindle-iso ~/rekindle-os-0.1-amd64.iso   # nicht /tmp (nodev)
 ```
 
 ## 3. ISO testen (vor dem Hochladen)

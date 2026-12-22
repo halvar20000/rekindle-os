@@ -1,0 +1,5 @@
+# Rekindle (rekindle-mac-t2): tiny-dfr aus dem Rekindle-Archiv bevorzugen.
+# Unsere Fassung erkennt Fn über keyd (Mac-Tastenkürzel), die von t2linux nicht.
+Package: tiny-dfr
+Pin: release o=Rekindle OS
+Pin-Priority: 1001
