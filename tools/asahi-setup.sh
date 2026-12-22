@@ -78,40 +78,22 @@ Package: *
 Pin: origin download.cutefish.org
 Pin-Priority: 100
 EOT
-# Cutefish-Nightly ist für Debian 13 (trixie) gebaut und braucht dessen Bibliotheken (z. B. libicu76,
-# libavcodec61). Debian Bananas installiert aber "Testing" mit neueren Fassungen. Dann trixie als
-# Ersatzquelle eintragen, nur für Pakete, die es in Testing nicht (mehr) gibt (Priorität 100 < 500).
-if [ "${VERSION_CODENAME:-}" != trixie ]; then
-    DKEY=$(ls /usr/share/keyrings/debian-archive-keyring.pgp /usr/share/keyrings/debian-archive-keyring.gpg 2>/dev/null | head -1)
-    cat > /etc/apt/sources.list.d/rekindle-trixie.sources <<EOT
-# Rekindle (tools/asahi-setup.sh): Debian-13-Bibliotheken für Cutefish auf Debian Testing
-Types: deb
-URIs: http://deb.debian.org/debian
-Suites: trixie trixie-updates
-Components: main
-Signed-By: ${DKEY:-/usr/share/keyrings/debian-archive-keyring.gpg}
-EOT
-    cat > /etc/apt/preferences.d/zz-rekindle-trixie.pref <<EOT
-Package: *
-Pin: release n=trixie
-Pin-Priority: 100
-
-Package: *
-Pin: release n=trixie-updates
-Pin-Priority: 100
-EOT
-    echo "Debian 13 (trixie) als Ersatzquelle für ältere Bibliotheken eingetragen (Priorität 100)."
-fi
+# Ersatzquelle Debian 13 aus einem früheren Lauf wieder entfernen (mischt Qt-Fassungen, geht nicht)
+rm -f /etc/apt/sources.list.d/rekindle-trixie.sources /etc/apt/preferences.d/zz-rekindle-trixie.pref
 apt-get update -q || die "apt-get update mit Cutefish-Quelle fehlgeschlagen"
 apt-cache policy cutefish-core | sed -n '1,3p'
 apt-cache show cutefish-core >/dev/null 2>&1 \
     || die "Im Cutefish-Archiv gibt es keine arm64-Pakete. Bitte tools/asahi-check.sh laufen lassen und Claude schicken."
 
+if [ "${VERSION_CODENAME:-}" != trixie ]; then
+    log "3/6 Cutefish für ${VERSION_CODENAME:-?} neu bauen (die Nightly ist für Debian 13 gebaut; dauert 1–2 Stunden)"
+    "$REPO/tools/asahi-cutefish-build.sh" || echo "WARNUNG: nicht alles von Cutefish ließ sich bauen (siehe oben), es geht trotzdem weiter."
+fi
 log "3/6 Cutefish installieren"
 CF=""
 for p in $(grep -v '^#' "$REPO/packages/cutefish-freeze/FREEZE.txt" | awk '{print $1}'); do
     case "$p" in *-dev|cutefish-installer) continue ;; esac
-    if apt-cache policy "$p" 2>/dev/null | grep -q 'Candidate: [^(]'; then CF="$CF $p"; else echo "  nicht für arm64: $p"; fi
+    if apt-get install -s -q "$p" >/dev/null 2>&1; then CF="$CF $p"; else echo "  nicht installierbar: $p"; fi
 done
 echo "Pakete:$CF"
 # shellcheck disable=SC2086
@@ -145,7 +127,7 @@ if [ "$PATCHES" = 1 ]; then
     log "5/6 Rekindle-Fassungen von Cutefish bauen (Compositor, Files, Einstellungen, Terminal)"
     for p in cutefish-compositor cutefish-filemanager cutefish-settings cutefish-terminal; do
         dpkg-query -W -f '${Status}' "$p" 2>/dev/null | grep -q "ok installed" || { echo "  übersprungen (nicht installiert): $p"; continue; }
-        V=$(dpkg-query -W -f '${Version}' "$p"); V=${V%%+rekindle*}
+        V=$(dpkg-query -W -f '${Version}' "$p"); V=${V%%+rekindle*}; V=${V%%+asahi*}
         echo "  $p $V"
         S="$W/src-$p"; B="$W/build-$p"; rm -rf "$S" "$B"; mkdir -p "$S"
         # Quelle passend zur installierten Fassung: aus dem Cutefish-Archiv (deb-src), sonst aus Git
