@@ -6,3 +6,4 @@ override_dh_installsystemd:
 	dh_installsystemd --no-start --name=rekindle-t2-firmware
 	dh_installsystemd --name=rekindle-kbd-illum
 	dh_installsystemd --name=rekindle-touchid-hint
+	dh_installsystemd --no-start --name=rekindle-touchbar-retry

@@ -1,0 +1,12 @@
+[Unit]
+Description=Rekindle: Touch-Bar-Anzeige bei Startfehler nachstarten
+ConditionPathExists=/sys/bus/usb
+After=systemd-udev-settle.service systemd-modules-load.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/rekindle/touchbar-retry
+TimeoutStartSec=3min
+
+[Install]
+WantedBy=multi-user.target

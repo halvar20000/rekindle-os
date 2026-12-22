@@ -12,6 +12,7 @@ Wird von `rekindle-hwsetup` installiert; danach kommen `linux-t2`, `apple-t2-aud
 | `/etc/default/grub.d/zz-rekindle-t2.cfg` | `intel_iommu=on iommu=pt pm_async=off`, GRUB-Menü sichtbar |
 | `/etc/modules-load.d/rekindle-t2.conf` | `t2bce_vhci` beim Start laden |
 | `/etc/tiny-dfr/config.toml` | Touch Bar wie am Mac: Medientasten als Standard, F1–F12 mit gedrückter fn-Taste |
+| `rekindle-touchbar-retry.service` | startet die Touch-Bar-Anzeige nach, wenn `appletbdrm` beim Start mit `-110` abbricht (Treibersuche erneut, Modul neu laden, als letztes Mittel USB-Reset der Touch Bar), dann `tiny-dfr`; dazu `99-rekindle-t2-touchbar.rules` (tiny-dfr startet, sobald die Anzeige erscheint). Log: `journalctl -u rekindle-touchbar-retry` |
 | `rekindle-kbd-illum.service` | Tastaturbeleuchtung heller/dunkler (Touch-Bar-Tasten `IllumUp`/`IllumDown`) in 16 Stufen; Cutefish kennt diese Tasten nicht (`/usr/lib/rekindle/kbd-illum`, Log: `journalctl -u rekindle-kbd-illum`) |
 | `rekindle-t2-firmware.service` | holt unter dem T2-Kernel einmalig WLAN-/Bluetooth-Firmware aus macOS (`get-apple-firmware -i get_from_macos`), Log `/var/log/rekindle-t2-firmware.log` |
 | `/usr/share/pam-configs/rekindle-touchid` | Touch ID für sudo, Sperrbildschirm, Admin-Dialoge (10 s, dann Passwort); Anmeldebildschirm nur Passwort (wie T1) |

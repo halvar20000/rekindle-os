@@ -1,0 +1,3 @@
+# Rekindle (rekindle-mac-t2): tiny-dfr auch dann starten, wenn die Anzeige der
+# Touch Bar (appletbdrm) erst später erscheint, z. B. nach einem Nachstart.
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="appletbdrm", TAG+="systemd", ENV{SYSTEMD_WANTS}+="tiny-dfr.service"
