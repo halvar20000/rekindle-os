@@ -1,4 +1,4 @@
-Description: Schalter „Mit drei Fingern ziehen“ auf der Seite Trackpad
+Description: Schalter „Mit drei Fingern ziehen“ auf der Seite Touchpad
  Nutzt threeFingerDrag/setThreeFingerDrag des Compositors (rekindle-three-finger-drag.patch in
  cutefish-compositor). Nur sichtbar, wenn das Trackpad es kann; ein Hinweis nennt die Vier-Finger-Gesten.
 Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>

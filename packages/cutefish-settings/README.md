@@ -40,7 +40,7 @@ zwei Bildschirme angeschlossen sind.
 
 ## Mit drei Fingern ziehen (`rekindle-three-finger-drag.patch`, ab +rekindle3)
 
-Die Seite **Trackpad** hat den Schalter **Mit drei Fingern ziehen** (nach „Tippen und ziehen“). Er schaltet im
+Die Seite **Touchpad** hat den Schalter **Mit drei Fingern ziehen** (nach „Tippen und ziehen“). Er schaltet im
 Compositor (cutefish-compositor ab +rekindle11) das Drei-Finger-Ziehen von libinput ein: Fenster verschieben und Text
 markieren mit drei Fingern, wie am Mac. Ist er an, erklärt ein Hinweis darunter, dass Schreibtische wechseln und die
 Fensterübersicht dann mit vier Fingern gehen. Der Schalter erscheint nur, wenn das Trackpad es kann

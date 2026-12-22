@@ -58,7 +58,7 @@ Neu: `src/shell/screenshot/capture_thumbnail.{h,cpp}`; angebunden in `screen_cap
 - Ist es an, schickt libinput keine Drei-Finger-Wischgesten mehr. Schreibtische wechseln und die Fensterübersicht
   gehen deshalb jetzt auch mit **vier** Fingern (wie am Mac, wenn Drei-Finger-Ziehen an ist). Ist es aus, gehen
   drei und vier Finger.
-- Standard: aus (wie am Mac). Schalter in Einstellungen › Trackpad („Mit drei Fingern ziehen“, cutefish-settings
+- Standard: aus (wie am Mac). Schalter in Einstellungen › Touchpad („Mit drei Fingern ziehen“, cutefish-settings
   ab +rekindle3), gespeichert als `Touchpad/threeFingerDrag` in der Compositor-Einstellungsdatei. D-Bus
   `org.cutefish.Touchpad1`: Eigenschaften `threeFingerDrag`, `threeFingerDragAvailable`, Methode `setThreeFingerDrag`.
 
