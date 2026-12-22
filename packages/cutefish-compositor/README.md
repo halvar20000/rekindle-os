@@ -55,8 +55,8 @@ kurz warten = maximieren; ⌃⌘← / ⌃⌘→ / ⌃⌘↑. Rekindle ergänzt:
 - Fenster in eine Ecke ziehen (Seitenkante nahe oben/unten, oder obere Kante nahe links/rechts) = Viertel,
   mit derselben blauen Vorschau. Ein angedocktes Fenster wieder wegziehen gibt ihm seine alte Größe zurück.
 - Tastenkürzel wie die Mac-App Rectangle: ⌃⌥← / ⌃⌥→ linke/rechte Hälfte, ⌃⌥↑ / ⌃⌥↓ obere/untere Hälfte,
-  ⌃⌥U / I / J / K Viertel (oben links, oben rechts, unten links, unten rechts), ⌃⌥↩ maximieren.
-  Dieselbe Taste noch einmal = alte Größe.
+  ⌃⌥↩ maximieren. Dieselbe Taste noch einmal = alte Größe. Viertel gibt es nur durch Ziehen in eine Ecke
+  (die Buchstaben-Kürzel ⌃⌥U/I/J/K wurden nach dem Test wieder entfernt).
 - Aktionen `window-snap-top-half`, `-bottom-half`, `-top-left`, `-top-right`, `-bottom-left`, `-bottom-right`
   (über `org.cutefish.Shortcuts1` änderbar; die Einstellungen-App listet nur die Cutefish-eigenen Aktionen).
 - Damit ⌃⌘←/→/↑ überhaupt ankommen, braucht es `rekindle-mac-keys` ab 0.7 (eigene keyd-Ebene `[control+meta]`).
