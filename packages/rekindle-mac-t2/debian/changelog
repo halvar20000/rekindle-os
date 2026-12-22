@@ -1,3 +1,13 @@
+rekindle-mac-t2 (0.5) unstable; urgency=medium
+
+  * Touch Bar blieb nach dem Start schwarz, wenn appletbdrm beim Erkennen
+    mit -110 (Zeitüberschreitung) abbrach (gesehen mit linux-t2 7.3.10).
+    Neuer Dienst rekindle-touchbar-retry stößt die Treibersuche erneut an,
+    lädt appletbdrm notfalls neu und startet dann tiny-dfr. Eine udev-Regel
+    startet tiny-dfr zusätzlich, sobald die Anzeige später erscheint.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 22 Dec 2026 12:30:00 +0100
+
 rekindle-mac-t2 (0.4) unstable; urgency=medium
 
   * Touch ID startet auch mit dem Paket von t2linux: dessen Einstellungen

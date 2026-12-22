@@ -11,3 +11,5 @@ files/touchid/t2-touchid-start usr/lib/rekindle/
 files/touchid/50-rekindle.conf usr/lib/systemd/system/kait2en-t2-touchid.service.d/
 files/touchid/50-rekindle-t2.preset usr/lib/systemd/system-preset/
 files/lib/touchid-hint usr/lib/rekindle/
+files/lib/touchbar-retry usr/lib/rekindle/
+files/udev/99-rekindle-t2-touchbar.rules usr/lib/udev/rules.d/

@@ -1,0 +1,73 @@
+#!/bin/sh
+# Rekindle: Touch-Bar-Anzeige auf T2-Macs nachstarten.
+# appletbdrm bricht beim Start manchmal mit -110 (Zeitüberschreitung) ab, weil
+# die Touch Bar gerade per udev auf USB-Konfiguration 2 umgeschaltet wird.
+# Dann fehlt /dev/tiny_dfr_display und tiny-dfr startet nicht. Dieses Skript
+# wartet auf die Touch Bar, stößt die Treibersuche erneut an, lädt appletbdrm
+# notfalls neu und startet danach tiny-dfr.
+set -u
+log() { echo "rekindle-touchbar-retry: $*"; }
+
+tb_dev() {
+    for d in /sys/bus/usb/devices/*; do
+        [ "$(cat "$d/idVendor" 2>/dev/null)" = 05ac ] &&
+        [ "$(cat "$d/idProduct" 2>/dev/null)" = 8302 ] && { echo "$d"; return 0; }
+    done
+    return 1
+}
+
+drm_ok() {
+    for c in /sys/class/drm/card[0-9]*; do
+        [ -e "$c/device/driver" ] || continue
+        [ "$(basename "$(readlink -f "$c/device/driver")")" = appletbdrm ] && return 0
+    done
+    return 1
+}
+
+start_dfr() {
+    systemctl reset-failed tiny-dfr.service 2>/dev/null || true
+    systemctl start --no-block tiny-dfr.service
+}
+
+# 1. Auf die Touch Bar warten (USB über t2bce_vhci kommt etwas später)
+i=0
+dev=""
+while [ $i -lt 30 ]; do
+    dev=$(tb_dev) && break
+    sleep 1; i=$((i + 1))
+done
+[ -n "$dev" ] || { log "keine Touch Bar (05ac:8302) gefunden"; exit 0; }
+
+# 2. Dem normalen Start etwas Zeit lassen
+i=0
+while [ $i -lt 15 ]; do
+    drm_ok && { log "Anzeige bereit"; start_dfr; exit 0; }
+    sleep 1; i=$((i + 1))
+done
+
+# 3. Erneut versuchen
+for try in 1 2 3; do
+    log "Anzeige fehlt, Versuch $try"
+    for intf in "$dev"/*:*; do
+        [ -d "$intf" ] && [ ! -e "$intf/driver" ] &&
+            basename "$intf" > /sys/bus/usb/drivers_probe 2>/dev/null
+    done
+    sleep 3
+    drm_ok && break
+    modprobe -r appletbdrm 2>/dev/null
+    sleep 1
+    modprobe appletbdrm
+    j=0
+    while [ $j -lt 8 ]; do
+        drm_ok && break 2
+        sleep 1; j=$((j + 1))
+    done
+done
+
+if drm_ok; then
+    log "Anzeige nach Versuch $try bereit"
+    start_dfr
+    exit 0
+fi
+log "Anzeige der Touch Bar ließ sich nicht starten (siehe dmesg | grep appletbdrm)"
+exit 1
