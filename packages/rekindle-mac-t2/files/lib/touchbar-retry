@@ -4,7 +4,8 @@
 # die Touch Bar gerade per udev auf USB-Konfiguration 2 umgeschaltet wird.
 # Dann fehlt /dev/tiny_dfr_display und tiny-dfr startet nicht. Dieses Skript
 # wartet auf die Touch Bar, stößt die Treibersuche erneut an, lädt appletbdrm
-# notfalls neu und startet danach tiny-dfr.
+# notfalls neu, setzt als letztes Mittel die Touch Bar per USB zurück
+# (authorized 0/1, neu anmelden) und startet danach tiny-dfr.
 set -u
 log() { echo "rekindle-touchbar-retry: $*"; }
 
@@ -54,9 +55,18 @@ for try in 1 2 3; do
     done
     sleep 3
     drm_ok && break
-    modprobe -r appletbdrm 2>/dev/null
-    sleep 1
-    modprobe appletbdrm
+    if [ "$try" -eq 1 ]; then
+        modprobe -r appletbdrm 2>/dev/null
+        sleep 1
+        modprobe appletbdrm
+    else
+        # Touch Bar hängt: USB-Gerät ab- und wieder anmelden; die udev-Regel
+        # von tiny-dfr schaltet dabei erneut auf Konfiguration 2
+        log "USB-Reset von $(basename "$dev")"
+        echo 0 > "$dev/authorized"; sleep 2; echo 1 > "$dev/authorized"
+        sleep 3
+        dev=$(tb_dev) || { log "Touch Bar nach USB-Reset verschwunden"; exit 1; }
+    fi
     j=0
     while [ $j -lt 8 ]; do
         drm_ok && break 2
