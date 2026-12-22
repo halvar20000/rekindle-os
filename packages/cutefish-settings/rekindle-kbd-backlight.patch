@@ -1,0 +1,124 @@
+Description: Regler „Tastaturbeleuchtung“ (0–100 %) auf der Seite Tastatur
+ Sucht die erste LED /sys/class/leds/*kbd_backlight (Apple Silicon, T2, ältere Macs) und setzt
+ die Helligkeit über logind (org.freedesktop.login1.Session.SetBrightness "leds"), das für die
+ aktive Sitzung kein root braucht. Ohne solche LED bleibt die Seite unverändert.
+Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Forwarded: no
+---
+diff --git a/src/pages/keyboard/keyboardpage.cpp b/src/pages/keyboard/keyboardpage.cpp
+index bd3c0bb..e198f25 100644
+--- a/src/pages/keyboard/keyboardpage.cpp
++++ b/src/pages/keyboard/keyboardpage.cpp
+@@ -1,13 +1,17 @@
+ // SPDX-FileCopyrightText: 2026 Reion Wong <reionwong@gmail.com>
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
++#include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <cstdint>
+ #include <cstdlib>
++#include <filesystem>
+ #include <optional>
+ #include <string>
+ #include <vector>
+ 
++#include "base/dbus.h"
+ #include "base/desktop_entry.h"
+ #include "base/file.h"
+ #include "base/i18n.h"
+@@ -133,6 +137,68 @@ private:
+     std::vector<Method> m_methods;
+ };
+ 
++// Keyboard backlight (Rekindle): the first LED whose name ends in
++// "kbd_backlight", as Apple Silicon, T2 and older Macs name it. Written through
++// logind's Session.SetBrightness, which needs no root for the active session.
++class KeyboardBacklight
++{
++public:
++    KeyboardBacklight()
++    {
++        std::error_code error;
++        for (const auto& entry : std::filesystem::directory_iterator("/sys/class/leds", error)) {
++            const std::string name = entry.path().filename().string();
++            const std::string suffix = "kbd_backlight";
++            if (name.size() < suffix.size() || name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0)
++                continue;
++            const int maximum = readNumber(entry.path().string() + "/max_brightness");
++            if (maximum <= 0)
++                continue;
++            m_name = name;
++            m_maximum = maximum;
++            break;
++        }
++    }
++
++    bool isAvailable() const { return m_maximum > 0; }
++
++    // 0 to 100.
++    int percent() const
++    {
++        if (!isAvailable())
++            return 0;
++        const int raw = readNumber("/sys/class/leds/" + m_name + "/brightness");
++        return int(std::lround(100.0 * std::max(0, raw) / m_maximum));
++    }
++
++    void setPercent(int percent)
++    {
++        if (!isAvailable())
++            return;
++        const uint32_t raw = uint32_t(std::lround(m_maximum * std::clamp(percent, 0, 100) / 100.0));
++        if (raw == m_written)
++            return;
++        m_written = raw;
++        const base::dbus::Proxy session(base::dbus::Connection::system(), "org.freedesktop.login1",
++                                        "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session");
++        if (!session.send("SetBrightness", std::string("leds"), m_name, raw))
++            fprintf(stderr, "Cannot set keyboard backlight %s\n", m_name.c_str());
++    }
++
++private:
++    static int readNumber(const std::string& path)
++    {
++        const std::optional<std::string> contents = base::file::read(path);
++        if (!contents)
++            return -1;
++        return std::atoi(contents->c_str());
++    }
++
++    std::string m_name;
++    int m_maximum = 0;
++    uint32_t m_written = UINT32_MAX;
++};
++
+ class KeyboardPage : public Page
+ {
+ public:
+@@ -178,6 +244,17 @@ public:
+             m_keyboard.setRepeatInterval(kRepeatIntervals[size_t(std::round(value))]);
+         };
+ 
++        if (m_backlight.isAvailable()) {
++            Section* section = content()->addChild<Section>(tr("Backlight"));
++            Card* backlight = section->addChild<Card>(Card::Style::List);
++            backlight->setName("keyboard:backlight");
++            SliderRow* level = backlight->addChild<SliderRow>(tr("Keyboard brightness"));
++            level->setRange(0, 100);
++            level->setStepSize(1);
++            level->setValue(m_backlight.percent());
++            level->onMoved = [this](double value) { m_backlight.setPercent(int(std::lround(value))); };
++        }
++
+         m_inputMethodChanged = m_inputMethod.changed().connect([this] { updateInputMethods(); });
+         m_keyboardChanged = m_keyboard.changed().connect([this] { updateKeyboard(); });
+         updateInputMethods();
+@@ -240,6 +317,7 @@ private:
+         m_rate->setValue(nearestStop(kRepeatIntervals, m_keyboard.repeatInterval()));
+     }
+ 
++    KeyboardBacklight m_backlight;
+     InputMethod m_inputMethod;
+     Keyboard m_keyboard;
+     base::Subscription m_inputMethodChanged;

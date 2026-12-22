@@ -1,0 +1,8 @@
+
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "Backlight"
+msgstr "Rétroéclairage"
+
+#: src/pages/keyboard/keyboardpage.cpp
+msgid "Keyboard brightness"
+msgstr "Luminosité du clavier"
