@@ -113,6 +113,7 @@ build_dir() {   # build_dir <paketordner>: Rekindle-Paket mit debian/ bauen, .de
 log "4/6 Rekindle-Pakete bauen"
 RK="rekindle-archive-keyring rekindle-release rekindle-branding rekindle-desktop rekindle-mac-keys rekindle-hwsetup
     rekindle-welcome rekindle-backup rekindle-connect"
+[ "$IMAGE" = 1 ] && RK="$RK rekindle-firstboot"   # Ersteinrichtung beim ersten Start (nur im Abbild aktiv)
 for p in $RK; do build_dir "$REPO/packages/$p"; done
 if [ "$AIRPLAY" = 1 ]; then
     if bash "$REPO/packages/owntone/build.sh" "$W/owntone" >"$W/owntone.log" 2>&1; then
@@ -168,6 +169,15 @@ log "Ergebnis"
 dpkg-query -W -f '${Package} ${Version}\n' 'rekindle-*' 'cutefish-compositor' 'cutefish-filemanager' 'cutefish-settings' \
     'cutefish-terminal' 'cutefish-core' 'owntone' 2>/dev/null | sed 's/^/  /'
 [ -z "$FAILED" ] && echo "Alles gebaut." || echo "NICHT gebaut:$FAILED (Logs unter $W)"
+if [ "$IMAGE" = 1 ]; then
+    # Beim ersten Start fragt die Ersteinrichtung nach Sprache, Tastatur, Zeitzone, WLAN und Konto
+    if dpkg-query -W -f '${Status}' rekindle-firstboot 2>/dev/null | grep -q "ok installed"; then
+        mkdir -p /var/lib/rekindle && touch /var/lib/rekindle/firstboot-pending
+        systemctl enable rekindle-firstboot.service && echo "Ersteinrichtung beim ersten Start: aktiv"
+    else
+        die "rekindle-firstboot fehlt – das Abbild hätte keinen Benutzer."
+    fi
+fi
 if [ "$IMAGE" = 0 ]; then
     echo "Grafik: $(ls /dev/dri/ 2>/dev/null | tr '\n' ' ')"
     getent passwd | awk -F: '$3>=1000 && $3<60000 {print $1}' | grep -q . \

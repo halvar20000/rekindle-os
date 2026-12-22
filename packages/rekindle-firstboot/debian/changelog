@@ -1,0 +1,7 @@
+rekindle-firstboot (0.1) unstable; urgency=medium
+
+  * Erste Fassung: Ersteinrichtung beim ersten Start (Sprache, Tastatur,
+    Zeitzone, WLAN, Benutzerkonto, Computername) in cage vor dem
+    Anmeldebildschirm.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 22 Dec 2026 14:58:15 +0000

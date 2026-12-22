@@ -25,9 +25,10 @@ Touch Bar zusätzlich `tiny-dfr`).
 **Weg A – jetzt (zum Testen und Entwickeln):** Debian Bananas aus macOS heraus installieren (Abbild „Konsole“),
 dann auf dem Mac `tools/asahi-setup.sh`. Daraus wird ein Rekindle-System mit Cutefish.
 
-**Weg B – später (für alle):** `tools/build-asahi-image.sh` baut aus dem Bananas-Abbild ein fertiges Rekindle-Abbild,
+**Weg B – für alle (Beta):** `tools/build-asahi-image.sh` baut aus dem Bananas-Abbild ein fertiges Rekindle-Abbild,
 `apple-silicon/install.sh` installiert es aus macOS heraus mit dem Asahi-Installer (so wie Omarchy oder Fedora Asahi
-Remix). Beides ist geschrieben, aber ungetestet; es setzt voraus, dass Weg A läuft.
+Remix). Beim ersten Start fragt die Ersteinrichtung (`rekindle-firstboot`) grafisch nach Sprache, Tastatur, Zeitzone,
+WLAN und Benutzerkonto. Kein Terminal unter Linux; in macOS genau eine Zeile (siehe unten).
 
 ## Weg A Schritt für Schritt (Mac mini M2)
 
@@ -86,6 +87,29 @@ nicht auf den arm64-Stand passt, baut das Skript weiter und nimmt dafür die unv
 
 Später aktualisieren: `cd ~/rekindle-os && git pull && sudo tools/asahi-setup.sh`.
 
+## Weg B: Abbild bauen und veröffentlichen (einmal pro Version, auf einem Mac mit Weg A)
+
+1. Auf dem M1/M2 mit laufendem Rekindle (Weg A), ~25 GB frei unter `/var/tmp`:
+   ```
+   cd ~/rekindle-os && git pull
+   sudo tools/build-asahi-image.sh
+   ```
+   Lädt das aktuelle Bananas-Abbild „Konsole“, richtet darin Rekindle ein (die schon gebauten Cutefish-Pakete aus
+   `/var/lib/rekindle-asahi/cf-repo` werden übernommen, `NEU_BAUEN=1` baut sie neu), aktiviert die Ersteinrichtung
+   und packt alles nach `~/rekindle-abbild/` (ZIP in Teilen < 2 GB, `parts.txt`, `installer_data.json`).
+2. Auf GitHub ein Release mit dem Tag **`apple-silicon-beta`** anlegen (Vorabversion, damit die Download-Seite der
+   Intel-ISO unverändert bleibt) und alle Dateien aus `~/rekindle-abbild/` als Assets hochladen.
+
+## Weg B: Installieren (für Nutzer)
+
+In macOS (M1/M2, macOS 13.5 oder neuer, mindestens 70 GB frei, Mac am Strom) das Programm **Terminal** öffnen und
+diese eine Zeile einfügen:
+```
+curl -fsSL https://raw.githubusercontent.com/halvar20000/rekindle-os/main/apple-silicon/install.sh | sh
+```
+Danach den Fragen des Installers folgen, ausschalten, Einschaltknopf gedrückt halten, „Rekindle OS“ wählen. Beim
+ersten Start von Rekindle führt die Ersteinrichtung durch Sprache, Tastatur, Zeitzone, WLAN und Benutzerkonto.
+
 ## Risiken für macOS (Doppelstart über den Asahi-Installer)
 
 - **Datenverlust ist unwahrscheinlich, aber möglich**: Das Verkleinern des APFS-Containers macht der Installer im
@@ -114,4 +138,5 @@ Asahi nutzt 16-KB-Speicherseiten; einzelne Programme (vor allem ältere Electron
 - Mac mini M2 noch nicht getestet (USB-A-Tastatur in der Konsole, Bild nur über HDMI).
 - `rekindle-desktop` empfiehlt Pakete, die es für arm64 nicht gibt (ulauncher, open-quickshare, artcraft-launcher):
   werden übersprungen.
-- Weg B: Abbild bauen und hosten (GitHub-Release in Teilen < 2 GB), Installer-Text und Symbol („Rekindle OS“).
+- Weg B: erstes Abbild bauen, hochladen und auf einem zweiten Mac (Mac mini M2) testen; danach Website-Eintrag
+  „Apple Silicon (Beta)“.
