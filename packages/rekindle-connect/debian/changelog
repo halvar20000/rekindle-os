@@ -1,3 +1,17 @@
+rekindle-connect (1.1) trixie; urgency=medium
+
+  * Schlüsselbund: hängt jetzt von libpam-gnome-keyring und gcr ab. Ohne das
+    PAM-Modul übersprang cutefish-dm (Zeile "-auth/-session ...
+    pam_gnome_keyring.so") das Anlegen und Entsperren des Login-Schlüsselbunds,
+    und das Speichern des App-Passworts schlug fehl.
+  * Geht das Speichern trotzdem schief, zeigt Rekindle Connect den Grund und
+    bietet „Erneut versuchen“ (ohne neue Anmeldung im Browser), „Ohne
+    Schlüsselbund sichern“ (Datei nur für den Benutzer lesbar, 0600) und
+    „Abbrechen“ (widerruft das neue App-Passwort auf dem Server).
+  * testing/keyring-diagnose.sh prüft den Schlüsselbund auf dem Rechner.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 15 Dec 2026 20:25:06 +0000
+
 rekindle-connect (1.0) trixie; urgency=medium
 
   * Dock und Launchpad übernehmen Änderungen anderer Macs sofort (Signal an
