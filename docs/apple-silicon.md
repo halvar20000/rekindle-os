@@ -1,6 +1,8 @@
 # Rekindle OS auf Apple Silicon (M1/M2) – Stand und Anleitung
 
-Stand 15.12.2026, **Entwicklung / Beta, noch auf keinem Gerät getestet.** Ziel sind nur M1 und M2
+Stand 22.12.2026, **Beta. Weg A am 22.12. auf einem MacBook Pro 14" M1 Pro (MacBookPro18,3) erfolgreich getestet:**
+Cutefish-Oberfläche, WLAN, Tastatur, Ton, Helligkeit, Andocken, Ruhezustand gehen. Touch ID geht unter Asahi nicht
+(Secure Enclave, kein Linux-Treiber). Weg B ist noch ungetestet. Ziel sind nur M1 und M2
 (M3 hat unter Asahi noch keine Grafik, M4/M5 nur Textkonsole). Erstes Testgerät: Mac mini M2 (2023, `Mac14,3`, `j473`).
 
 ## Wie es aufgebaut ist
@@ -8,7 +10,7 @@ Stand 15.12.2026, **Entwicklung / Beta, noch auf keinem Gerät getestet.** Ziel 
 | Schicht | Woher |
 |---|---|
 | Start (m1n1, U-Boot, GRUB), Kernel mit Apple-Treibern, Grafik (Mesa/Asahi), Ton, WLAN-Firmware aus macOS | **Debian Bananas** – das offizielle Debian-Team für Apple Silicon, Debian 13 + Asahi-Pakete (`bananas-archive.debian.net`) |
-| Oberfläche | **Cutefish Nightly für arm64** (`download.cutefish.org`, `trixie-nightly`) |
+| Oberfläche | **Cutefish Nightly für arm64** (`download.cutefish.org`, `trixie-nightly`). Debian Bananas installiert inzwischen **Debian Testing** (Qt 6.11) statt Debian 13; die Nightly verlangt aber Qt 6.8.2. Deshalb baut `tools/asahi-cutefish-build.sh` Cutefish aus deren Quellen auf dem Mac neu (lokale Quelle, Fassungen `+asahi1`, ~35 min auf M1 Pro) |
 | Rekindle | die Pakete aus diesem Repo (fast alle `Architecture: all`), auf dem Mac selbst gebaut; Rekindle-Fassungen von Compositor, Files, Einstellungen und Terminal nativ für arm64 gebaut |
 
 Rekindle ersetzt also nicht den Apple-Silicon-Teil, sondern setzt auf das, was Debian dafür pflegt. Das ist dieselbe
@@ -55,20 +57,29 @@ curl -fsSL https://bananas-archive.debian.net/install | sh
 - Am Ende den Anweisungen folgen: Mac ausschalten, Einschaltknopf **gedrückt halten**, bis „Startoptionen werden
   geladen“ erscheint, das neue System wählen, Passwort von macOS eingeben und die reduzierte Sicherheit **nur für
   dieses System** bestätigen. macOS bleibt dabei voll geschützt.
-- Beim ersten Start von Debian einen Benutzer anlegen (z. B. `halvar100`) und Netzwerk einrichten
-  (Kabel geht sofort; WLAN mit `nmtui`, falls vorhanden).
+- Das Konsolen-Abbild meldet sich als `root` an und hat kein WLAN-Werkzeug. Am einfachsten: Android-Handy per USB,
+  „USB-Tethering“ an, dann (als root):
+  ```
+  loadkeys sg        # Schweizer Tastatur (deutsch: loadkeys de)
+  printf '[Match]\nName=enx*\n[Network]\nDHCP=yes\n' > /etc/systemd/network/usb.network
+  systemctl restart systemd-networkd
+  rm -f /etc/resolv.conf; echo nameserver 1.1.1.1 > /etc/resolv.conf
+  ```
+  Schrift zu klein: `setfont -d`.
 
 ### 2. Rekindle draufsetzen (im Debian auf dem Mac mini)
 
 ```bash
-sudo apt update && sudo apt install -y git
-git clone https://github.com/halvar20000/rekindle-os ~/rekindle-os
-cd ~/rekindle-os && git checkout claude/project-thread-uj2yca
-sudo tools/asahi-setup.sh 2>&1 | tee ~/asahi-setup.txt
-sudo reboot
+apt update && apt install -y git
+git clone https://github.com/halvar20000/rekindle-os
+cd rekindle-os
+tools/asahi-setup.sh
+adduser halvar100 && usermod -aG sudo halvar100
+hostnamectl set-hostname rekindle && echo 127.0.1.1 rekindle >> /etc/hosts
+reboot
 ```
 
-Dauert etwa 20–40 Minuten (Cutefish laden, vier Cutefish-Pakete mit den Rekindle-Patches nativ bauen). Wenn ein Patch
+Dauert auf dem M1 Pro etwa 35 Minuten (Cutefish für Testing bauen, vier Cutefish-Pakete mit den Rekindle-Patches). Wenn ein Patch
 nicht auf den arm64-Stand passt, baut das Skript weiter und nimmt dafür die unveränderte Cutefish-Fassung; am Ende steht
 „NICHT gebaut: …“. Dann `~/asahi-setup.txt` an Claude schicken. Schneller Testlauf ohne Patches:
 `sudo tools/asahi-setup.sh --ohne-patches`. Mit HomePod-Ton: `--airplay` (baut OwnTone, ~10 min länger).
@@ -99,9 +110,8 @@ Asahi nutzt 16-KB-Speicherseiten; einzelne Programme (vor allem ältere Electron
 
 ## Offene Punkte
 
-- Cutefish-Nightly für arm64: Verfügbarkeit und Stand noch unbestätigt (`tools/asahi-check.sh`).
-- Läuft der eigene Cutefish-Compositor (Skia, Wayland) auf der Asahi-Grafik (`/dev/dri`, Mesa „asahi“)?
-- Rekindle-Patches gegen den arm64-Stand von Cutefish.
+- Updates: Cutefish kommt aus der lokalen Quelle; für einen neuen Stand `git pull && sudo tools/asahi-setup.sh`.
+- Mac mini M2 noch nicht getestet (USB-A-Tastatur in der Konsole, Bild nur über HDMI).
 - `rekindle-desktop` empfiehlt Pakete, die es für arm64 nicht gibt (ulauncher, open-quickshare, artcraft-launcher):
   werden übersprungen.
 - Weg B: Abbild bauen und hosten (GitHub-Release in Teilen < 2 GB), Installer-Text und Symbol („Rekindle OS“).
