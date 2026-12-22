@@ -37,7 +37,7 @@ if [ "$(dpkg --print-architecture 2>/dev/null || uname -m)" != arm64 ] && [ "$(u
 fi
 mkdir -p "$W" "$OUT"; cd "$W"
 FREE=$(df -BG --output=avail "$W" | tail -1 | tr -dc 0-9)
-[ "${FREE:-0}" -ge 25 ] || { echo "Zu wenig Platz in $W: ${FREE} GB frei, gebraucht ~25 GB." >&2; exit 1; }
+[ "${FREE:-0}" -ge "${MIN_GB:-18}" ] || { echo "Zu wenig Platz in $W: ${FREE} GB frei, gebraucht ~18 GB (Arbeitsordner auf USB-Platte: 2. Argument; Prüfung ändern: MIN_GB=…)." >&2; exit 1; }
 
 log "Bananas-Abbild auswählen"
 case "$DATA" in http*) curl -fsSL "$DATA" -o bananas-data.json ;; *) cp "$DATA" bananas-data.json ;; esac
