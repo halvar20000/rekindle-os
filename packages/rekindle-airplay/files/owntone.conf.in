@@ -8,10 +8,11 @@ general {
 	trusted_networks = { "localhost" }
 	ipv6 = no
 	speaker_autoselect = no
+	websocket_port = 0
 }
 library {
 	name = "Rekindle AirPlay on %h"
-	port = 3689
+	port = @PORT@
 	directories = { "@PIPE_DIR@" }
 	pipe_autostart = true
 }

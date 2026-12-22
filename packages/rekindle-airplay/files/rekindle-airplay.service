@@ -6,6 +6,8 @@ Wants=pipewire-pulse.service rekindle-airplay-feed.service
 # Lautsprecher "AirPlay" endlos an- und abzumelden.
 StartLimitIntervalSec=120
 StartLimitBurst=5
+# Nicht für Systemkonten (z. B. Anmeldebildschirm), sonst belegen sie den Port
+ConditionUser=!@system
 
 [Service]
 ExecStart=/usr/lib/rekindle/rekindle-airplay

@@ -19,7 +19,6 @@ import urllib.request
 
 from gi.repository import Gio, GLib
 
-API = "http://127.0.0.1:3689/api"
 SINK = "rekindle_airplay"
 ICON_DIR = "/usr/share/rekindle-airplay/icons"
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
@@ -47,9 +46,19 @@ def tr(text):
 
 # --- OwnTone ---------------------------------------------------------------
 
+def api_url(path):
+    """OwnTones Port wählt das Startskript (3689, wenn frei)."""
+    try:
+        with open(os.path.join(STATE, "port")) as f:
+            port = int(f.read())
+    except (OSError, ValueError):
+        port = 3689
+    return "http://127.0.0.1:%d/api%s" % (port, path)
+
+
 def api(method, path, body=None, timeout=3):
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(API + path, data=data, method=method)
+    request = urllib.request.Request(api_url(path), data=data, method=method)
     with urllib.request.urlopen(request, timeout=timeout) as reply:
         text = reply.read()
         return json.loads(text) if text.strip() else None
