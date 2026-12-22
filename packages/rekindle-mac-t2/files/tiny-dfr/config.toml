@@ -1,0 +1,6 @@
+# Rekindle OS (rekindle-mac-t2): Touch Bar wie unter macOS.
+# Wird über /usr/share/tiny-dfr/config.toml gelegt; nur die Abweichungen stehen hier.
+
+# Medientasten (Helligkeit, Tastaturbeleuchtung, Ton, Wiedergabe) sind die
+# Standardebene; F1–F12 erscheinen, solange die fn-Taste gedrückt ist.
+MediaLayerDefault = true

@@ -1,0 +1,245 @@
+Description: Mit drei Fingern ziehen wie am Mac (libinput 1.28, Einstellung Touchpad/threeFingerDrag)
+ Drei Finger auf dem Trackpad bewegen den Zeiger mit gedrückter Taste: Fenster an der Titelleiste
+ verschieben, Text markieren, Dateien ziehen. libinput schickt dann keine Drei-Finger-Wischgesten mehr;
+ Schreibtische wechseln und die Fensterübersicht gehen deshalb (auch) mit vier Fingern.
+ Schalter über D-Bus org.cutefish.Touchpad1 (threeFingerDrag, threeFingerDragAvailable, setThreeFingerDrag).
+Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Forwarded: no
+---
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c2fed73..6c58a63 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -40,6 +40,10 @@ pkg_check_modules(Egl REQUIRED IMPORTED_TARGET egl)
+ pkg_check_modules(GlesV2 REQUIRED IMPORTED_TARGET glesv2)
+ pkg_check_modules(Xkbcommon REQUIRED IMPORTED_TARGET xkbcommon)
+ pkg_check_modules(Libinput REQUIRED IMPORTED_TARGET libinput)
++# Rekindle: three-finger drag came with libinput 1.28.
++if(Libinput_VERSION VERSION_GREATER_EQUAL 1.28)
++    add_compile_definitions(CUTEFISH_LIBINPUT_3FG_DRAG)
++endif()
+ pkg_check_modules(Libudev REQUIRED IMPORTED_TARGET libudev)
+ pkg_check_modules(WaylandProtocols REQUIRED wayland-protocols>=1.39)
+ pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
+diff --git a/src/backend/input/libinput_backend.cpp b/src/backend/input/libinput_backend.cpp
+index 773f4cc..7c94b7d 100644
+--- a/src/backend/input/libinput_backend.cpp
++++ b/src/backend/input/libinput_backend.cpp
+@@ -67,6 +67,17 @@ bool secondaryClickConfigurable(libinput_device *device)
+             == kSecondaryClickMethods;
+ }
+ 
++// Rekindle: libinput 1.28 drags with three fingers on touchpads that count them.
++bool threeFingerDragAvailable(libinput_device *device)
++{
++#ifdef CUTEFISH_LIBINPUT_3FG_DRAG
++    return libinput_device_config_3fg_drag_get_finger_count(device) >= 3;
++#else
++    (void)device;
++    return false;
++#endif
++}
++
+ // hid_apple's swap_opt_cmd makes the kernel report Command as Alt already.
+ bool kernelSwapsAppleModifiers()
+ {
+@@ -304,6 +315,8 @@ void LibinputBackend::addPointingDevice(libinput_device *device)
+         m_touchpadSettings.setSecondaryClickConfigurable(
+                 std::any_of(m_touchpads.begin(), m_touchpads.end(),
+                             secondaryClickConfigurable));
++        m_touchpadSettings.setThreeFingerDragAvailable(
++                std::any_of(m_touchpads.begin(), m_touchpads.end(), threeFingerDragAvailable));
+     } else if (mouse) {
+         if (m_mice.insert(device).second)
+             libinput_device_ref(device);
+@@ -327,6 +340,8 @@ void LibinputBackend::removePointingDevice(libinput_device *device)
+         m_touchpadSettings.setSecondaryClickConfigurable(
+                 std::any_of(m_touchpads.begin(), m_touchpads.end(),
+                             secondaryClickConfigurable));
++        m_touchpadSettings.setThreeFingerDragAvailable(
++                std::any_of(m_touchpads.begin(), m_touchpads.end(), threeFingerDragAvailable));
+     }
+ }
+ 
+@@ -427,6 +442,15 @@ void LibinputBackend::applyTouchpadSettings(libinput_device *device)
+         check(libinput_device_config_accel_set_speed(device,
+                                                      m_touchpadSettings.pointerAcceleration()),
+               "pointer speed");
++#ifdef CUTEFISH_LIBINPUT_3FG_DRAG
++    // libinput then sends no three-finger swipes; WmGestureHandler takes four.
++    if (threeFingerDragAvailable(device))
++        check(libinput_device_config_3fg_drag_set_enabled(
++                      device, m_touchpadSettings.threeFingerDrag()
++                              ? LIBINPUT_CONFIG_3FG_DRAG_ENABLED_3FG
++                              : LIBINPUT_CONFIG_3FG_DRAG_DISABLED),
++              "three-finger drag");
++#endif
+ }
+ 
+ uint32_t LibinputBackend::touchpadButton(libinput_device *device, uint32_t button, bool pressed,
+diff --git a/src/input/touchpad_settings.cpp b/src/input/touchpad_settings.cpp
+index 813b2d4..2b1fc61 100644
+--- a/src/input/touchpad_settings.cpp
++++ b/src/input/touchpad_settings.cpp
+@@ -30,6 +30,7 @@ TouchpadSettings::TouchpadSettings(const std::string &settingsFile)
+     m_tapDragging = flag("tapDragging", m_tapDragging);
+     m_naturalScroll = flag("naturalScroll", m_naturalScroll);
+     m_twoFingerSecondaryClick = flag("twoFingerSecondaryClick", m_twoFingerSecondaryClick);
++    m_threeFingerDrag = flag("threeFingerDrag", m_threeFingerDrag);
+     const double speed = m_settings.doubleValue("Touchpad/pointerAcceleration", NAN);
+     if (std::isfinite(speed))
+         m_pointerAcceleration = std::clamp(speed, -1.0, 1.0);
+@@ -62,6 +63,8 @@ bool TouchpadSettings::registerService()
+     object.addProperty("secondaryClickConfigurable",
+                        [this] { return m_secondaryClickConfigurable; });
+     object.addProperty("twoFingerSecondaryClick", [this] { return m_twoFingerSecondaryClick; });
++    object.addProperty("threeFingerDragAvailable", [this] { return m_threeFingerDragAvailable; });
++    object.addProperty("threeFingerDrag", [this] { return m_threeFingerDrag; });
+     object.addMethod("setEnabled", [this](bool enabled) { setEnabled(enabled); },
+                      base::dbus::ArgumentNames{{"enabled"}, {}});
+     object.addMethod("setDisableWithMouse", [this](bool enabled) { setDisableWithMouse(enabled); },
+@@ -83,11 +86,14 @@ bool TouchpadSettings::registerService()
+     object.addMethod("setTwoFingerSecondaryClick",
+                      [this](bool enabled) { setTwoFingerSecondaryClick(enabled); },
+                      base::dbus::ArgumentNames{{"enabled"}, {}});
++    object.addMethod("setThreeFingerDrag", [this](bool enabled) { setThreeFingerDrag(enabled); },
++                     base::dbus::ArgumentNames{{"enabled"}, {}});
+     for (const char *member :
+          {"availableChanged", "enabledChanged", "disableWithMouseChanged",
+           "disableWhileTypingChanged", "tapToClickChanged", "tapDraggingChanged",
+           "naturalScrollChanged", "pointerAccelerationChanged", "scrollSpeedChanged",
+           "secondaryClickConfigurableChanged", "twoFingerSecondaryClickChanged",
++          "threeFingerDragAvailableChanged", "threeFingerDragChanged",
+           "settingsChanged"})
+         object.addSignal(member, "");
+     if (!exported->publish("touchpad settings"))
+@@ -128,6 +134,14 @@ void TouchpadSettings::setSecondaryClickConfigurable(bool configurable)
+     notify(secondaryClickConfigurableChanged, "secondaryClickConfigurableChanged");
+ }
+ 
++void TouchpadSettings::setThreeFingerDragAvailable(bool available)
++{
++    if (m_threeFingerDragAvailable == available)
++        return;
++    m_threeFingerDragAvailable = available;
++    notify(threeFingerDragAvailableChanged, "threeFingerDragAvailableChanged");
++}
++
+ void TouchpadSettings::setEnabled(bool enabled)
+ {
+     if (m_enabled == enabled)
+@@ -214,4 +228,13 @@ void TouchpadSettings::setTwoFingerSecondaryClick(bool enabled)
+     save("twoFingerSecondaryClick", enabled);
+     notify(twoFingerSecondaryClickChanged, "twoFingerSecondaryClickChanged");
+ }
++
++void TouchpadSettings::setThreeFingerDrag(bool enabled)
++{
++    if (m_threeFingerDrag == enabled)
++        return;
++    m_threeFingerDrag = enabled;
++    save("threeFingerDrag", enabled);
++    notify(threeFingerDragChanged, "threeFingerDragChanged");
++}
+ } // namespace cutefish::input
+diff --git a/src/input/touchpad_settings.h b/src/input/touchpad_settings.h
+index 8d42efc..ee3b163 100644
+--- a/src/input/touchpad_settings.h
++++ b/src/input/touchpad_settings.h
+@@ -51,8 +51,16 @@ public:
+ 
+     bool twoFingerSecondaryClick() const { return m_twoFingerSecondaryClick; }
+ 
++    // Rekindle: a touchpad whose libinput offers three-finger drag.
++    bool threeFingerDragAvailable() const { return m_threeFingerDragAvailable; }
++
++    // Three fingers move the pointer with the button held, as on a Mac; desk
++    // and overview swipes then take four.
++    bool threeFingerDrag() const { return m_threeFingerDrag; }
++
+     void setAvailable(bool available);
+     void setSecondaryClickConfigurable(bool configurable);
++    void setThreeFingerDragAvailable(bool available);
+ 
+     void setEnabled(bool enabled);
+     void setDisableWithMouse(bool enabled);
+@@ -63,6 +71,7 @@ public:
+     void setPointerAcceleration(double value);
+     void setScrollSpeed(double value);
+     void setTwoFingerSecondaryClick(bool enabled);
++    void setThreeFingerDrag(bool enabled);
+ 
+     base::Signal<> availableChanged;
+     base::Signal<> enabledChanged;
+@@ -75,6 +84,8 @@ public:
+     base::Signal<> scrollSpeedChanged;
+     base::Signal<> secondaryClickConfigurableChanged;
+     base::Signal<> twoFingerSecondaryClickChanged;
++    base::Signal<> threeFingerDragAvailableChanged;
++    base::Signal<> threeFingerDragChanged;
+     base::Signal<> settingsChanged;
+ 
+ private:
+@@ -94,6 +105,8 @@ private:
+     double m_scrollSpeed = kDefaultScrollSpeed;
+     bool m_secondaryClickConfigurable = false;
+     bool m_twoFingerSecondaryClick = true;
++    bool m_threeFingerDragAvailable = false;
++    bool m_threeFingerDrag = false;
+     std::unique_ptr<DBusExport> m_object;
+ };
+ 
+diff --git a/src/wm/gestures/wm_gesture_handler.cpp b/src/wm/gestures/wm_gesture_handler.cpp
+index 714a1b5..55d0903 100644
+--- a/src/wm/gestures/wm_gesture_handler.cpp
++++ b/src/wm/gestures/wm_gesture_handler.cpp
+@@ -38,7 +38,8 @@ WmGestureHandler::WmGestureHandler(DesksController *desks, std::function<bool()>
+ bool WmGestureHandler::claimGesture(input::Timestamp timestamp, input::GestureType type,
+                                     uint32_t fingers)
+ {
+-    if (type != input::GestureType::Swipe || fingers != kDeskSwitchFingers)
++    if (type != input::GestureType::Swipe
++        || (fingers != kDeskSwitchFingers && fingers != kDeskSwitchFingersWithDrag))
+         return false;
+     m_scroll = {};
+     m_scroll.timeMs = milliseconds(timestamp);
+diff --git a/src/wm/gestures/wm_gesture_handler.h b/src/wm/gestures/wm_gesture_handler.h
+index 9e78db5..7343763 100644
+--- a/src/wm/gestures/wm_gesture_handler.h
++++ b/src/wm/gestures/wm_gesture_handler.h
+@@ -21,6 +21,9 @@ class WmGestureHandler : public input::GestureFilter
+ {
+ public:
+     static constexpr uint32_t kDeskSwitchFingers = 3;
++    // Rekindle: with three-finger drag on, libinput sends no three-finger
++    // swipes, so four fingers switch desks and open the overview, as on a Mac.
++    static constexpr uint32_t kDeskSwitchFingersWithDrag = 4;
+ 
+     static constexpr double kContinuousGestureMoveThresholdMm = 2;
+ 
+diff --git a/tests/desks_test.cpp b/tests/desks_test.cpp
+index 5725402..b3afe17 100644
+--- a/tests/desks_test.cpp
++++ b/tests/desks_test.cpp
+@@ -613,8 +613,11 @@ TEST_F(DeskAnimationTest, ASwipeFollowsTheFingersAndLandsOnTheNearestDesk)
+         input.onPointerGestureUpdate(at(now), input::GestureType::Swipe, travel * 5, travel, 1, 0);
+     };
+ 
+-    EXPECT_FALSE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 4));
++    EXPECT_FALSE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 5));
+     EXPECT_FALSE(gestures.claimGesture(input::Timestamp(), input::GestureType::Pinch, 3));
++    // Rekindle: four fingers too, for when three drag.
++    EXPECT_TRUE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 4));
++    gestures.onGestureEnd(input::Timestamp(), true);
+ 
+     input.onPointerGestureBegin(at(now), input::GestureType::Swipe, 3);
+     swipe(-1);
+@@ -738,7 +741,7 @@ TEST_F(DeskAnimationTest, ASwipeWarmsUpAsItStartsUnlessItIsIgnored)
+ 
+     EXPECT_TRUE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 3));
+     EXPECT_EQ(1, warmUps);
+-    EXPECT_FALSE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 4));
++    EXPECT_FALSE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 5));
+     EXPECT_EQ(1, warmUps);
+     dragging = true;
+     EXPECT_TRUE(gestures.claimGesture(input::Timestamp(), input::GestureType::Swipe, 3));

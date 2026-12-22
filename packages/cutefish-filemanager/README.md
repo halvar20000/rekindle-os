@@ -75,6 +75,23 @@ Löschen des Alias löscht nur den Link. Files und Schreibtisch zeigen ihn mit k
   in der Symbolansicht beginnt jede Gruppe in einer neuen Zeile.
 - Ausnahmen: Ordner mit eigener Anordnung aus einer `.DS_Store` (Symbolansicht) und „Zuletzt benutzt“.
 
+<<<<<<< HEAD
+**Vorschau mit der Leertaste** (`rekindle-quicklook.patch`)
+
+- Cutefish Files hat schon eine Vorschau wie Quick Look: Datei auswählen, **Leertaste** (auch auf dem Schreibtisch).
+  Bilder, Text- und Quelltextdateien, Schriften und Ordner (Größe, Anzahl) gab es schon, ebenso ← → zum Blättern
+  durch mehrere ausgewählte Dateien, **Öffnen mit …** oben rechts und Leertaste/Esc zum Schließen.
+- Neu: **PDF** zeigt alle Seiten untereinander zum Scrollen (Technik aus Cutefish Vorschau, Text markier- und
+  kopierbar, Links klickbar), Bild ↑/Bild ↓ blättert, Strg+Plus/Minus/0 zoomt. Mit Passwort geschützte PDFs
+  sagen das.
+- Neu: **Filme und Musik** spielen sofort in der Vorschau (libmpv, wie im Cutefish-Videoplayer). Unten eine Leiste
+  mit Abspielen/Pause, Zeit und Schieberegler zum Springen; Klick ins Bild oder Eingabetaste pausiert. Beim Film
+  verschwindet die Leiste nach 2,5 s ohne Mausbewegung, das Fenster passt sich dem Bildformat an. Musik zeigt das
+  eingebettete Cover, sonst das Symbol. Schließen (Leertaste/Esc) oder Weiterblättern hält sofort an.
+- Grenzen: Bild wird per Software gezeichnet (ruhig, aber auf alten Macs bei 4K-Filmen ruckelig; dann
+  **Öffnen mit …**). Ohne `libmpv2` zeigt die Vorschau einen Hinweis statt abzuspielen. Office-Dateien (Word, Excel,
+  Pages) zeigen weiter nur die Karte mit Symbol und Größe.
+=======
 **Schreibtisch auf allen Bildschirmen** (`rekindle-desktop-screens.patch`)
 
 - Jeder angeschlossene Bildschirm hat seinen eigenen Schreibtisch mit Symbolen, wie am Mac. Alle zeigen den Ordner
@@ -89,6 +106,7 @@ Löschen des Alias löscht nur den Link. Files und Schreibtisch zeigen ihn mit k
   statt `org.cutefish.DisplayConfig`) und nahm darum den ersten angeschlossenen statt des Hauptbildschirms.
 - Grenze: Die Menüleiste zeigt Ablage/Bearbeiten des Schreibtischs, auf dem Files beim Anmelden zuerst war;
   „Neuer Ordner“ dort legt ihn auf diesen Bildschirm. Wer den Hauptbildschirm wechselt, meldet sich einmal neu an.
+>>>>>>> origin/main
 
 Wie das Ziehen die Tasten erfährt: Sind sie beim Start des Ziehens gedrückt, sieht Files sie selbst und markiert
 den Zug (Typ `application/x-rekindle-alias`). Während des Ziehens bekommt nur der Compositor die Tasten mit; ab
@@ -155,3 +173,11 @@ Danach ab- und wieder anmelden. Zurück zur alten Fassung: die vorherigen Rekind
 28. Spalten-Knopf (drei Striche) oder ⌘3 in `~/Documents/…/Unterordner` → links Benutzerordner, Dokumente …, rechts der aktuelle Ordner.
 29. Einen Ordner anklicken → sein Inhalt erscheint als neue Spalte rechts; Pfeil rechts öffnet ihn, Pfeil links geht zurück.
 30. In einer linken Spalte einen anderen Ordner anklicken → die Spalten rechts davon wechseln; Fenster schmal ziehen → links fallen Spalten weg.
+31. In der Spaltenansicht ein Foto anklicken → rechts erscheint ein großes Vorschaubild mit Name, Art und Größe; bei anderen Dateien das große Symbol.
+32. Ein PDF auswählen, Leertaste → Seiten erscheinen, scrollen geht; Bild ↓ springt eine Seite weiter; Strg+Plus zoomt.
+33. Text im PDF markieren, Strg+C, in ein Textfeld einfügen → der Text ist da.
+34. Einen Film (z. B. .mp4) auswählen, Leertaste → er spielt mit Ton; Klick ins Bild pausiert, Schieberegler springt.
+35. Maus still halten → die Leiste verschwindet nach kurzer Zeit, Maus bewegen → sie kommt wieder.
+36. Eine MP3 mit Cover, Leertaste → Cover und Leiste, Musik läuft; Leertaste → Fenster zu, Musik sofort aus.
+37. Mehrere Dateien (Foto, PDF, Film) auswählen, Leertaste, mit → blättern → jede Art erscheint, der Film davor verstummt.
+38. Auf dem Schreibtisch eine Datei auswählen, Leertaste → dieselbe Vorschau.

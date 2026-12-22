@@ -1,3 +1,37 @@
+rekindle-mac-t2 (0.4) unstable; urgency=medium
+
+  * Touch ID startet auch mit dem Paket von t2linux: dessen Einstellungen
+    liegen in /usr/share/kait2en, /etc/kait2en/t2-touchid.conf ist nur noch
+    eine freiwillige Ergänzung. Ohne diese Datei brach der Dienst bisher ab.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 22 Dec 2026 12:00:00 +0100
+
+rekindle-mac-t2 (0.3) unstable; urgency=medium
+
+  * Touch ID: neuer Dienst rekindle-touchid-hint. Wartet t2-touchid auf
+    einen Finger, zeigt die Touch Bar „Mit Touch ID bestätigen“ und einen
+    Pfeil zum Sensor (braucht tiny-dfr 0.3.5-2+rekindle4).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 17 Dec 2026 19:00:00 +0100
+
+rekindle-mac-t2 (0.2) unstable; urgency=medium
+
+  * Touch ID: PAM-Profil rekindle-touchid (wie T1), t2-touchid wird
+    aktiviert und ordnet die in macOS angelegten Finger dem ersten
+    normalen Konto zu. Empfiehlt t2-touchid, fprintd, libpam-fprintd.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 17 Dec 2026 18:00:00 +0100
+
+rekindle-mac-t2 (0.1.1) unstable; urgency=medium
+
+  * Touch Bar wie unter macOS: Medientasten als Standard, F1–F12 nur mit
+    gedrückter fn-Taste (/etc/tiny-dfr/config.toml, MediaLayerDefault = true).
+  * Neuer Dienst rekindle-kbd-illum: Tastaturbeleuchtung heller/dunkler über
+    die Touch Bar (KEY_KBDILLUMUP/DOWN/TOGGLE), 16 Stufen; Cutefish wertet
+    diese Tasten nicht aus.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Thu, 17 Dec 2026 17:50:00 +0100
+
 rekindle-mac-t2 (0.1) unstable; urgency=medium
 
   * Erste Version: t2linux-Paketquellen (Schlüssel 9F9873A5 66A73E27

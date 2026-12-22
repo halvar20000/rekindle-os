@@ -1,0 +1,114 @@
+diff --git a/data/cutefish-auth-fingerprint b/data/cutefish-auth-fingerprint
+index 2d6541d..6d38a3c 100644
+--- a/data/cutefish-auth-fingerprint
++++ b/data/cutefish-auth-fingerprint
+@@ -11,5 +11,8 @@
+ # The service is installed unconditionally and costs nothing when the module is
+ # absent: the helper is only started for it when pam_fprintd.so exists.
+ 
++# Rekindle: first ask a paired phone or watch (rekindle-unlock). The helper answers
++# at once when no phone may unlock, and is skipped when it is not installed.
++auth     [success=done default=ignore]   pam_exec.so quiet stdout /usr/lib/rekindle/unlock/pam-helper
+ auth     required   pam_fprintd.so max-tries=1 timeout=20
+ account  include    common-account
+diff --git a/po/de.po b/po/de.po
+index d0f03e3..5f4ce3f 100644
+--- a/po/de.po
++++ b/po/de.po
+@@ -28,6 +28,9 @@ msgstr "Passwort eingeben"
+ msgid "Fingerprint or Password"
+ msgstr "Fingerabdruck oder Passwort"
+ 
++msgid "Phone, Watch or Password"
++msgstr "Handy, Uhr oder Passwort"
++
+ #: src/auth/auth_view.cpp
+ msgid "Password Required"
+ msgstr "Passwort erforderlich"
+diff --git a/src/auth/auth_view.cpp b/src/auth/auth_view.cpp
+index dfe842f..25fb71f 100644
+--- a/src/auth/auth_view.cpp
++++ b/src/auth/auth_view.cpp
+@@ -2,6 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "auth/rekindle_nearby.h"
+ #include "auth/auth_view.h"
+ 
+ #include <algorithm>
+@@ -1468,7 +1469,9 @@ void AuthScreen::updateFingerprint()
+     const bool lockedOut = m_controller->fingerprintLockedOut();
+     std::string message;
+     if (offered)
+-        message = lockedOut ? tr("Password Required") : tr("Fingerprint or Password");
++        message = lockedOut ? tr("Password Required")
++                            : rekindle::nearbyUnlockEnabled() ? tr("Phone, Watch or Password")
++                                                              : tr("Fingerprint or Password");
+     const bool collapsed = offered && !lockedOut && !m_passwordRevealed;
+     // The panel is prepared out of sight before the lock; it settles there at
+     // once, or the first frame would play the change.
+diff --git a/src/auth/pam_backend.cpp b/src/auth/pam_backend.cpp
+index d9b7a4e..b847ccc 100644
+--- a/src/auth/pam_backend.cpp
++++ b/src/auth/pam_backend.cpp
+@@ -2,6 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "auth/rekindle_nearby.h"
+ #include "auth/pam_backend.h"
+ #include "base/i18n.h"
+ #include "core/main_loop.h"
+@@ -141,7 +142,8 @@ void PamBackend::reset()
+ bool PamBackend::fingerprintAvailable(const std::string &) const
+ {
+     static const bool present = fingerprintModulePresent();
+-    return present;
++    // Rekindle: a paired phone or watch uses the same passive path as the reader.
++    return present || rekindle::nearbyUnlockEnabled();
+ }
+ 
+ bool PamBackend::fingerprintEnrolled() const
+@@ -152,6 +154,11 @@ bool PamBackend::fingerprintEnrolled() const
+ void PamBackend::checkFingerprintEnrollment(const std::string &userName)
+ {
+     m_enrollmentFingers.clear();
++    // Rekindle: with a phone or watch to ask, the passive path is always offered.
++    if (rekindle::nearbyUnlockEnabled()) {
++        setFingerprintEnrolled(true);
++        return;
++    }
+     if (!fingerprintAvailable(userName)) {
+         setFingerprintEnrolled(false);
+         return;
+diff --git a/src/auth/rekindle_nearby.h b/src/auth/rekindle_nearby.h
+new file mode 100644
+index 0000000..dfad4ea
+--- /dev/null
++++ b/src/auth/rekindle_nearby.h
+@@ -0,0 +1,24 @@
++// Rekindle: unlock the lock screen with a paired phone or watch nearby.
++//
++// rekindle-unlockd (package rekindle-unlock) keeps ~/.config/rekindle/unlock-nearby
++// while at least one paired phone may unlock this Mac. The lock screen then runs its
++// fingerprint stack (cutefish-auth-fingerprint) even without a reader; that stack asks
++// the phone first through pam_exec, then the reader. The password always works too.
++#pragma once
++
++#include <cstdlib>
++#include <string>
++#include <unistd.h>
++
++namespace rekindle {
++
++inline bool nearbyUnlockEnabled()
++{
++    const char *home = std::getenv("HOME");
++    if (!home || !*home)
++        return false;
++    const std::string marker = std::string(home) + "/.config/rekindle/unlock-nearby";
++    return access(marker.c_str(), F_OK) == 0 && access("/usr/lib/rekindle/unlock/pam-helper", X_OK) == 0;
++}
++
++} // namespace rekindle

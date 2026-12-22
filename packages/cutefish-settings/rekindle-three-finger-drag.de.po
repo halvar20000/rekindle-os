@@ -1,0 +1,8 @@
+
+#: src/pages/touchpad/touchpadpage.cpp
+msgid "Three-finger drag"
+msgstr "Mit drei Fingern ziehen"
+
+#: src/pages/touchpad/touchpadpage.cpp
+msgid "Drag windows and select text with three fingers. To switch desks or show all windows, swipe with four fingers."
+msgstr "Mit drei Fingern Fenster bewegen und Text auswählen. Zum Wechseln der Arbeitsflächen oder für die Übersicht aller Fenster mit vier Fingern streichen."

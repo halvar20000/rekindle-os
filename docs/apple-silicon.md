@@ -17,7 +17,7 @@ Rekindle ersetzt also nicht den Apple-Silicon-Teil, sondern setzt auf das, was D
 Idee wie beim Intel-ISO (Debian + Cutefish + Rekindle obendrauf).
 
 Für Intel-Macs gebaute Teile (T1/T2, FaceTime-HD, Cirrus-Ton) kommen auf Apple Silicon nicht ins System.
-`rekindle-hwsetup` (0.3) erkennt Apple Silicon am Gerätebaum und stellt nur die Mac-Tastatur ein (MacBook Pro 13" mit
+`rekindle-hwsetup` (0.4) erkennt Apple Silicon am Gerätebaum und stellt nur die Mac-Tastatur ein (MacBook Pro 13" mit
 Touch Bar zusätzlich `tiny-dfr`).
 
 ## Zwei Wege

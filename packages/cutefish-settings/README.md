@@ -2,7 +2,7 @@
 
 Cutefish Settings (BSD-3-Clause, github.com/cutefishos/settings) mit einem kleinen Patch: Die About-Seite zeigt
 statt des fest eingebauten „Cutefish“ den Namen aus `/etc/os-release` (`NAME`, also „Rekindle OS“) in Rekindle-Orange
-und darunter „Rekindle OS 0.1 · based on Cutefish“. Auf einem echten Cutefish-System (`ID=cutefish`) bleibt alles wie im Original.
+und darunter „Rekindle OS 0.2 · based on Cutefish“. Auf einem echten Cutefish-System (`ID=cutefish`) bleibt alles wie im Original.
 
 Das Paket bringt `/etc/apt/preferences.d/rekindle-cutefish-settings.pref` mit, damit die tägliche Cutefish-Nightly
 diese Fassung nicht überschreibt. Für neue Cutefish-Stände `build.sh` im Build-chroot erneut ausführen.
@@ -37,3 +37,11 @@ sudo apt install -y --allow-downgrades ~/rekindle-build/settings/cutefish-settin
 
 Danach Einstellungen schließen und neu öffnen (kein Abmelden nötig). Die Anordnung erscheint nur, wenn mindestens
 zwei Bildschirme angeschlossen sind.
+
+## Mit drei Fingern ziehen (`rekindle-three-finger-drag.patch`, ab +rekindle3)
+
+Die Seite **Touchpad** hat den Schalter **Mit drei Fingern ziehen** (nach „Tippen und ziehen“). Er schaltet im
+Compositor (cutefish-compositor ab +rekindle11) das Drei-Finger-Ziehen von libinput ein: Fenster verschieben und Text
+markieren mit drei Fingern, wie am Mac. Ist er an, erklärt ein Hinweis darunter, dass Schreibtische wechseln und die
+Fensterübersicht dann mit vier Fingern gehen. Der Schalter erscheint nur, wenn das Trackpad es kann
+(`threeFingerDragAvailable`). Übersetzungen (de, fr) hängt `build.sh` an die po-Dateien an.

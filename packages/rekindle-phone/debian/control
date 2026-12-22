@@ -1,0 +1,19 @@
+Source: rekindle-phone
+Section: net
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-phone
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-4.0, kdeconnect
+Recommends: python3-qrcode, librsvg2-common, sshfs, libnotify-bin
+Description: Rekindle OS: Android-Handy mit dem Mac verbinden
+ App „Handy“: Android-Handy koppeln, Dateien und Fotos in beide Richtungen
+ schicken (auch per Ziehen), Zwischenablage senden, Akkustand, Handy
+ klingeln lassen, Dateien auf dem Handy öffnen. Mitteilungen des Handys
+ erscheinen am Mac. Technik: der KDE-Connect-Dienst im Hintergrund; seine
+ eigenen Fenster und Menüeinträge blendet Rekindle aus.

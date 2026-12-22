@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=iCloud Access
+Name[de]=iCloud-Zugang
+Comment=Show iCloud Drive in Files and copy your files and photos to this Mac
+Comment[de]=iCloud Drive in Files anzeigen und Dateien und Fotos auf diesen Mac übernehmen
+Exec=rekindle-icloud
+Icon=/usr/share/rekindle/icloud/rekindle-icloud.svg
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+Keywords=icloud;apple;drive;photos;cloud;migrate;import;
+Keywords[de]=icloud;apple;drive;fotos;cloud;umzug;übernehmen;importieren;
+StartupNotify=true

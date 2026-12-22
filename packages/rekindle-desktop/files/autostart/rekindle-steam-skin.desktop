@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Steam mit Mac-Knöpfen
+Comment=Spielt den Steam-Skin mit Mac-Fensterknöpfen nach Steam-Updates wieder ein
+Exec=/usr/lib/rekindle/steam-skin
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,19 @@
+Source: rekindle-icloud
+Section: net
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-icloud
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-4.0, rclone (>= 1.76), fuse3, xdg-user-dirs
+Recommends: libnotify-bin
+Description: Rekindle OS: iCloud Drive und iCloud Fotos (Beta)
+ Anmeldung mit der Apple-ID samt Bestätigungscode, iCloud Drive als Ordner
+ „iCloud Drive“ in der Files-Seitenleiste (rclone mount) und Kopieren von
+ iCloud Drive und iCloud Fotos auf den Mac mit einem Klick, als Umzugshilfe.
+ Nutzt das inoffizielle iCloud-Backend von rclone; Apple verlangt alle 30 Tage
+ eine neue Anmeldung mit Code.

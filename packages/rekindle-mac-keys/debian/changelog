@@ -1,3 +1,18 @@
+rekindle-mac-keys (0.8) unstable; urgency=medium
+
+  * ⌘1 bis ⌘9 werden zu Strg+1 bis Strg+9. Damit schalten ⌘1/⌘2/⌘3 in Files
+    zwischen Symbolen, Liste und Spalten um; bisher kam ⌘3 als Super+3 an.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 22 Dec 2026 11:20:00 +0100
+
+rekindle-mac-keys (0.7) unstable; urgency=medium
+
+  * ⌃⌘←, ⌃⌘→, ⌃⌘↑ und ⌃⌘F gehen an den Compositor durch (Fenster links/rechts
+    andocken, maximieren, Vollbild). Bisher machte die ⌘-Ebene daraus Strg+Pos1,
+    Strg+Ende, Strg+Pos1 bzw. Strg+F.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 14 Dec 2026 07:00:00 +0100
+
 rekindle-mac-keys (0.6) unstable; urgency=medium
 
   * ⌘⇧3, ⌘⇧4 und ⌘⇧5 (mit ⌃ in die Zwischenablage) lösen die Bildschirmfotos

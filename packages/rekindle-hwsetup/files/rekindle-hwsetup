@@ -96,6 +96,15 @@ if [ "$t2" = yes ]; then
     # rekindle-mac-t2 hat eben die t2linux-Quellen eingetragen
     apt-get update -q || exit 1
     $APT install linux-t2 apple-t2-audio-config apple-firmware-script tiny-dfr || exit 1
+    # Touch ID: fprintd zuerst, das postinst von t2-touchid startet dessen Dienst neu.
+    # Kein Abbruch bei Fehlern: ohne Touch ID bleibt das Passwort.
+    if $APT install fprintd libpam-fprintd && $APT install t2-touchid; then
+        # nur unser PAM-Profil (rekindle-touchid), nicht zusätzlich das von libpam-fprintd
+        pam-auth-update --package --disable fprintd || true
+        pam-auth-update --package || true
+    else
+        echo "Touch ID (t2-touchid) nicht eingerichtet, Anmeldung weiter mit Passwort"
+    fi
 else
     # Das ISO bringt den T2-Kernel für alle mit; auf anderen Rechnern wieder entfernen
     t2k=$(dpkg-query -W -f '${Package} ${db:Status-Abbrev}\n' 'linux-image-*-t2-*' 'linux-headers-*-t2-*' linux-t2 2>/dev/null \
