@@ -3,12 +3,15 @@
 # Debian Bananas). Die Cutefish-Nightly ist für Debian 13 gebaut und verlangt dessen Qt 6.8.2/libicu76 usw.;
 # hier wird aus denselben Quellen (deb-src der Nightly) gegen die installierten Bibliotheken gebaut.
 #   sudo tools/asahi-cutefish-build.sh        (ruft normalerweise tools/asahi-setup.sh auf)
-# Ergebnis: lokale Paketquelle file:/var/tmp/rekindle-asahi/cf-repo (Priorität 990), Fassungen +asahi1.
+# Ergebnis: lokale Paketquelle file:/var/lib/rekindle-asahi/cf-repo (Priorität 990), Fassungen +asahi1.
+# Sie bleibt dauerhaft (apt braucht sie); tools/build-asahi-image.sh übernimmt sie ins Abbild.
 # Gebaut wird nur, was sich aus der Nightly nicht installieren lässt; cutefish-webkit nur mit WEBKIT=1.
 set -uo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 W=${W:-/var/tmp/rekindle-asahi}/cf
-LREPO=$(dirname "$W")/cf-repo
+LREPO=${LREPO:-/var/lib/rekindle-asahi/cf-repo}
+OLD=/var/tmp/rekindle-asahi/cf-repo   # bis 22.12.2026; /var/tmp wird im Abbild geleert
+if [ -d "$OLD" ] && [ ! -d "$LREPO" ]; then mkdir -p "$(dirname "$LREPO")" && mv "$OLD" "$LREPO"; fi
 [ "$(id -u)" -eq 0 ] || { echo "Bitte mit sudo starten." >&2; exit 1; }
 NPROC=$(nproc)
 export DEBIAN_FRONTEND=noninteractive DEB_BUILD_OPTIONS="nocheck parallel=$NPROC"

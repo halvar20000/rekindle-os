@@ -1,0 +1,727 @@
+#!/usr/bin/python3
+# Rekindle OS: Ersteinrichtung beim ersten Start eines vorinstallierten Abbilds (z. B. Apple Silicon).
+# Läuft als root in cage vor dem Anmeldebildschirm (rekindle-firstboot.service, files/run):
+# Sprache, Tastatur, Zeitzone, WLAN, Benutzerkonto und Computername; danach startet der Anmeldebildschirm.
+#
+#   REKINDLE_FIRSTBOOT_DEMO=1 /usr/lib/rekindle-firstboot/rekindle-firstboot
+#       zum Ausprobieren in einer normalen Sitzung: zeigt alles, ändert nichts am System.
+import grp
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import threading
+import unicodedata
+
+import gi
+
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+DEMO = os.environ.get("REKINDLE_FIRSTBOOT_DEMO") == "1"
+VARDIR = "/var/lib/rekindle"
+FLAG = VARDIR + "/firstboot-pending"
+STATE = VARDIR + "/firstboot-state.json"
+LOGO = "/usr/share/rekindle/logo/rekindle-icon.svg"
+EXIT_RESTART = 3   # files/run startet cage mit der neuen Tastaturbelegung neu
+
+# (Locale, Name, Sprache der Ersteinrichtung, Tastatur-Index, Zeitzone)
+LANGUAGES = [
+    ("de_CH.UTF-8", "Deutsch (Schweiz)", "de", 0, "Europe/Zurich"),
+    ("de_DE.UTF-8", "Deutsch (Deutschland)", "de", 2, "Europe/Berlin"),
+    ("de_AT.UTF-8", "Deutsch (Österreich)", "de", 3, "Europe/Vienna"),
+    ("fr_CH.UTF-8", "Français (Suisse)", "fr", 1, "Europe/Zurich"),
+    ("fr_FR.UTF-8", "Français (France)", "fr", 4, "Europe/Paris"),
+    ("en_US.UTF-8", "English (US)", "en", 5, "America/New_York"),
+    ("en_GB.UTF-8", "English (UK)", "en", 7, "Europe/London"),
+    ("it_CH.UTF-8", "Italiano (Svizzera)", "en", 0, "Europe/Zurich"),
+    ("it_IT.UTF-8", "Italiano (Italia)", "en", 8, "Europe/Rome"),
+    ("es_ES.UTF-8", "Español (España)", "en", 9, "Europe/Madrid"),
+    ("nl_NL.UTF-8", "Nederlands", "en", 10, "Europe/Amsterdam"),
+]
+# (Name auf Englisch, xkb-Layout, xkb-Variante)
+KEYBOARDS = [
+    ("Swiss German", "ch", ""),
+    ("Swiss French", "ch", "fr"),
+    ("German", "de", ""),
+    ("Austrian", "at", ""),
+    ("French", "fr", ""),
+    ("US English", "us", ""),
+    ("US International", "us", "intl"),
+    ("British", "gb", ""),
+    ("Italian", "it", ""),
+    ("Spanish", "es", ""),
+    ("Dutch", "nl", ""),
+]
+
+TEXT = {
+    "de": {
+        "Choose your language": "Wähle deine Sprache",
+        "Continue": "Weiter",
+        "Back": "Zurück",
+        "Keyboard": "Tastatur",
+        "Which keyboard do you use?": "Welche Tastatur verwendest du?",
+        "Swiss German": "Schweiz – Deutsch",
+        "Swiss French": "Schweiz – Französisch",
+        "German": "Deutschland",
+        "Austrian": "Österreich",
+        "French": "Frankreich",
+        "US English": "USA",
+        "US International": "USA International",
+        "British": "Grossbritannien",
+        "Italian": "Italien",
+        "Spanish": "Spanien",
+        "Dutch": "Niederlande",
+        "Try your keyboard here": "Hier kannst du die Tastatur ausprobieren",
+        "Time zone": "Zeitzone",
+        "Where are you?": "Wo bist du?",
+        "Wi-Fi": "WLAN",
+        "Connect to the internet": "Mit dem Internet verbinden",
+        "Connected to the internet.": "Mit dem Internet verbunden.",
+        "Not connected. You can also do this later.": "Nicht verbunden. Das geht auch später.",
+        "Searching for networks …": "Suche Netzwerke …",
+        "No networks found.": "Keine Netzwerke gefunden.",
+        "Search again": "Erneut suchen",
+        "Password": "Passwort",
+        "Connect": "Verbinden",
+        "Connecting …": "Verbinde …",
+        "Could not connect: %s": "Verbindung fehlgeschlagen: %s",
+        "Skip": "Überspringen",
+        "Create your account": "Benutzerkonto erstellen",
+        "You sign in with this account. It may also change system settings.":
+            "Mit diesem Konto meldest du dich an. Es darf auch Systemeinstellungen ändern.",
+        "Full name": "Vollständiger Name",
+        "Account name": "Accountname",
+        "Repeat password": "Passwort wiederholen",
+        "Computer name": "Computername",
+        "Please enter your name.": "Bitte gib deinen Namen ein.",
+        "Account name: lowercase letters, digits and -, starting with a letter.":
+            "Accountname: Kleinbuchstaben, Ziffern und -, beginnend mit einem Buchstaben.",
+        "This account name is already taken.": "Dieser Accountname ist schon vergeben.",
+        "Please choose a password.": "Bitte wähle ein Passwort.",
+        "The passwords do not match.": "Die Passwörter stimmen nicht überein.",
+        "Computer name: letters, digits and -.": "Computername: Buchstaben, Ziffern und -.",
+        "Setting up your Mac …": "Dein Mac wird eingerichtet …",
+        "All set": "Alles bereit",
+        "Rekindle OS is ready. Sign in with your new account.":
+            "Rekindle OS ist bereit. Melde dich mit deinem neuen Konto an.",
+        "Start Rekindle OS": "Rekindle OS starten",
+        "Something went wrong": "Etwas ist schiefgegangen",
+        "Try again": "Erneut versuchen",
+    },
+    "fr": {
+        "Choose your language": "Choisissez votre langue",
+        "Continue": "Continuer",
+        "Back": "Retour",
+        "Keyboard": "Clavier",
+        "Which keyboard do you use?": "Quel clavier utilisez-vous ?",
+        "Swiss German": "Suisse – allemand",
+        "Swiss French": "Suisse – français",
+        "German": "Allemagne",
+        "Austrian": "Autriche",
+        "French": "France",
+        "US English": "États-Unis",
+        "US International": "États-Unis international",
+        "British": "Royaume-Uni",
+        "Italian": "Italie",
+        "Spanish": "Espagne",
+        "Dutch": "Pays-Bas",
+        "Try your keyboard here": "Essayez votre clavier ici",
+        "Time zone": "Fuseau horaire",
+        "Where are you?": "Où êtes-vous ?",
+        "Wi-Fi": "Wi-Fi",
+        "Connect to the internet": "Se connecter à Internet",
+        "Connected to the internet.": "Connecté à Internet.",
+        "Not connected. You can also do this later.": "Non connecté. Vous pourrez aussi le faire plus tard.",
+        "Searching for networks …": "Recherche des réseaux …",
+        "No networks found.": "Aucun réseau trouvé.",
+        "Search again": "Rechercher à nouveau",
+        "Password": "Mot de passe",
+        "Connect": "Se connecter",
+        "Connecting …": "Connexion …",
+        "Could not connect: %s": "Connexion impossible : %s",
+        "Skip": "Passer",
+        "Create your account": "Créer votre compte",
+        "You sign in with this account. It may also change system settings.":
+            "Vous vous connectez avec ce compte. Il peut aussi modifier les réglages du système.",
+        "Full name": "Nom complet",
+        "Account name": "Nom du compte",
+        "Repeat password": "Répéter le mot de passe",
+        "Computer name": "Nom de l’ordinateur",
+        "Please enter your name.": "Veuillez saisir votre nom.",
+        "Account name: lowercase letters, digits and -, starting with a letter.":
+            "Nom du compte : minuscules, chiffres et -, en commençant par une lettre.",
+        "This account name is already taken.": "Ce nom de compte est déjà utilisé.",
+        "Please choose a password.": "Veuillez choisir un mot de passe.",
+        "The passwords do not match.": "Les mots de passe ne correspondent pas.",
+        "Computer name: letters, digits and -.": "Nom de l’ordinateur : lettres, chiffres et -.",
+        "Setting up your Mac …": "Configuration de votre Mac …",
+        "All set": "Tout est prêt",
+        "Rekindle OS is ready. Sign in with your new account.":
+            "Rekindle OS est prêt. Connectez-vous avec votre nouveau compte.",
+        "Start Rekindle OS": "Démarrer Rekindle OS",
+        "Something went wrong": "Une erreur s’est produite",
+        "Try again": "Réessayer",
+    },
+}
+
+CSS = b"""
+window { background: #f5f5f7; font-size: 12pt; }
+.card { background: white; border-radius: 18px; padding: 36px 40px; box-shadow: 0 2px 16px rgba(0,0,0,0.08); }
+.title { font-size: 26pt; font-weight: 700; }
+.subtitle { font-size: 13pt; color: #6e6e73; }
+.error { color: #d70015; }
+.status { color: #6e6e73; }
+list { border-radius: 10px; border: 1px solid #d2d2d7; }
+row { padding: 8px 12px; }
+button.suggested-action { background: #ff7a1a; color: white; border-radius: 8px; padding: 6px 22px; }
+button.suggested-action:disabled { opacity: 0.5; }
+"""
+
+
+def run(cmd, **kw):
+    """Befehl ausführen; im Demo-Modus nur anzeigen. Gibt (ok, Ausgabe) zurück."""
+    if DEMO:
+        print("DEMO:", " ".join(cmd), file=sys.stderr)
+        return True, ""
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=kw.pop("timeout", 120), **kw)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    return p.returncode == 0, (p.stdout + p.stderr).strip()
+
+
+def write_file(path, text):
+    if DEMO:
+        print("DEMO: write", path, file=sys.stderr)
+        return
+    tmp = path + ".rekindle-new"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def load_state():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    if DEMO:
+        return
+    os.makedirs(VARDIR, exist_ok=True)
+    write_file(STATE, json.dumps(state))
+
+
+def account_from_name(full):
+    first = (full.strip().split() or [""])[0]
+    s = unicodedata.normalize("NFKD", first).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9-]", "", s)
+
+
+def time_zones():
+    ok, out = (False, "")
+    try:
+        p = subprocess.run(["timedatectl", "list-timezones"], capture_output=True, text=True, timeout=10)
+        ok, out = p.returncode == 0, p.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    zones = [z for z in out.split() if "/" in z] if ok else []
+    if not zones:
+        try:
+            with open("/usr/share/zoneinfo/tzdata.zi") as f:
+                zones = sorted({ln.split()[1] for ln in f if ln.startswith(("Z ", "L ")) and "/" in ln.split()[1]})
+        except OSError:
+            zones = ["Europe/Zurich", "Europe/Berlin", "Europe/Paris", "Europe/London", "America/New_York"]
+    return zones
+
+
+def hidpi_scale():
+    """Auf großen Bildschirmen (MacBook Pro, iMac) in cage doppelt skalieren; sonst ist alles winzig."""
+    try:
+        p = subprocess.run(["wlr-randr"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if p.returncode != 0:
+        return False
+    output, done = None, False
+    for line in p.stdout.splitlines():
+        if line and not line[0].isspace():
+            output = line.split()[0]
+        m = re.match(r"\s+(\d+)x(\d+) px.*current", line)
+        if output and m and int(m.group(1)) >= 2400:
+            subprocess.run(["wlr-randr", "--output", output, "--scale", "2"], timeout=5)
+            done = True
+    return done
+
+
+class FirstBoot(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.rekindle.FirstBoot")
+        self.exit_code = 0
+        self.state = load_state()
+        self.lang = self.state.get("lang", 0)
+        self.keyboard = self.state.get("keyboard", LANGUAGES[self.lang][3])
+        self.zones = time_zones()
+        self.zone = self.state.get("zone", LANGUAGES[self.lang][4])
+        self.page = self.state.get("page", 0)
+        self.window = None
+
+    def _(self, s):
+        return TEXT.get(LANGUAGES[self.lang][2], {}).get(s, s)
+
+    # ---------- Gerüst ----------
+    def do_activate(self):
+        scaled = DEMO or hidpi_scale()
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        if not scaled:
+            # Ohne wlr-randr: wenigstens die Schrift auf großen Bildschirmen vergrößern
+            monitors = Gdk.Display.get_default().get_monitors()
+            if monitors.get_n_items() and monitors.get_item(0).get_geometry().width >= 2400:
+                Gtk.Settings.get_default().props.gtk_xft_dpi = 96 * 1024 * 2
+        self.window = Gtk.ApplicationWindow(application=self, title="Rekindle OS")
+        self.window.set_default_size(1000, 760)
+        if not DEMO:
+            self.window.fullscreen()
+        self.build()
+        self.window.present()
+
+    def build(self):
+        self.pages = [self.page_language, self.page_keyboard, self.page_timezone, self.page_wifi,
+                      self.page_account, self.page_finish]
+        self.page = max(0, min(self.page, len(self.pages) - 1))
+        self.show_page()
+
+    def frame(self, title, subtitle, body, back=True, next_label=None, next_cb=None, extra=None):
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, width_request=620)
+        card.add_css_class("card")
+        logo = Gtk.Image.new_from_file(LOGO) if os.path.exists(LOGO) else Gtk.Image()
+        logo.set_pixel_size(72)
+        card.append(logo)
+        t = Gtk.Label(label=title, wrap=True, justify=Gtk.Justification.CENTER)
+        t.add_css_class("title")
+        card.append(t)
+        if subtitle:
+            s = Gtk.Label(label=subtitle, wrap=True, justify=Gtk.Justification.CENTER)
+            s.add_css_class("subtitle")
+            card.append(s)
+        card.append(body)
+        bar = Gtk.Box(spacing=12, margin_top=8)
+        if back and self.page > 0:
+            b = Gtk.Button(label=self._("Back"))
+            b.connect("clicked", lambda *_: self.go(-1))
+            bar.append(b)
+        bar.append(Gtk.Box(hexpand=True))
+        if extra:
+            bar.append(extra)
+        self.next_button = None
+        if next_label:
+            n = Gtk.Button(label=next_label)
+            n.add_css_class("suggested-action")
+            n.connect("clicked", lambda *_: (next_cb or (lambda: self.go(1)))())
+            bar.append(n)
+            self.next_button = n
+        card.append(bar)
+        outer.append(card)
+        return outer
+
+    def show_page(self):
+        self.window.set_child(self.pages[self.page]())
+        if self.next_button:
+            self.next_button.grab_focus()
+
+    def go(self, step):
+        self.page += step
+        self.state.update(page=self.page, lang=self.lang, keyboard=self.keyboard, zone=self.zone)
+        save_state(self.state)
+        self.show_page()
+
+    def choice_list(self, labels, selected, on_select, height=360):
+        lb = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        for label in labels:
+            lb.append(Gtk.Label(label=label, xalign=0))
+        sw = Gtk.ScrolledWindow(min_content_height=height, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sw.set_child(lb)
+        row = lb.get_row_at_index(selected)
+        if row:
+            lb.select_row(row)
+        lb.connect("row-selected", lambda _lb, r: r is not None and on_select(r.get_index()))
+        lb.connect("row-activated", lambda _lb, r: self.next_button and self.next_button.emit("clicked"))
+        return sw
+
+    # ---------- Seiten ----------
+    def page_language(self):
+        def pick(i):
+            if i == self.lang:
+                return
+            self.lang = i
+            self.keyboard = LANGUAGES[i][3]
+            self.zone = LANGUAGES[i][4]
+            GLib.idle_add(self.show_page)   # Texte in der neuen Sprache
+        body = self.choice_list([lang[1] for lang in LANGUAGES], self.lang, pick)
+        return self.frame("Willkommen · Bienvenue · Welcome", self._("Choose your language"), body,
+                          next_label=self._("Continue"))
+
+    def page_keyboard(self):
+        def pick(i):
+            self.keyboard = i
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.append(self.choice_list([self._(k[0]) for k in KEYBOARDS], self.keyboard, pick, height=300))
+
+        def next_():
+            name, layout, variant = KEYBOARDS[self.keyboard]
+            self.apply_keyboard(layout, variant)
+            current = (os.environ.get("XKB_DEFAULT_LAYOUT", "us"), os.environ.get("XKB_DEFAULT_VARIANT", ""))
+            if (layout, variant) != current and not DEMO:
+                # cage mit der neuen Belegung neu starten (files/run); weiter mit der nächsten Seite
+                self.page += 1
+                self.state.update(page=self.page, lang=self.lang, keyboard=self.keyboard, zone=self.zone)
+                save_state(self.state)
+                self.exit_code = EXIT_RESTART
+                self.quit()
+                return
+            self.go(1)
+        return self.frame(self._("Keyboard"), self._("Which keyboard do you use?"), box,
+                          next_label=self._("Continue"), next_cb=next_)
+
+    def page_timezone(self):
+        model = Gtk.StringList.new(self.zones)
+        dd = Gtk.DropDown(model=model)
+        dd.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+        dd.set_enable_search(True)
+        if self.zone in self.zones:
+            dd.set_selected(self.zones.index(self.zone))
+
+        def changed(*_):
+            i = dd.get_selected()
+            if 0 <= i < len(self.zones):
+                self.zone = self.zones[i]
+        dd.connect("notify::selected", changed)
+        return self.frame(self._("Time zone"), self._("Where are you?"), dd, next_label=self._("Continue"))
+
+    def page_wifi(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        status = Gtk.Label(xalign=0, wrap=True)
+        status.add_css_class("status")
+        box.append(status)
+        lb = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        sw = Gtk.ScrolledWindow(min_content_height=220, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sw.set_child(lb)
+        box.append(sw)
+        pw = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text=self._("Password"))
+        connect = Gtk.Button(label=self._("Connect"))
+        row = Gtk.Box(spacing=10)
+        pw.set_hexpand(True)
+        row.append(pw)
+        row.append(connect)
+        box.append(row)
+        rescan = Gtk.Button(label=self._("Search again"))
+        networks = []
+
+        def online():
+            ok, out = run(["nmcli", "-t", "networking", "connectivity", "check"], timeout=15)
+            return DEMO or (ok and out.strip() == "full")
+
+        def fill(found, is_online):
+            networks[:] = found
+            while lb.get_row_at_index(0):
+                lb.remove(lb.get_row_at_index(0))
+            for ssid, signal, secure in found:
+                lb.append(Gtk.Label(label=f"{ssid}   {'🔒 ' if secure else ''}{signal} %", xalign=0))
+            if is_online:
+                status.set_text(self._("Connected to the internet."))
+            elif not found:
+                status.set_text(self._("No networks found."))
+            else:
+                status.set_text(self._("Not connected. You can also do this later."))
+            rescan.set_sensitive(True)
+            return False
+
+        def scan():
+            rescan.set_sensitive(False)
+            status.set_text(self._("Searching for networks …"))
+
+            def work():
+                found = []
+                ok, out = run(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "device", "wifi", "list",
+                               "--rescan", "yes"], timeout=40)
+                seen = set()
+                for line in out.splitlines() if ok else []:
+                    parts = re.split(r"(?<!\\):", line)
+                    if len(parts) < 3:
+                        continue
+                    ssid = parts[0].replace("\\:", ":")
+                    if not ssid or ssid in seen:
+                        continue
+                    seen.add(ssid)
+                    found.append((ssid, parts[1], parts[2] not in ("", "--")))
+                if DEMO:
+                    found = [("Zuhause", "82", True), ("Gast", "40", False)]
+                GLib.idle_add(fill, found, online())
+            threading.Thread(target=work, daemon=True).start()
+
+        def do_connect(*_):
+            r = lb.get_selected_row()
+            if not r:
+                return
+            ssid = networks[r.get_index()][0]
+            cmd = ["nmcli", "device", "wifi", "connect", ssid]
+            if pw.get_text():
+                cmd += ["password", pw.get_text()]
+            status.set_text(self._("Connecting …"))
+            connect.set_sensitive(False)
+
+            def work():
+                ok, out = run(cmd, timeout=60)
+                is_online = online()
+
+                def done():
+                    connect.set_sensitive(True)
+                    if ok:
+                        status.set_text(self._("Connected to the internet.") if is_online else ssid)
+                        if self.next_button:
+                            self.next_button.set_label(self._("Continue"))
+                    else:
+                        status.set_text(self._("Could not connect: %s") % out.splitlines()[-1] if out else "?")
+                    return False
+                GLib.idle_add(done)
+            threading.Thread(target=work, daemon=True).start()
+
+        connect.connect("clicked", do_connect)
+        pw.connect("activate", do_connect)
+        rescan.connect("clicked", lambda *_: scan())
+        frame = self.frame(self._("Wi-Fi"), self._("Connect to the internet"), box,
+                           next_label=self._("Continue"), extra=rescan)
+        scan()
+        return frame
+
+    def page_account(self):
+        grid = Gtk.Grid(column_spacing=14, row_spacing=10)
+        fields = {}
+        labels = [("name", "Full name"), ("user", "Account name"), ("pw", "Password"), ("pw2", "Repeat password"),
+                  ("host", "Computer name")]
+        for i, (key, label) in enumerate(labels):
+            grid.attach(Gtk.Label(label=self._(label), xalign=1), 0, i, 1, 1)
+            e = Gtk.PasswordEntry(show_peek_icon=True) if key.startswith("pw") else Gtk.Entry()
+            e.set_hexpand(True)
+            grid.attach(e, 1, i, 1, 1)
+            fields[key] = e
+        err = Gtk.Label(xalign=0, wrap=True)
+        err.add_css_class("error")
+        grid.attach(err, 0, len(labels), 2, 1)
+        a = self.state.get("account", {})
+        fields["name"].set_text(a.get("name", ""))
+        fields["user"].set_text(a.get("user", ""))
+        fields["host"].set_text(a.get("host", ""))
+        touched = {"user": bool(a.get("user")), "host": bool(a.get("host"))}
+        guard = [False]
+
+        def name_changed(*_):
+            if guard[0]:
+                return
+            user = account_from_name(fields["name"].get_text())
+            guard[0] = True
+            if not touched["user"]:
+                fields["user"].set_text(user)
+            if not touched["host"]:
+                fields["host"].set_text(f"{fields['user'].get_text() or 'rekindle'}-mac")
+            guard[0] = False
+
+        def mark(key):
+            def f(*_):
+                if not guard[0]:
+                    touched[key] = True
+                    if key == "user":
+                        name_changed()
+            return f
+        fields["name"].connect("changed", name_changed)
+        fields["user"].connect("changed", mark("user"))
+        fields["host"].connect("changed", mark("host"))
+
+        def next_():
+            name = fields["name"].get_text().strip()
+            user = fields["user"].get_text().strip()
+            host = fields["host"].get_text().strip()
+            p1, p2 = fields["pw"].get_text(), fields["pw2"].get_text()
+            problem = None
+            if not name or ":" in name:
+                problem = "Please enter your name."
+            elif not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", user):
+                problem = "Account name: lowercase letters, digits and -, starting with a letter."
+            elif self.user_exists(user):
+                problem = "This account name is already taken."
+            elif not p1:
+                problem = "Please choose a password."
+            elif p1 != p2:
+                problem = "The passwords do not match."
+            elif not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", host):
+                problem = "Computer name: letters, digits and -."
+            if problem:
+                err.set_text(self._(problem))
+                return
+            self.account = dict(name=name, user=user, host=host, password=p1)
+            self.state["account"] = dict(name=name, user=user, host=host)   # ohne Passwort
+            self.go(1)
+        fields["pw2"].connect("activate", lambda *_: next_())
+        frame = self.frame(self._("Create your account"),
+                           self._("You sign in with this account. It may also change system settings."), grid,
+                           next_label=self._("Continue"), next_cb=next_)
+        GLib.idle_add(fields["name"].grab_focus)
+        return frame
+
+    def page_finish(self):
+        if not getattr(self, "account", None):
+            # Nach einem Neustart von cage ist das Passwort nicht mehr da: Konto noch einmal abfragen
+            self.page -= 1
+            return self.page_account()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        spinner = Gtk.Spinner(spinning=True, width_request=48, height_request=48)
+        box.append(spinner)
+        status = Gtk.Label(label=self._("Setting up your Mac …"), wrap=True)
+        status.add_css_class("subtitle")
+        box.append(status)
+        frame = self.frame(self._("Setting up your Mac …"), None, box, back=False)
+
+        def work():
+            error = self.apply_all()
+
+            def done():
+                spinner.set_spinning(False)
+                spinner.set_visible(False)
+                if error:
+                    self.window.set_child(self.frame(self._("Something went wrong"), error, Gtk.Box(),
+                                                     next_label=self._("Try again"),
+                                                     next_cb=lambda: self.show_page()))
+                    return False
+                self.window.set_child(self.frame(self._("All set"),
+                                                 self._("Rekindle OS is ready. Sign in with your new account."),
+                                                 Gtk.Box(), back=False, next_label=self._("Start Rekindle OS"),
+                                                 next_cb=self.quit))
+                return False
+            GLib.idle_add(done)
+        threading.Thread(target=work, daemon=True).start()
+        return frame
+
+    # ---------- Anwenden ----------
+    @staticmethod
+    def user_exists(user):
+        try:
+            pwd.getpwnam(user)
+            return True
+        except KeyError:
+            return False
+
+    @staticmethod
+    def apply_keyboard(layout, variant):
+        path = "/etc/default/keyboard"
+        try:
+            with open(path) as f:
+                lines = f.read().splitlines()
+        except OSError:
+            lines = ['XKBMODEL="pc105"', 'XKBOPTIONS=""', 'BACKSPACE="guess"']
+        out, seen = [], set()
+        for line in lines:
+            key = line.split("=", 1)[0].strip()
+            if key == "XKBLAYOUT":
+                line = f'XKBLAYOUT="{layout}"'
+            elif key == "XKBVARIANT":
+                line = f'XKBVARIANT="{variant}"'
+            seen.add(key)
+            out.append(line)
+        if "XKBLAYOUT" not in seen:
+            out.append(f'XKBLAYOUT="{layout}"')
+        if "XKBVARIANT" not in seen:
+            out.append(f'XKBVARIANT="{variant}"')
+        write_file(path, "\n".join(out) + "\n")
+        run(["setupcon", "--save-only"], timeout=30)
+
+    def apply_all(self):
+        """Sprache, Zeitzone, Konto, Computername. Gibt eine Fehlermeldung zurück oder None."""
+        loc = LANGUAGES[self.lang][0]
+        # Sprache: Locale erzeugen (dazu immer Englisch als Rückfall)
+        try:
+            with open("/etc/locale.gen") as f:
+                gen = f.read().splitlines()
+        except OSError:
+            gen = []
+        for want in {loc, "en_US.UTF-8"}:
+            entry = f"{want} UTF-8"
+            for i, line in enumerate(gen):
+                if re.fullmatch(r"#?\s*" + re.escape(entry) + r"\s*", line):
+                    gen[i] = entry
+                    break
+            else:
+                gen.append(entry)
+        write_file("/etc/locale.gen", "\n".join(gen) + "\n")
+        ok, out = run(["locale-gen"], timeout=300)
+        if not ok:
+            return "locale-gen: " + out[-300:]
+        run(["update-locale", f"LANG={loc}"])
+        # Zeitzone und Uhrzeit aus dem Netz
+        ok, out = run(["timedatectl", "set-timezone", self.zone])
+        if not ok:
+            run(["ln", "-sf", f"/usr/share/zoneinfo/{self.zone}", "/etc/localtime"])
+        run(["timedatectl", "set-ntp", "true"])
+        # Konto
+        a = self.account
+        if not self.user_exists(a["user"]) or DEMO:
+            groups = []
+            for g in ("sudo", "adm", "audio", "video", "render", "input", "plugdev", "netdev", "bluetooth",
+                      "lpadmin", "scanner", "users"):
+                try:
+                    grp.getgrnam(g)
+                    groups.append(g)
+                except KeyError:
+                    pass
+            ok, out = run(["useradd", "-m", "-s", "/bin/bash", "-c", a["name"], "-G", ",".join(groups), a["user"]])
+            if not ok:
+                return "useradd: " + out
+        ok, out = run(["chpasswd"], input=f"{a['user']}:{a['password']}\n")
+        if not ok:
+            return "chpasswd: " + out
+        # Benutzer-Sprache auch für Cutefish (falls dieses die Systemsprache nicht übernimmt)
+        # Computername
+        ok, _out = run(["hostnamectl", "set-hostname", a["host"]])
+        if not ok:
+            write_file("/etc/hostname", a["host"] + "\n")
+        try:
+            with open("/etc/hosts") as f:
+                hosts = f.read().splitlines()
+        except OSError:
+            hosts = ["127.0.0.1\tlocalhost"]
+        hosts = [h for h in hosts if not h.startswith("127.0.1.1")]
+        hosts.insert(1, f"127.0.1.1\t{a['host']}")
+        write_file("/etc/hosts", "\n".join(hosts) + "\n")
+        # root ohne Passwort-Anmeldung (Abbild kam mit offenem root), Einrichtung abschließen
+        run(["passwd", "-l", "root"])
+        if not DEMO:
+            for p in (STATE, FLAG):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+        return None
+
+
+def main():
+    if os.geteuid() != 0 and not DEMO:
+        print("Die Ersteinrichtung läuft als root (rekindle-firstboot.service). "
+              "Zum Ausprobieren: REKINDLE_FIRSTBOOT_DEMO=1", file=sys.stderr)
+        return 1
+    app = FirstBoot()
+    app.run([])
+    return app.exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,19 @@
+Source: rekindle-firstboot
+Section: admin
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: rekindle-firstboot
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-gi, gir1.2-gtk-4.0, cage, network-manager, locales, sudo, passwd,
+ tzdata, systemd
+Recommends: wlr-randr, rekindle-branding
+Description: Rekindle OS: Ersteinrichtung beim ersten Start
+ Fragt beim ersten Start eines vorinstallierten Rekindle-Abbilds (z. B. auf
+ Apple-Silicon-Macs) nach Sprache, Tastatur, Zeitzone, WLAN und Benutzerkonto,
+ wie der Einrichtungsassistent eines neuen Macs, und startet danach den
+ Anmeldebildschirm. Läuft nur, wenn /var/lib/rekindle/firstboot-pending
+ existiert; auf bestehenden Systemen tut das Paket nichts.

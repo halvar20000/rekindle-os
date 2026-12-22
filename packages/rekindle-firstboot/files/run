@@ -1,0 +1,11 @@
+#!/bin/sh
+# Startet die Ersteinrichtung in cage. Nach der Wahl der Tastatur beendet sich das Fenster mit 3; dann startet
+# cage mit der neuen Belegung neu, damit Passwörter so getippt werden, wie sie später gelten.
+while :; do
+    XKBLAYOUT=; XKBVARIANT=
+    [ -r /etc/default/keyboard ] && . /etc/default/keyboard
+    export XKB_DEFAULT_LAYOUT="${XKBLAYOUT:-us}" XKB_DEFAULT_VARIANT="${XKBVARIANT:-}"
+    cage -s -d -- /usr/lib/rekindle-firstboot/rekindle-firstboot
+    rc=$?
+    [ "$rc" = 3 ] || exit "$rc"
+done
