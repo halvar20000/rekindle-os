@@ -11,7 +11,7 @@ VERSION=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' "$REPO/packages/rekindle-release/
 [ -n "$VERSION" ] || { echo "VERSION_ID fehlt in packages/rekindle-release/os-release" >&2; exit 1; }
 STAMP=$(date +%Y%m%d)
 PKGS="rekindle-archive-keyring rekindle-release rekindle-branding rekindle-desktop rekindle-mac-keys
-      rekindle-hwsetup cutefish-settings cutefish-terminal cutefish-installer open-quickshare ulauncher plocate libnotify-bin artcraft-launcher rekindle-welcome rekindle-backup rekindle-install-guide rekindle-connect rekindle-airplay rekindle-phone rekindle-unlock"
+      rekindle-hwsetup cutefish-settings cutefish-terminal cutefish-installer open-quickshare ulauncher plocate libnotify-bin artcraft-launcher rekindle-welcome rekindle-backup rekindle-install-guide rekindle-connect rekindle-airplay rekindle-phone rekindle-unlock rekindle-icloud"
 log() { echo "== $*"; }
 
 mkdir -p "$W"; cd "$W"
@@ -85,10 +85,12 @@ chroot root /bin/sh -c "export DEBIAN_FRONTEND=noninteractive; apt-get install -
 chroot root apt-cache policy cutefish-core | sed -n '2,3p'
 
 log "Firmware für Hardware entfernen, die in keinem Mac steckt (Server-Netzwerk, Rechenzentrums-GPUs)"
-# netronome (~140 MB), marvell-prestera (~60 MB), nvidia-tesla-gsp (~60 MB). Grafik-Firmware für AMD und Nvidia
+# netronome (~140 MB), marvell-prestera (~60 MB), nvidia-tesla-gsp (~60 MB), dazu Netzwerkkarten für Server
+# (cavium, bnx2, bnx2x, qlogic, netxen, myricom; ~19 MB, stecken auch in jeder initrd). Grafik-Firmware für AMD und Nvidia
 # bleibt (alte Macs und auch PCs brauchen sie). Fliegt auch aus den initrds, die die Firmware mitschleppen.
 DROPFW=""
-for p in firmware-netronome firmware-marvell-prestera firmware-nvidia-tesla-535-gsp; do
+for p in firmware-netronome firmware-marvell-prestera firmware-nvidia-tesla-535-gsp \
+         firmware-cavium firmware-bnx2 firmware-bnx2x firmware-qlogic firmware-netxen firmware-myricom; do
     chroot root dpkg-query -W -f '${Status}' "$p" 2>/dev/null | grep -q "ok installed" && DROPFW="$DROPFW $p"
 done
 if [ -n "$DROPFW" ]; then
@@ -225,7 +227,9 @@ if [ "${PRUNE:-1}" = 1 ]; then
     # Was im Live-System installiert ist, braucht keine zweite Kopie als .deb. Übrig bleiben die Pakete,
     # die rekindle-hwsetup nach der Installation je nach Mac-Modell nachinstalliert.
     EMB="$W/apt-embedded"; rm -rf "$EMB"; mkdir -p "$EMB"
-    cp tree/live/filesystem.packages "$W/installed.list"
+    # Nur Paketnamen, ohne Version: sonst rutscht statt der installierten Fassung eine ältere aus testing/pkg
+    # hinein. cutefish-webkit (~36 MB) und ghostty-vt-dev braucht kein installiertes Rekindle-Paket.
+    { awk '{print $1}' tree/live/filesystem.packages; echo cutefish-webkit; echo cutefish-ghostty-vt-dev; } > "$W/installed.list"
     OWNER=${SUDO_USER:-root}; chown "$OWNER" "$EMB" "$W/installed.list"
     # Signieren mit dem Schlüssel des Benutzers (../os-private/apt-signing), nicht als root
     sudo -u "$OWNER" env APT_EXCLUDE="$W/installed.list" "$REPO/tools/apt-publish.sh" "$EMB" > "$W/apt-embedded.log" 2>&1 \

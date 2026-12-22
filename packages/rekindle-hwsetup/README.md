@@ -5,7 +5,7 @@ Läuft einmal nach der Installation (`rekindle-hwsetup.service`, nicht im Live-S
 | Modell (DMI `product_name`) | Pakete |
 |---|---|
 | MacBookPro13,1–3 / 14,1–3 (T1) | Kernel aus `trixie-backports`, `rekindle-mac-t1`, `rekindle-touchbar-t1`, `rekindle-sound-cs8409-dkms` |
-| T2-Macs (MacBookPro15/16, MacBookAir8/9, Macmini8, iMac20, iMacPro1, MacPro7) | `rekindle-mac-t2` (t2linux-Quellen), dann `linux-t2`, `apple-t2-audio-config`, `apple-firmware-script`, `tiny-dfr` |
+| T2-Macs (MacBookPro15/16, MacBookAir8/9, Macmini8, iMac20, iMacPro1, MacPro7) | `rekindle-mac-t2` (t2linux-Quellen), dann `linux-t2`, `apple-t2-audio-config`, `apple-firmware-script`, `tiny-dfr`, für Touch ID `fprintd`, `libpam-fprintd`, `t2-touchid` |
 | andere Intel-Macs | `rekindle-mac-legacy` |
 | FaceTime HD (PCIe `14e4:1570`) | `rekindle-facetimehd-dkms`, `rekindle-facetimehd-firmware` |
 | kein Apple-Gerät | `rekindle-keys pc` |

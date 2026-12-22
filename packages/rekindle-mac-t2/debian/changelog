@@ -1,3 +1,11 @@
+rekindle-mac-t2 (0.4) unstable; urgency=medium
+
+  * Touch ID startet auch mit dem Paket von t2linux: dessen Einstellungen
+    liegen in /usr/share/kait2en, /etc/kait2en/t2-touchid.conf ist nur noch
+    eine freiwillige Ergänzung. Ohne diese Datei brach der Dienst bisher ab.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 22 Dec 2026 12:00:00 +0100
+
 rekindle-mac-t2 (0.3) unstable; urgency=medium
 
   * Touch ID: neuer Dienst rekindle-touchid-hint. Wartet t2-touchid auf

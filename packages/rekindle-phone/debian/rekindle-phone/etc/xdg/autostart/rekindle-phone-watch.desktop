@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Phone (background)
-Name[de]=Handy (Hintergrund)
-Exec=rekindle-phone --watch
-NoDisplay=true
-Terminal=false
-X-GNOME-Autostart-enabled=true
