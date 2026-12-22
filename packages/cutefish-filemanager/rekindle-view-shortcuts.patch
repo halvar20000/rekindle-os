@@ -1,0 +1,23 @@
+Description: Rekindle: ⌘1/⌘2/⌘3 (Strg+1/2/3) schalten wirklich zwischen Symbolen, Liste und Spalten um
+ Das Menü Ansicht zeigte die Kürzel nur an; jetzt sind sie Fenster-Kürzel,
+ auch für die französische Ziffernreihe (&, é, ").
+Author: Rekindle OS
+---
+--- a/src/views/folderwindow.cpp
++++ b/src/views/folderwindow.cpp
+@@ -835,6 +835,15 @@
+     ui::Window& window = *m_window;
+     window.addShortcut(ui::ControlModifier, 'w', [this] { closeTab(m_currentTab); });
+     window.addShortcut(ui::ControlModifier, 'k', [this] { m_sidebar->connectToServer(); });
++    // Rekindle: ⌘1 Symbole, ⌘2 Liste, ⌘3 Spalten (Strg+Ziffer; das Menü zeigt die
++    // Kürzel nur an). Die Ziffernreihe einer französischen Tastatur gibt ohne
++    // Umschalt &, é und " - die gelten auch.
++    for (const uint32_t key : {uint32_t('1'), uint32_t('&')})
++        window.addShortcut(ui::ControlModifier, key, [] { Preferences::instance().setViewMethod(Preferences::Grid); });
++    for (const uint32_t key : {uint32_t('2'), uint32_t(0xe9)})
++        window.addShortcut(ui::ControlModifier, key, [] { Preferences::instance().setViewMethod(Preferences::List); });
++    for (const uint32_t key : {uint32_t('3'), uint32_t('"')})
++        window.addShortcut(ui::ControlModifier, key, [] { Preferences::instance().setViewMethod(Preferences::Columns); });
+     // A disk image's window has no tabs and no search field.
+     if (m_kind == Kind::DiskImage)
+         return;
