@@ -82,13 +82,14 @@ EOT
 # libavcodec61). Debian Bananas installiert aber "Testing" mit neueren Fassungen. Dann trixie als
 # Ersatzquelle eintragen, nur für Pakete, die es in Testing nicht (mehr) gibt (Priorität 100 < 500).
 if [ "${VERSION_CODENAME:-}" != trixie ]; then
+    DKEY=$(ls /usr/share/keyrings/debian-archive-keyring.pgp /usr/share/keyrings/debian-archive-keyring.gpg 2>/dev/null | head -1)
     cat > /etc/apt/sources.list.d/rekindle-trixie.sources <<EOT
 # Rekindle (tools/asahi-setup.sh): Debian-13-Bibliotheken für Cutefish auf Debian Testing
 Types: deb
 URIs: http://deb.debian.org/debian
 Suites: trixie trixie-updates
 Components: main
-Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+Signed-By: ${DKEY:-/usr/share/keyrings/debian-archive-keyring.gpg}
 EOT
     cat > /etc/apt/preferences.d/zz-rekindle-trixie.pref <<EOT
 Package: *
