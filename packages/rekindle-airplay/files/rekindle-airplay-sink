@@ -7,10 +7,28 @@
 # spielt; dann pausiert OwnTone und die HomePods brechen beim FLUSH ab.
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/rekindle-airplay"
 PIPE="$STATE/pipe/AirPlay"
+
+# War "AirPlay" zuletzt Standardausgabe, merkt sich WirePlumber das und legt
+# den Ton auf den Lautsprecher, sobald er wieder erscheint, auch wenn kein
+# Gerät gewählt ist. Deshalb vor dem Anlegen die vorherige Ausgabe eintragen;
+# ist ein Gerät gewählt, schaltet das Menü danach selbst auf AirPlay um.
+release_default() {
+    key=default.configured.audio.sink
+    pw-metadata 0 "$key" 2>/dev/null | grep -q '"rekindle_airplay"' || return 0
+    previous=$(cat "$STATE/previous-sink" 2>/dev/null || true)
+    case "$previous" in
+    ""|rekindle_airplay|auto_null|*[!A-Za-z0-9._:+-]*)
+        previous=$(pactl list short sinks | awk '$2 != "rekindle_airplay" && $2 != "auto_null" {print $2; exit}') ;;
+    esac
+    [ -n "$previous" ] || return 0
+    pw-metadata 0 "$key" "{\"name\":\"$previous\"}" Spa:String:JSON >/dev/null
+}
+
 case "${1:-}" in
 load)
     for i in $(seq 1 30); do pactl info >/dev/null 2>&1 && break; sleep 1; done
     pactl list short sinks | grep -q rekindle_airplay && exit 0
+    release_default
     pactl load-module module-null-sink sink_name=rekindle_airplay \
         sink_properties='device.description=AirPlay monitor.channel-volumes=true' >/dev/null ;;
 unload)

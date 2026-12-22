@@ -1,3 +1,23 @@
+rekindle-airplay (0.8) trixie; urgency=medium
+
+  * Ist Port 3689 belegt, nimmt OwnTone den nächsten freien; vorher brach der
+    Dienst mit "Address already in use" immer wieder ab (16,2).
+  * Dienst startet nicht mehr für Systemkonten (z. B. Anmeldebildschirm).
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 22 Dec 2026 19:00:00 +0100
+
+rekindle-airplay (0.7) trixie; urgency=medium
+
+  * Der Lautsprecher "AirPlay" zieht den Ton nicht mehr an sich, wenn kein
+    Gerät gewählt ist: vor dem Anlegen wird die vorherige Ausgabe wieder als
+    Standard eingetragen (Tonaussetzer alle paar Sekunden auf dem 16,2).
+  * Stürzt OwnTone wiederholt ab, gibt der Dienst nach 5 Versuchen in 2 Minuten
+    auf, statt den Lautsprecher endlos an- und abzumelden.
+  * Nach einem Neustart von OwnTone schaltet das Menü den Ton wieder auf die
+    gewählten Geräte.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Tue, 22 Dec 2026 16:50:00 +0000
+
 rekindle-airplay (0.6) trixie; urgency=medium
 
   * Das Menü startet den AirPlay-Dienst selbst, falls er für den Benutzer

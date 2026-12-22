@@ -19,7 +19,6 @@ import urllib.request
 
 from gi.repository import Gio, GLib
 
-API = "http://127.0.0.1:3689/api"
 SINK = "rekindle_airplay"
 ICON_DIR = "/usr/share/rekindle-airplay/icons"
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
@@ -47,9 +46,19 @@ def tr(text):
 
 # --- OwnTone ---------------------------------------------------------------
 
+def api_url(path):
+    """OwnTones Port wählt das Startskript (3689, wenn frei)."""
+    try:
+        with open(os.path.join(STATE, "port")) as f:
+            port = int(f.read())
+    except (OSError, ValueError):
+        port = 3689
+    return "http://127.0.0.1:%d/api%s" % (port, path)
+
+
 def api(method, path, body=None, timeout=3):
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(API + path, data=data, method=method)
+    request = urllib.request.Request(api_url(path), data=data, method=method)
     with urllib.request.urlopen(request, timeout=timeout) as reply:
         text = reply.read()
         return json.loads(text) if text.strip() else None
@@ -73,6 +82,15 @@ def pactl(*args):
 
 def sinks():
     return [line.split("\t")[1] for line in pactl("list", "short", "sinks").splitlines() if "\t" in line]
+
+
+def sink_id():
+    """Laufende Nummer des Lautsprechers "AirPlay" (nach jedem Anlegen neu) oder None."""
+    for line in pactl("list", "short", "sinks").splitlines():
+        fields = line.split("\t")
+        if len(fields) > 1 and fields[1] == SINK:
+            return fields[0]
+    return None
 
 
 def move_all(sink):
@@ -169,6 +187,7 @@ class AirPlayMenu:
         self.outputs = []          # None = OwnTone antwortet nicht
         self.device_ids = {}       # OwnTone-ID -> Menü-ID
         self.volume = 50
+        self.routed = None         # Nummer des Lautsprechers, auf den der Ton gelegt wurde
         self.revision = 1
         self.items = {}            # Menü-ID -> Aktion
         self.name = "org.kde.StatusNotifierItem-%d-1" % os.getpid()
@@ -360,11 +379,19 @@ class AirPlayMenu:
             self.bus.emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewIcon", None)
             self.bus.emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewToolTip", None)
             self.emit_changed()
-        if self.any_selected() != was_selected:
-            try:
-                route(self.any_selected())
-            except (OSError, subprocess.SubprocessError):
-                pass
+        # Auch umschalten, wenn der Lautsprecher neu angelegt wurde (Neustart von
+        # OwnTone) oder beim Auswählen noch fehlte.
+        try:
+            if self.any_selected():
+                current = sink_id()
+                if current and current != self.routed:
+                    route(True)
+                    self.routed = current
+            elif was_selected:
+                self.routed = None
+                route(False)
+        except (OSError, subprocess.SubprocessError):
+            pass
         return changed
 
     def refresh_tick(self):

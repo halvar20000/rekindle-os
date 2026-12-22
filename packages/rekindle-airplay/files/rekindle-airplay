@@ -7,6 +7,26 @@ STATE="${XDG_STATE_HOME:-$HOME/.local/state}/rekindle-airplay"
 PIPE_DIR="$STATE/pipe"
 mkdir -p "$PIPE_DIR" "$STATE/cache"
 [ -p "$PIPE_DIR/AirPlay" ] || { rm -f "$PIPE_DIR/AirPlay"; mkfifo "$PIPE_DIR/AirPlay"; }
-sed -e "s|@STATE@|$STATE|g" -e "s|@PIPE_DIR@|$PIPE_DIR|g" \
+# Port für OwnTones Steuerung: 3689 ist manchmal schon belegt (anderer
+# DAAP-Server, zweiter angemeldeter Benutzer); dann den nächsten freien nehmen.
+# Das Menü liest ihn aus $STATE/port.
+PORT=$(python3 - <<'PY'
+import socket
+for port in range(3689, 3720):
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("", port))
+            s.listen(1)
+        except OSError:
+            continue
+        print(port)
+        break
+else:
+    raise SystemExit("rekindle-airplay: kein freier Port zwischen 3689 und 3719")
+PY
+)
+echo "$PORT" > "$STATE/port"
+sed -e "s|@PORT@|$PORT|g" -e "s|@STATE@|$STATE|g" -e "s|@PIPE_DIR@|$PIPE_DIR|g" \
     /usr/share/rekindle-airplay/owntone.conf.in > "$STATE/owntone.conf"
 exec /usr/sbin/owntone -f -c "$STATE/owntone.conf" -P "$STATE/owntone.pid"
