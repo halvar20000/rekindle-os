@@ -1,3 +1,11 @@
+rekindle-mac-keys (0.7) unstable; urgency=medium
+
+  * ⌃⌘←, ⌃⌘→, ⌃⌘↑ und ⌃⌘F gehen an den Compositor durch (Fenster links/rechts
+    andocken, maximieren, Vollbild). Bisher machte die ⌘-Ebene daraus Strg+Pos1,
+    Strg+Ende, Strg+Pos1 bzw. Strg+F.
+
+ -- Rekindle OS <190751654+halvar20000@users.noreply.github.com>  Mon, 14 Dec 2026 07:00:00 +0100
+
 rekindle-mac-keys (0.6) unstable; urgency=medium
 
   * ⌘⇧3, ⌘⇧4 und ⌘⇧5 (mit ⌃ in die Zwischenablage) lösen die Bildschirmfotos

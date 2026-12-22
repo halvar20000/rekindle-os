@@ -1,0 +1,12 @@
+# Rekindle (rekindle-mac-t2): Paketquellen von t2linux für Macs mit T2-Chip
+# (Kernel linux-t2 mit t2bce, Ton, Touch Bar, WLAN-Firmware-Skript).
+# Quelle: https://github.com/AdityaGarg8/t2-ubuntu-repo
+Types: deb
+URIs: https://adityagarg8.github.io/t2-ubuntu-repo
+Suites: ./
+Signed-By: /usr/share/keyrings/rekindle-t2linux.gpg
+
+Types: deb
+URIs: https://github.com/AdityaGarg8/t2-ubuntu-repo/releases/download/trixie
+Suites: ./
+Signed-By: /usr/share/keyrings/rekindle-t2linux.gpg

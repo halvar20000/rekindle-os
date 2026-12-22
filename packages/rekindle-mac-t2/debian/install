@@ -1,0 +1,13 @@
+files/apt/rekindle-t2linux.sources etc/apt/sources.list.d/
+files/apt/rekindle-t2linux.pref etc/apt/preferences.d/
+files/keyrings/rekindle-t2linux.gpg usr/share/keyrings/
+files/grub/zz-rekindle-t2.cfg etc/default/grub.d/
+files/modules/rekindle-t2.conf etc/modules-load.d/
+files/lib/t2-firmware usr/lib/rekindle/
+files/lib/kbd-illum usr/lib/rekindle/
+files/tiny-dfr/config.toml etc/tiny-dfr/
+files/pam/rekindle-touchid usr/share/pam-configs/
+files/touchid/t2-touchid-start usr/lib/rekindle/
+files/touchid/50-rekindle.conf usr/lib/systemd/system/kait2en-t2-touchid.service.d/
+files/touchid/50-rekindle-t2.preset usr/lib/systemd/system-preset/
+files/lib/touchid-hint usr/lib/rekindle/

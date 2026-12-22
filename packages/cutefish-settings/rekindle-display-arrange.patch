@@ -1,0 +1,885 @@
+Description: Bildschirme wie auf dem Mac anordnen (Rekindle): Vorschau mit Hintergrundbild oben auf der
+ Display-Seite, ziehen und andocken, Menüleiste auf einen anderen Bildschirm ziehen, mit Wahltaste (Alt)
+ auf einen anderen ziehen zum Spiegeln. Ein Klick auf ein Bild wählt den Bildschirm; Reiter und X/Y-Felder entfallen.
+Author: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Forwarded: no
+---
+diff --git a/src/pages/display/arrangementview.cpp b/src/pages/display/arrangementview.cpp
+new file mode 100644
+index 0000000..b31a1e9
+--- /dev/null
++++ b/src/pages/display/arrangementview.cpp
+@@ -0,0 +1,602 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#include "pages/display/arrangementview.h"
++
++#include <algorithm>
++#include <climits>
++#include <cmath>
++#include <cstdlib>
++
++#include "ui/color_provider.h"
++#include "ui/event.h"
++#include "ui/image_view.h"
++#include "ui/label.h"
++#include "ui/painter.h"
++
++using namespace cutefish;
++using namespace cutefish::display;
++using namespace cutefish::ui;
++
++namespace settings {
++
++static constexpr double kMargin = 20;
++static constexpr double kRadius = 4;
++// Off displays sit in a row along the bottom.
++static constexpr double kDisabledHeight = 36;
++static constexpr double kDisabledGap = 10;
++// Desktop pixels to view pixels, at most: one 1920 wide display is 192.
++static constexpr double kMaximumScale = 0.1;
++// View pixels a press moves before it drags, and within which an edge
++// lines up with another.
++static constexpr double kDragDistance = 4;
++static constexpr double kAlignDistance = 10;
++// The menu bar's height on a picture, and how far around it a press takes it.
++static constexpr double kMenuBarHeight = 5;
++static constexpr double kMenuBarReach = 6;
++
++namespace {
++
++struct TileState
++{
++    std::string name;
++    // 0 none, else the white bar's opacity.
++    double menuBar = 0;
++    bool selected = false;
++    bool target = false;
++    bool disabled = false;
++    bool dragged = false;
++};
++
++} // namespace
++
++// Drawn over the wallpaper: the menu bar, the frame and the dimming.
++class TileOverlay : public View
++{
++public:
++    TileState state;
++
++protected:
++    void paint(Painter& painter) override
++    {
++        const RectF bounds = localRect();
++        if (state.disabled)
++            painter.fillRoundedRect(bounds, kRadius, Color{0, 0, 0}.withAlpha(0.5));
++        if (state.menuBar > 0) {
++            painter.save();
++            painter.clipRoundedRect(bounds, kRadius);
++            painter.fillRect({0, 0, bounds.width, kMenuBarHeight}, Color{255, 255, 255}.withAlpha(state.menuBar));
++            painter.restore();
++        }
++        if (state.target)
++            painter.strokeRoundedRect(bounds, kRadius, color(ColorId::Highlight), 3);
++        else if (state.selected)
++            painter.strokeRoundedRect(bounds, kRadius, color(ColorId::Highlight), 2);
++        else
++            painter.strokeRoundedRect(bounds, kRadius, Color{0, 0, 0}.withAlpha(0.35), 1);
++    }
++};
++
++class ArrangementView::Tile : public View
++{
++public:
++    Tile()
++    {
++        m_image = addChild<ImageView>();
++        m_image->setThumbnail(true);
++        m_image->setFillMode(ImageView::FillMode::PreserveAspectCrop);
++        m_image->setCornerRadius(kRadius);
++        m_overlay = addChild<TileOverlay>();
++        m_label = addChild<Label>();
++        m_label->setColor(ColorRecipe(Color{255, 255, 255}));
++        m_label->setFontSize(11);
++        m_label->setWeight(600);
++        m_label->setTextAlignment(Label::TextAlignment::Center);
++        m_label->setElide(Label::Elide::Right);
++        m_label->setVerticallyCentered(true);
++    }
++
++    void setWallpaper(const std::string& path)
++    {
++        if (path != m_wallpaper) {
++            m_wallpaper = path;
++            m_image->setSource(path);
++        }
++    }
++
++    void setState(const TileState& state)
++    {
++        m_overlay->state = state;
++        m_label->setText(state.name);
++        m_label->setVisible(!state.name.empty());
++        setOpacity(state.dragged ? 0.85 : 1);
++        m_overlay->requestPaint();
++    }
++
++protected:
++    void layout() override
++    {
++        const RectF bounds = localRect();
++        m_image->setGeometry(bounds);
++        m_overlay->setGeometry(bounds);
++        const double labelHeight = std::min(bounds.height, 18.0);
++        m_label->setGeometry({4, (bounds.height - labelHeight) / 2, std::max(0.0, bounds.width - 8), labelHeight});
++    }
++
++    // Under the wallpaper, and in place of one that is missing.
++    void paint(Painter& painter) override
++    {
++        painter.fillRoundedRect(localRect(), kRadius, Color::rgb(0x3a6ea5));
++    }
++
++private:
++    ImageView* m_image;
++    TileOverlay* m_overlay;
++    Label* m_label;
++    std::string m_wallpaper;
++};
++
++// The menu bar under the pointer while it is dragged to another display.
++class ArrangementView::MenuBarGhost : public View
++{
++protected:
++    void paint(Painter& painter) override
++    {
++        painter.drawShadow(localRect(), 1, 2, Color{0, 0, 0}.withAlpha(0.35));
++        painter.fillRect(localRect(), Color{255, 255, 255}.withAlpha(0.95));
++    }
++};
++
++ArrangementView::ArrangementView()
++{
++    setClipsChildren(true);
++}
++
++ArrangementView::~ArrangementView() = default;
++
++void ArrangementView::setWallpaper(const std::string& path)
++{
++    if (m_wallpaper == path)
++        return;
++    m_wallpaper = path;
++    for (Tile* tile : m_tiles)
++        tile->setWallpaper(path);
++}
++
++void ArrangementView::sync(OutputModel& model, int selectedRow)
++{
++    m_model = &model;
++    m_selected = selectedRow;
++    if (m_drag == Drag::Display || m_drag == Drag::MenuBar) {
++        m_syncPending = true;
++        return;
++    }
++    rebuild();
++}
++
++int ArrangementView::sourceRow(int row) const
++{
++    const int index = m_model->replicationSourceIndex(row);
++    if (index <= 0)
++        return -1;
++    int n = 1;
++    for (int other = 0; other < m_model->count(); ++other) {
++        if (other == row)
++            continue;
++        if (n++ == index)
++            return other;
++    }
++    return -1;
++}
++
++int ArrangementView::replicationIndex(int row, int source) const
++{
++    int n = 1;
++    for (int other = 0; other < m_model->count(); ++other) {
++        if (other == row)
++            continue;
++        if (other == source)
++            return n;
++        ++n;
++    }
++    return 0;
++}
++
++// The selected mode, turned and scaled, as the compositor lays it out.
++ArrangementView::Box ArrangementView::boxOf(int row) const
++{
++    int width = 1920;
++    int height = 1080;
++    const std::vector<std::string> resolutions = m_model->resolutions(row);
++    const int index = m_model->resolutionIndex(row);
++    if (index >= 0 && index < int(resolutions.size())) {
++        // "2160 × 1440": the first two numbers.
++        std::vector<int> numbers;
++        int value = -1;
++        for (char c : resolutions[index] + ' ') {
++            if (c >= '0' && c <= '9') {
++                value = std::max(value, 0) * 10 + (c - '0');
++            } else if (value >= 0) {
++                numbers.push_back(value);
++                value = -1;
++            }
++        }
++        if (numbers.size() >= 2 && numbers[0] > 0 && numbers[1] > 0) {
++            width = numbers[0];
++            height = numbers[1];
++        }
++    }
++    const int rotation = m_model->rotation(row);
++    if (rotation == OutputModel::Left || rotation == OutputModel::Right)
++        std::swap(width, height);
++    const double scale = m_model->scale(row) > 0 ? m_model->scale(row) : 1;
++    const OutputModel::Point position = m_model->position(row);
++    return {position.x, position.y, std::max(1, int(std::ceil(width / scale))),
++            std::max(1, int(std::ceil(height / scale)))};
++}
++
++ArrangementView::Tile* ArrangementView::tile(size_t index)
++{
++    while (m_tiles.size() <= index) {
++        Tile* tile = addChild<Tile>();
++        tile->setWallpaper(m_wallpaper);
++        m_tiles.push_back(tile);
++    }
++    return m_tiles[index];
++}
++
++void ArrangementView::rebuild()
++{
++    m_syncPending = false;
++    m_groups.clear();
++    m_disabled.clear();
++    if (m_model) {
++        const int count = m_model->count();
++        for (int row = 0; row < count; ++row) {
++            if (!m_model->isEnabled(row))
++                m_disabled.push_back(row);
++            else if (sourceRow(row) < 0)
++                m_groups.push_back({row, {}, boxOf(row), m_model->isPrimary(row)});
++        }
++        for (int row = 0; row < count; ++row) {
++            const int source = m_model->isEnabled(row) ? sourceRow(row) : -1;
++            if (source < 0)
++                continue;
++            auto group = std::find_if(m_groups.begin(), m_groups.end(),
++                                      [source](const Group& group) { return group.root == source; });
++            if (group == m_groups.end()) {
++                m_groups.push_back({row, {}, boxOf(row), m_model->isPrimary(row)});
++            } else {
++                group->mirrors.push_back(row);
++                group->primary |= m_model->isPrimary(row);
++            }
++        }
++    }
++    const size_t used = m_groups.size() + m_disabled.size();
++    for (size_t i = 0; i < used; ++i)
++        tile(i)->setVisible(true);
++    for (size_t i = used; i < m_tiles.size(); ++i)
++        m_tiles[i]->setVisible(false);
++    if (!m_ghost) {
++        m_ghost = addChild<MenuBarGhost>();
++        m_ghost->setVisible(false);
++    }
++    raiseChild(m_ghost);
++    updateTiles();
++    requestLayout();
++    requestPaint();
++}
++
++void ArrangementView::updateTiles()
++{
++    if (!m_model)
++        return;
++    for (size_t i = 0; i < m_groups.size(); ++i) {
++        const Group& group = m_groups[i];
++        TileState state;
++        state.name = m_model->name(group.root);
++        for (int mirror : group.mirrors)
++            state.name += " + " + m_model->name(mirror);
++        state.selected = m_selected == group.root
++                         || std::find(group.mirrors.begin(), group.mirrors.end(), m_selected) != group.mirrors.end();
++        const bool movingMenuBar = m_drag == Drag::MenuBar;
++        if (group.primary)
++            state.menuBar = movingMenuBar ? 0.3 : 0.9;
++        else if (movingMenuBar && m_dropTarget == int(i))
++            state.menuBar = 0.6;
++        state.target = m_dropTarget == int(i) && ((movingMenuBar && !group.primary) || m_mirrorDrop);
++        state.dragged = m_drag == Drag::Display && m_pressGroup == int(i);
++        m_tiles[i]->setState(state);
++    }
++    for (size_t i = 0; i < m_disabled.size(); ++i) {
++        TileState state;
++        state.name = m_model->name(m_disabled[i]);
++        state.disabled = true;
++        state.selected = m_selected == m_disabled[i];
++        m_tiles[m_groups.size() + i]->setState(state);
++    }
++}
++
++RectF ArrangementView::toView(const Box& box) const
++{
++    return {std::round(m_origin.x + box.x * m_scale), std::round(m_origin.y + box.y * m_scale),
++            std::round(box.width * m_scale), std::round(box.height * m_scale)};
++}
++
++RectF ArrangementView::disabledRect(size_t index) const
++{
++    const double width = kDisabledHeight * 16 / 9;
++    return {kMargin + index * (width + kDisabledGap), localRect().height - kMargin / 2 - kDisabledHeight, width,
++            kDisabledHeight};
++}
++
++void ArrangementView::layout()
++{
++    const RectF bounds = localRect();
++    double areaHeight = bounds.height - 2 * kMargin;
++    if (!m_disabled.empty())
++        areaHeight -= kDisabledHeight + kMargin / 2;
++    const double areaWidth = bounds.width - 2 * kMargin;
++    if (!m_groups.empty() && areaWidth > 0 && areaHeight > 0) {
++        int left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
++        for (const Group& group : m_groups) {
++            left = std::min(left, group.box.x);
++            top = std::min(top, group.box.y);
++            right = std::max(right, group.box.right());
++            bottom = std::max(bottom, group.box.bottom());
++        }
++        m_scale = std::min({kMaximumScale, areaWidth / std::max(1, right - left), areaHeight / std::max(1, bottom - top)});
++        m_origin = {kMargin + (areaWidth - (right - left) * m_scale) / 2 - left * m_scale,
++                    kMargin + (areaHeight - (bottom - top) * m_scale) / 2 - top * m_scale};
++    }
++    for (size_t i = 0; i < m_groups.size(); ++i) {
++        const bool dragged = m_drag == Drag::Display && m_pressGroup == int(i);
++        m_tiles[i]->setGeometry(toView(dragged ? draggedBox() : m_groups[i].box));
++    }
++    for (size_t i = 0; i < m_disabled.size(); ++i)
++        m_tiles[m_groups.size() + i]->setGeometry(disabledRect(i));
++}
++
++void ArrangementView::paint(Painter& painter)
++{
++    // Mirrored displays as a stack of pictures behind the first.
++    for (size_t i = 0; i < m_groups.size(); ++i) {
++        if (m_groups[i].mirrors.empty() || (m_drag == Drag::Display && m_pressGroup == int(i)))
++            continue;
++        const RectF rect = toView(m_groups[i].box);
++        for (size_t n = std::min<size_t>(m_groups[i].mirrors.size(), 2); n > 0; --n) {
++            const double shift = 4.0 * n;
++            painter.fillRoundedRect({rect.x + shift, rect.y + shift, rect.width, rect.height}, kRadius,
++                                    Color::rgb(0x2b5582).withAlpha(0.9));
++            painter.strokeRoundedRect({rect.x + shift, rect.y + shift, rect.width, rect.height}, kRadius,
++                                      Color{0, 0, 0}.withAlpha(0.35), 1);
++        }
++    }
++    // Where a dragged display docks when it is let go.
++    if (m_drag == Drag::Display && !m_mirrorDrop && m_pressGroup >= 0 && m_groups.size() > 1) {
++        const RectF rect = toView(snapped(m_pressGroup, draggedBox()));
++        painter.fillRoundedRect(rect, kRadius, color(ColorId::Highlight).withAlpha(0.18));
++        painter.strokeRoundedRect(rect, kRadius, color(ColorId::Highlight).withAlpha(0.7), 1);
++    }
++}
++
++int ArrangementView::groupAt(PointF point, int except) const
++{
++    // The topmost first, as they paint.
++    for (int i = int(m_groups.size()) - 1; i >= 0; --i) {
++        if (i != except && toView(m_groups[i].box).contains(point))
++            return i;
++    }
++    return -1;
++}
++
++int ArrangementView::disabledAt(PointF point) const
++{
++    for (size_t i = 0; i < m_disabled.size(); ++i) {
++        if (disabledRect(i).contains(point))
++            return int(i);
++    }
++    return -1;
++}
++
++bool ArrangementView::onMenuBar(int group, PointF point) const
++{
++    if (group < 0 || !m_groups[group].primary)
++        return false;
++    const RectF rect = toView(m_groups[group].box);
++    return point.y < rect.y + kMenuBarHeight + kMenuBarReach;
++}
++
++ArrangementView::Box ArrangementView::draggedBox() const
++{
++    Box box = m_groups[m_pressGroup].box;
++    box.x += int(std::lround((m_pointer.x - m_pressPoint.x) / m_scale));
++    box.y += int(std::lround((m_pointer.y - m_pressPoint.y) / m_scale));
++    return box;
++}
++
++ArrangementView::Box ArrangementView::snapped(int group, Box free) const
++{
++    const int align = int(std::lround(kAlignDistance / m_scale));
++    Box best = free;
++    long bestDistance = LONG_MAX;
++    for (int i = 0; i < int(m_groups.size()); ++i) {
++        if (i == group)
++            continue;
++        const Box& other = m_groups[i].box;
++        for (int edge = 0; edge < 4; ++edge) {
++            // 0 above, 1 right of, 2 below, 3 left of the other.
++            const bool beside = edge % 2;
++            Box box = free;
++            if (beside) {
++                const int overlap = std::min({32, box.height, other.height});
++                box.x = edge == 1 ? other.right() : other.x - box.width;
++                box.y = std::clamp(box.y, other.y - box.height + overlap, other.bottom() - overlap);
++                if (std::abs(box.y - other.y) <= align)
++                    box.y = other.y;
++                else if (std::abs(box.bottom() - other.bottom()) <= align)
++                    box.y = other.bottom() - box.height;
++                else if (std::abs(box.y + box.height / 2 - (other.y + other.height / 2)) <= align)
++                    box.y = other.y + other.height / 2 - box.height / 2;
++            } else {
++                const int overlap = std::min({32, box.width, other.width});
++                box.y = edge == 0 ? other.y - box.height : other.bottom();
++                box.x = std::clamp(box.x, other.x - box.width + overlap, other.right() - overlap);
++                if (std::abs(box.x - other.x) <= align)
++                    box.x = other.x;
++                else if (std::abs(box.right() - other.right()) <= align)
++                    box.x = other.right() - box.width;
++                else if (std::abs(box.x + box.width / 2 - (other.x + other.width / 2)) <= align)
++                    box.x = other.x + other.width / 2 - box.width / 2;
++            }
++            bool overlaps = false;
++            for (int j = 0; j < int(m_groups.size()); ++j)
++                overlaps |= j != group && m_groups[j].box.intersects(box);
++            if (overlaps)
++                continue;
++            const long distance = std::labs(long(box.x) - free.x) + std::labs(long(box.y) - free.y);
++            if (distance < bestDistance) {
++                bestDistance = distance;
++                best = box;
++            }
++        }
++    }
++    return best;
++}
++
++CursorShape ArrangementView::cursorShape() const
++{
++    return m_drag == Drag::Display || m_drag == Drag::MenuBar ? CursorShape::Grabbing : CursorShape::Default;
++}
++
++void ArrangementView::pointerPress(const PointerEvent& event)
++{
++    if (event.button != MouseButton::Left || !m_model)
++        return;
++    m_pressPoint = m_pointer = event.position;
++    m_pressGroup = groupAt(event.position);
++    m_pressDisabled = m_pressGroup < 0 ? disabledAt(event.position) : -1;
++    m_pressMenuBar = onMenuBar(m_pressGroup, event.position);
++    m_drag = m_pressGroup >= 0 || m_pressDisabled >= 0 ? Drag::Pending : Drag::None;
++}
++
++void ArrangementView::pointerMove(const PointerEvent& event)
++{
++    if (m_drag == Drag::None)
++        return;
++    m_pointer = event.position;
++    if (m_drag == Drag::Pending) {
++        if (m_pressGroup < 0 || std::hypot(m_pointer.x - m_pressPoint.x, m_pointer.y - m_pressPoint.y) < kDragDistance)
++            return;
++        const bool mirrored = !m_groups[m_pressGroup].mirrors.empty();
++        if (m_pressMenuBar && m_groups.size() > 1)
++            m_drag = Drag::MenuBar;
++        else if (m_groups.size() > 1 || mirrored)
++            m_drag = Drag::Display;
++        else
++            return;
++        if (m_drag == Drag::Display)
++            raiseChild(m_tiles[m_pressGroup]);
++        raiseChild(m_ghost);
++    }
++    if (m_drag == Drag::MenuBar) {
++        m_dropTarget = groupAt(m_pointer);
++        const RectF source = toView(m_groups[m_pressGroup].box);
++        const double width = m_dropTarget >= 0 ? toView(m_groups[m_dropTarget].box).width : source.width;
++        m_ghost->setGeometry({m_pointer.x - width / 2, m_pointer.y - kMenuBarHeight / 2, width, kMenuBarHeight});
++        m_ghost->setVisible(true);
++    } else {
++        m_mirrorDrop = (event.modifiers & AltModifier) != 0;
++        m_dropTarget = m_mirrorDrop ? groupAt(m_pointer, m_pressGroup) : -1;
++        if (m_dropTarget < 0)
++            m_mirrorDrop = false;
++        m_tiles[m_pressGroup]->setGeometry(toView(draggedBox()));
++    }
++    updateTiles();
++    requestPaint();
++}
++
++void ArrangementView::pointerRelease(const PointerEvent& event)
++{
++    if (m_drag == Drag::None)
++        return;
++    m_pointer = event.position;
++    finishDrag(event);
++}
++
++void ArrangementView::finishDrag(const PointerEvent& event)
++{
++    const Drag drag = m_drag;
++    const bool alt = (event.modifiers & AltModifier) != 0;
++    // Everything the change needs, taken before the model answers with a sync.
++    OutputModel* model = m_model;
++    const Group group = m_pressGroup >= 0 ? m_groups[m_pressGroup] : Group();
++    const int target = drag == Drag::MenuBar ? groupAt(m_pointer)
++                       : alt                 ? groupAt(m_pointer, m_pressGroup)
++                                             : -1;
++    const Group targetGroup = target >= 0 ? m_groups[target] : Group();
++    const Box dropped = drag == Drag::Display ? snapped(m_pressGroup, draggedBox()) : Box();
++    const int disabledRow = m_pressDisabled >= 0 ? m_disabled[m_pressDisabled] : -1;
++    endDrag();
++
++    switch (drag) {
++    case Drag::Pending: {
++        // A click picks the display; another click on a mirror stack the next in it.
++        int row = disabledRow;
++        if (group.root >= 0) {
++            std::vector<int> rows{group.root};
++            rows.insert(rows.end(), group.mirrors.begin(), group.mirrors.end());
++            const auto current = std::find(rows.begin(), rows.end(), m_selected);
++            row = current == rows.end() ? rows.front() : rows[(current - rows.begin() + 1) % rows.size()];
++        }
++        if (row >= 0 && onSelected)
++            onSelected(row);
++        break;
++    }
++    case Drag::MenuBar:
++        if (target >= 0 && !targetGroup.primary)
++            model->setPrimary(targetGroup.root);
++        break;
++    case Drag::Display:
++        if (alt && target >= 0) {
++            model->setReplicationSourceIndex(group.root, replicationIndex(group.root, targetGroup.root));
++        } else if (alt && !group.mirrors.empty()) {
++            // Option-dragging a stack takes its last display out, to where it is dropped.
++            const int row = group.mirrors.back();
++            const std::string id = model->id(row);
++            if (model->setReplicationSourceIndex(row, 0) && onMoveAfterApply)
++                onMoveAfterApply(id, {dropped.x, dropped.y});
++        } else if (!(dropped == group.box)) {
++            model->setPosition(group.root, {dropped.x, dropped.y});
++        }
++        break;
++    case Drag::None:
++        break;
++    }
++}
++
++void ArrangementView::endDrag()
++{
++    m_drag = Drag::None;
++    m_dropTarget = -1;
++    m_mirrorDrop = false;
++    m_pressMenuBar = false;
++    if (m_ghost)
++        m_ghost->setVisible(false);
++    if (m_syncPending) {
++        rebuild();
++    } else {
++        // The tiles back in their order and places.
++        for (Tile* tile : m_tiles)
++            raiseChild(tile);
++        if (m_ghost)
++            raiseChild(m_ghost);
++        updateTiles();
++        requestLayout();
++        requestPaint();
++    }
++    m_pressGroup = -1;
++    m_pressDisabled = -1;
++}
++
++} // namespace settings
+diff --git a/src/pages/display/arrangementview.h b/src/pages/display/arrangementview.h
+new file mode 100644
+index 0000000..73e5336
+--- /dev/null
++++ b/src/pages/display/arrangementview.h
+@@ -0,0 +1,131 @@
++// SPDX-FileCopyrightText: 2026 Rekindle OS
++// SPDX-License-Identifier: BSD-3-Clause
++
++#pragma once
++
++#include <functional>
++#include <string>
++#include <vector>
++
++#include "cutefish/display/output_model.h"
++#include "ui/view.h"
++
++namespace settings {
++
++// The displays as small pictures of the desktop, placed as they stand
++// (Rekindle): a click picks one, a drag moves it and docks it against
++// another, a drag with Option (Alt) held onto another mirrors it, and the
++// white bar on the main display moves the menu bar to the display it is
++// dropped on. Every change goes to the OutputModel, which applies it.
++class ArrangementView : public cutefish::ui::View
++{
++public:
++    ArrangementView();
++    ~ArrangementView() override;
++
++    // Rebuilds the pictures from the model; the row is the one shown below.
++    void sync(cutefish::display::OutputModel& model, int selectedRow);
++    void setWallpaper(const std::string& path);
++
++    // Displays that stand apart (not mirrored or off).
++    int groupCount() const { return int(m_groups.size()); }
++
++    std::function<void(int row)> onSelected;
++    // A display taken out of a mirror goes where it was dropped once the
++    // model has applied that: its id and position.
++    std::function<void(const std::string& id, cutefish::display::OutputModel::Point position)> onMoveAfterApply;
++
++    bool acceptsPointer() const override { return true; }
++    cutefish::ui::CursorShape cursorShape() const override;
++
++    class Tile;
++    class MenuBarGhost;
++
++protected:
++    void layout() override;
++    void paint(cutefish::ui::Painter& painter) override;
++    void pointerPress(const cutefish::ui::PointerEvent& event) override;
++    void pointerMove(const cutefish::ui::PointerEvent& event) override;
++    void pointerRelease(const cutefish::ui::PointerEvent& event) override;
++
++private:
++    // Logical desktop pixels.
++    struct Box
++    {
++        int x = 0;
++        int y = 0;
++        int width = 1;
++        int height = 1;
++
++        int right() const { return x + width; }
++        int bottom() const { return y + height; }
++        bool intersects(const Box& other) const
++        {
++            return x < other.right() && other.x < right() && y < other.bottom() && other.y < bottom();
++        }
++        bool operator==(const Box&) const = default;
++    };
++
++    // A display and the ones mirroring it.
++    struct Group
++    {
++        int root = -1;
++        std::vector<int> mirrors;
++        Box box;
++        bool primary = false;
++    };
++
++    enum class Drag {
++        None,
++        Pending,
++        Display,
++        MenuBar,
++    };
++
++    void rebuild();
++    void updateTiles();
++    Tile* tile(size_t index);
++    int sourceRow(int row) const;
++    // The model's replication index that makes the row mirror the source.
++    int replicationIndex(int row, int sourceRow) const;
++    Box boxOf(int row) const;
++    cutefish::ui::RectF toView(const Box& box) const;
++    cutefish::ui::RectF disabledRect(size_t index) const;
++    int groupAt(cutefish::ui::PointF point, int except = -1) const;
++    int disabledAt(cutefish::ui::PointF point) const;
++    bool onMenuBar(int group, cutefish::ui::PointF point) const;
++    // The dragged group's box, free under the pointer.
++    Box draggedBox() const;
++    // Where the group would dock: against the nearest edge of another,
++    // overlapping none, tops, bottoms or centres lined up when close.
++    Box snapped(int group, Box free) const;
++    void finishDrag(const cutefish::ui::PointerEvent& event);
++    void endDrag();
++
++    cutefish::display::OutputModel* m_model = nullptr;
++    std::string m_wallpaper;
++    int m_selected = 0;
++    std::vector<Group> m_groups;
++    std::vector<int> m_disabled;
++    // Reused across syncs, so the wallpaper is not loaded again: groups
++    // first, then the displays that are off.
++    std::vector<Tile*> m_tiles;
++    MenuBarGhost* m_ghost = nullptr;
++
++    // view = origin + desktop * scale.
++    double m_scale = 0.1;
++    cutefish::ui::PointF m_origin;
++
++    Drag m_drag = Drag::None;
++    int m_pressGroup = -1;
++    int m_pressDisabled = -1;
++    bool m_pressMenuBar = false;
++    cutefish::ui::PointF m_pressPoint;
++    cutefish::ui::PointF m_pointer;
++    int m_dropTarget = -1;
++    bool m_mirrorDrop = false;
++    // A sync that came during a drag, done when it ends.
++    bool m_syncPending = false;
++};
++
++} // namespace settings
+diff --git a/src/pages/display/displaypage.cpp b/src/pages/display/displaypage.cpp
+index 204f30c..027ee2f 100644
+--- a/src/pages/display/displaypage.cpp
++++ b/src/pages/display/displaypage.cpp
+@@ -15,8 +15,10 @@
+ #include "base/locale.h"
+ #include "base/signal.h"
+ #include "base/timer.h"
++#include "cutefish/appearance/appearance.h"
+ #include "cutefish/display/night_light.h"
+ #include "cutefish/display/screen.h"
++#include "pages/display/arrangementview.h"
+ #include "ui/dialog_window.h"
+ #include "ui/label.h"
+ #include "ui/cell_layout.h"
+@@ -226,6 +228,7 @@ public:
+     explicit DisplayPage(SettingsWindow& window)
+         : Page(window, tr("Display"))
+     {
++        buildArrangementView();
+         m_screens = content()->addChild<ColumnLayout>();
+         m_screens->setSpacing(metrics::sectionLabelSpacing);
+         m_screens->setLayoutHints({.fillWidth = true});
+@@ -265,6 +268,9 @@ public:
+         m_subscriptions.push_back(m_screen.outputModel().changed.connect([this] { updateScreens(); }));
+         m_subscriptions.push_back(m_brightness.changed.connect([this] { updateBrightness(); }));
+         m_subscriptions.push_back(m_nightLight.changed.connect([this] { updateNightLight(); }));
++        m_subscriptions.push_back(m_appearance.changed.connect(
++                [this] { m_arrangementView->setWallpaper(m_appearance.wallpaper()); }));
++        m_arrangementView->setWallpaper(m_appearance.wallpaper());
+         updateScreens();
+         updateNightLight();
+     }
+@@ -278,6 +284,47 @@ private:
+     OutputModel& outputs() { return m_screen.outputModel(); }
+     int currentRow() const { return std::max(0, m_screenTabs->currentIndex()); }
+ 
++    // Rekindle: the displays as pictures to click and drag, as on a Mac.
++    void buildArrangementView()
++    {
++        m_arrangementCard = content()->addChild<Card>();
++        m_arrangementCard->setName("display:arrange");
++        m_arrangementCard->setSpacing(metrics::cardSpacing);
++        Label* hint = m_arrangementCard->addChild<SecondaryLabel>(
++                tr("To rearrange displays, drag them to the desired position. To mirror displays, hold Option (Alt) "
++                   "while dragging them on top of each other. To relocate the menu bar, drag it to a different "
++                   "display."));
++        hint->setWrap(true);
++        hint->setLayoutHints({.fillWidth = true});
++        m_arrangementView = m_arrangementCard->addChild<ArrangementView>();
++        m_arrangementView->setName("display:arrangement-view");
++        m_arrangementView->setLayoutHints({.fillWidth = true, .preferredHeight = 240});
++        m_arrangementView->onSelected = [this](int row) {
++            m_screenTabs->setCurrentIndex(row);
++            updateScreens();
++        };
++        m_arrangementView->onMoveAfterApply = [this](const std::string& id, OutputModel::Point position) {
++            m_pendingMoveId = id;
++            m_pendingMove = position;
++        };
++    }
++
++    // A display taken out of a mirror moves where it was dropped once that
++    // has been applied, as the model takes one change at a time.
++    void applyPendingMove()
++    {
++        if (m_pendingMoveId.empty() || m_screen.busy() || m_screen.dirty() || m_screen.pendingConfirmation())
++            return;
++        const std::string id = m_pendingMoveId;
++        m_pendingMoveId.clear();
++        for (int row = 0; row < outputs().count(); ++row) {
++            if (outputs().id(row) == id && outputs().isEnabled(row)) {
++                outputs().setPosition(row, m_pendingMove);
++                return;
++            }
++        }
++    }
++
+     void buildModes()
+     {
+         Card* card = m_screenPage->addChild<Card>(Card::Style::List);
+@@ -343,6 +390,8 @@ private:
+         m_mode->onActivated = [this](int index) { outputs().setReplicationSourceIndex(currentRow(), index); };
+ 
+         HalfRow* positionRow = m_arrangement->addChild<HalfRow>(tr("Position"));
++        // Rekindle: the pictures above place the displays.
++        positionRow->setVisible(false);
+         positionRow->setInteractive(false);
+         positionRow->setMinimumRowHeight(metrics::controlRowHeight);
+         RowLayout* fields = positionRow->addContent<RowLayout>();
+@@ -423,8 +472,12 @@ private:
+             m_screenTabs->setCurrentIndex(std::min(std::max(current, 0), std::max(count - 1, 0)));
+         }
+         m_screens->setVisible(count > 0);
+-        m_screenName->setVisible(count == 1);
+-        m_screenTabs->setVisible(count > 1);
++        // Rekindle: with several displays the pictures pick one; its name heads the rows.
++        m_screenName->setVisible(count > 0);
++        m_screenTabs->setVisible(false);
++        m_arrangementCard->setVisible(count > 1 && m_screen.available());
++        m_arrangementCard->setEnabled(!m_screen.busy() && !m_screen.pendingConfirmation());
++        m_arrangementView->sync(model, currentRow());
+         const int row = currentRow();
+         m_screenName->setText(count > 0 && !model.name(row).empty() ? model.name(row) : tr("Screen"));
+         m_screenPage->setEnabled(m_screen.available() && !m_screen.busy() && !m_screen.pendingConfirmation());
+@@ -487,6 +540,7 @@ private:
+         m_error->setText(m_screen.available() ? m_screen.error()
+                                               : tr("Display configuration is unavailable in this session."));
+         updateConfirmation();
++        applyPendingMove();
+     }
+ 
+     void updateBrightness()
+@@ -551,6 +605,11 @@ private:
+ 
+     Screen m_screen;
+     NightLight m_nightLight;
++    appearance::Appearance m_appearance;
++    Card* m_arrangementCard;
++    ArrangementView* m_arrangementView;
++    std::string m_pendingMoveId;
++    OutputModel::Point m_pendingMove;
+     Brightness m_brightness;
+     base::Timer m_brightnessTimer;
+     base::Timer m_temperatureTimer;
+diff --git a/src/pages/display/page.cmake b/src/pages/display/page.cmake
+index 2f00703..3957dc6 100644
+--- a/src/pages/display/page.cmake
++++ b/src/pages/display/page.cmake
+@@ -1,2 +1,2 @@
+-find_package(CutefishClients REQUIRED COMPONENTS display)
+-target_link_libraries(settings-core PUBLIC Cutefish::DisplayClient)
++find_package(CutefishClients REQUIRED COMPONENTS display appearance)
++target_link_libraries(settings-core PUBLIC Cutefish::DisplayClient Cutefish::AppearanceClient)

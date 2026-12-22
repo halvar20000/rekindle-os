@@ -25,7 +25,7 @@ TEXT = {
         # Mac ohne T1/T2
         "plain_h": "Ready to install on your Mac",
         "plain_t": "This Mac does not need macOS for Rekindle OS. You can erase the whole disk, or keep "
-                   "macOS next to Rekindle: shrink it first in macOS (Disk Utility → Partition), then choose "
+                   "macOS next to Rekindle: shrink it first in macOS (Terminal: diskutil apfs resizeContainer), then choose "
                    "“Partition Manually” in the installer.",
         # macOS vorhanden
         "keep_h": "Recommended: keep macOS",
@@ -37,9 +37,10 @@ TEXT = {
         "free_no": "Make room first (at least 30 GB) – it only works in macOS, not from Linux:",
         "shrink": [
             "Remove the Rekindle USB stick and restart: macOS starts.",
-            "Open Disk Utility → View → Show All Devices, select the internal disk (top entry).",
-            "Click “Partition”, then “+”. Give the new partition at least 30 GB, format “MS-DOS (FAT)”, "
-            "name REKINDLE, click Apply.",
+            "Open Terminal and run: diskutil list internal physical – note the identifier of "
+            "“Apple_APFS Container” (usually disk0s2).",
+            "Shrink macOS and create the partition (120g = new size of macOS, must be well above what it uses): "
+            "sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0b",
             "Insert the stick, restart holding ⌥ (Option) and choose “EFI Boot”.",
             "Open “Install Rekindle OS” again.",
         ],
@@ -53,7 +54,7 @@ TEXT = {
         ],
         "erase_note": "If you erase the disk anyway, macOS is gone. Rekindle has saved the Apple folder "
                       "and puts it back after the installation, so Touch ID keeps working.",
-        "t2_note": "T2 Macs are not supported by Rekindle OS yet. Please keep macOS.",
+        "t2_note": "T2 support is in beta. Keep macOS: Rekindle takes the Wi-Fi firmware from it.",
         # nur EFI/APPLE
         "saved_h": "Apple data saved",
         "saved_t": "macOS is no longer on this {model}, but the Apple folder on the EFI partition is still "
@@ -82,8 +83,8 @@ TEXT = {
         "install_anyway": "Ohne Touch ID installieren",
         "plain_h": "Bereit für die Installation",
         "plain_t": "Dieser Mac braucht macOS für Rekindle OS nicht. Du kannst die ganze Festplatte löschen "
-                   "oder macOS behalten: vorher in macOS verkleinern (Festplattendienstprogramm → "
-                   "Partitionieren), dann im Installer „Manuell partitionieren“ wählen.",
+                   "oder macOS behalten: vorher in macOS verkleinern (Terminal: diskutil apfs "
+                   "resizeContainer), dann im Installer „Manuell partitionieren“ wählen.",
         "keep_h": "Empfohlen: macOS behalten",
         "keep_t": "Dieses {model} hat einen {chip}-Chip. Behalte macOS neben Rekindle OS: Firmware-Updates "
                   "für deinen Mac gibt es nur darüber{t2}. Rekindle lässt die Apple-Dateien auf der "
@@ -94,10 +95,10 @@ TEXT = {
         "free_no": "Zuerst Platz schaffen (mindestens 30 GB) – das geht nur in macOS, nicht unter Linux:",
         "shrink": [
             "Rekindle-Stick abziehen und neu starten: macOS startet.",
-            "Festplattendienstprogramm öffnen → Darstellung → Alle Geräte einblenden, oben die interne "
-            "Festplatte wählen.",
-            "„Partitionieren“, dann „+“. Neue Partition mit mindestens 30 GB, Format „MS-DOS (FAT)“, "
-            "Name REKINDLE, „Anwenden“.",
+            "Terminal öffnen und eingeben: diskutil list internal physical – die Kennung von "
+            "„Apple_APFS Container“ merken (meist disk0s2).",
+            "macOS verkleinern und Partition anlegen (120g = neue Größe von macOS, deutlich über dem belegten Platz): "
+            "sudo diskutil apfs resizeContainer disk0s2 120g ExFAT REKINDLE 0b",
             "Stick einstecken, mit gedrückter ⌥-Taste (Wahltaste) starten und „EFI Boot“ wählen.",
             "„Rekindle OS installieren“ wieder öffnen.",
         ],
@@ -111,7 +112,7 @@ TEXT = {
         ],
         "erase_note": "Löschst du trotzdem die ganze Festplatte, ist macOS weg. Rekindle hat den Apple-Ordner "
                       "gesichert und spielt ihn nach der Installation zurück, Touch ID funktioniert also weiter.",
-        "t2_note": "T2-Macs unterstützt Rekindle OS noch nicht. Bitte behalte macOS.",
+        "t2_note": "T2-Unterstützung ist im Beta-Test. Behalte macOS: Rekindle holt daraus die WLAN-Firmware.",
         "saved_h": "Apple-Daten gesichert",
         "saved_t": "Auf diesem {model} ist kein macOS mehr, aber der Apple-Ordner auf der EFI-Partition ist "
                    "noch da{fdr}. Rekindle hat ihn gesichert und spielt ihn nach der Installation zurück – "
