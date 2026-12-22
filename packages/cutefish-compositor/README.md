@@ -76,6 +76,14 @@ kurz warten = maximieren; ⌃⌘← / ⌃⌘→ / ⌃⌘↑. Rekindle ergänzt:
   ab +rekindle3), gespeichert als `Touchpad/threeFingerDrag` in der Compositor-Einstellungsdatei. D-Bus
   `org.cutefish.Touchpad1`: Eigenschaften `threeFingerDrag`, `threeFingerDragAvailable`, Methode `setThreeFingerDrag`.
 
+**Entsperren mit Handy oder Uhr** (`rekindle-nearby-unlock.patch`, ab `+rekindle14`, gehört zu `rekindle-unlock`)
+
+- Der Sperrbildschirm prüft parallel zum Passwort den Dienst `cutefish-auth-fingerprint`. Rekindle bietet diesen
+  Weg auch ohne Fingerabdruckleser an, solange `~/.config/rekindle/unlock-nearby` existiert (legt
+  `rekindle-unlockd` an, wenn ein gekoppeltes Handy entsperren darf). Text dann „Handy, Uhr oder Passwort“.
+- `/etc/pam.d/cutefish-auth-fingerprint` fragt zuerst `pam_exec /usr/lib/rekindle/unlock/pam-helper`, danach wie
+  bisher `pam_fprintd`. Fehlt der Helfer oder antwortet kein Handy, kommt der Leser bzw. das Passwort.
+
 Das Paket bringt `/etc/apt/preferences.d/rekindle-cutefish-compositor.pref` mit, damit Cutefish-Fassungen
 diese nicht überschreiben. Bauen im Build-chroot: `bash build.sh <ordner-mit-dsc>` (Quellpaket des
 eingefrorenen Stands, siehe `packages/cutefish-freeze`).
