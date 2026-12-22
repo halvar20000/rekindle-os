@@ -78,6 +78,29 @@ Package: *
 Pin: origin download.cutefish.org
 Pin-Priority: 100
 EOT
+# Cutefish-Nightly ist für Debian 13 (trixie) gebaut und braucht dessen Bibliotheken (z. B. libicu76,
+# libavcodec61). Debian Bananas installiert aber "Testing" mit neueren Fassungen. Dann trixie als
+# Ersatzquelle eintragen, nur für Pakete, die es in Testing nicht (mehr) gibt (Priorität 100 < 500).
+if [ "${VERSION_CODENAME:-}" != trixie ]; then
+    cat > /etc/apt/sources.list.d/rekindle-trixie.sources <<EOT
+# Rekindle (tools/asahi-setup.sh): Debian-13-Bibliotheken für Cutefish auf Debian Testing
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie trixie-updates
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOT
+    cat > /etc/apt/preferences.d/zz-rekindle-trixie.pref <<EOT
+Package: *
+Pin: release n=trixie
+Pin-Priority: 100
+
+Package: *
+Pin: release n=trixie-updates
+Pin-Priority: 100
+EOT
+    echo "Debian 13 (trixie) als Ersatzquelle für ältere Bibliotheken eingetragen (Priorität 100)."
+fi
 apt-get update -q || die "apt-get update mit Cutefish-Quelle fehlgeschlagen"
 apt-cache policy cutefish-core | sed -n '1,3p'
 apt-cache show cutefish-core >/dev/null 2>&1 \
