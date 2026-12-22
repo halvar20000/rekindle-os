@@ -51,6 +51,8 @@ Zusätzlich für 0.2:
 - [ ] Vor dem ISO-Bau: cutefish-settings +rekindle4 auf einem Mac installieren und testen. Einstellungen › Tastatur ›
       Beleuchtung: Der Regler ändert die Helligkeit (0 % = aus), auch auf einem Intel-Mac ohne T2; die
       Helligkeitstasten gehen weiter, und die übrigen Einstellungsseiten öffnen sich.
+- [ ] AirPlay: Ton läuft ohne Aussetzer (am 22.12. auf dem 16,2 mit rekindle-airplay 0.8 bestätigt), und ein echtes
+      AirPlay-Gerät (HomePod, Apple TV) spielt nach dem Auswählen im Menü. Letzteres ist mit 0.8 noch offen.
 - [ ] Apps „Handy“ und „iCloud-Zugang“ sind da und starten.
 - [ ] iCloud-Zugang: einmal einen kleinen Ordner und ein paar Fotos kopieren (bisher nie mit echten Daten getestet).
       Klappt das nicht: `rekindle-icloud` in `tools/build-iso.sh` aus `PKGS` nehmen, Abschnitt in den Notizen streichen.
