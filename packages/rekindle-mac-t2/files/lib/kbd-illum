@@ -1,0 +1,124 @@
+#!/usr/bin/python3
+"""Rekindle: Tastaturbeleuchtung heller/dunkler (KEY_KBDILLUMUP/DOWN/TOGGLE).
+
+Cutefish wertet diese Tasten nicht aus. Auf T2-Macs schickt die Touch Bar
+(tiny-dfr) sie über ein virtuelles Eingabegerät; mit den Mac-Tastenkürzeln
+kommen sie über die virtuelle Tastatur von keyd. Der Dienst liest alle
+Eingabegeräte, die diese Tasten kennen (ohne sie zu sperren), und stellt
+/sys/class/leds/*kbd_backlight in 16 Stufen ein, wie macOS.
+Nur Python-Standardbibliothek.
+"""
+import glob
+import os
+import select
+import struct
+import sys
+import time
+
+KEY_KBDILLUMTOGGLE, KEY_KBDILLUMDOWN, KEY_KBDILLUMUP = 228, 229, 230
+EV_KEY = 1
+STEPS = 16
+EVENT = struct.Struct("llHHi")  # struct input_event (64 Bit)
+RESCAN = 3.0
+
+saved = None  # Wert vor dem Ausschalten per Toggle
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def led():
+    for d in sorted(glob.glob("/sys/class/leds/*kbd_backlight")):
+        if os.path.exists(d + "/brightness"):
+            return d
+    return None
+
+
+def has_illum_keys(event_name):
+    """Kennt das Gerät KEY_KBDILLUMUP? (Bitfeld capabilities/key in sysfs)"""
+    try:
+        with open(f"/sys/class/input/{event_name}/device/capabilities/key") as f:
+            words = f.read().split()
+    except OSError:
+        return False
+    bits = 0
+    for w in words:  # höchstwertiges Wort zuerst, je 64 Bit
+        bits = (bits << 64) | int(w, 16)
+    return bool(bits >> KEY_KBDILLUMUP & 1)
+
+
+def change(code):
+    global saved
+    d = led()
+    if not d:
+        return
+    try:
+        with open(d + "/max_brightness") as f:
+            mx = int(f.read())
+        with open(d + "/brightness") as f:
+            cur = int(f.read())
+    except (OSError, ValueError):
+        return
+    step = max(1, round(mx / STEPS))
+    if code == KEY_KBDILLUMUP:
+        new = min(mx, cur + step)
+    elif code == KEY_KBDILLUMDOWN:
+        new = max(0, cur - step)
+    else:  # Toggle
+        if cur > 0:
+            saved, new = cur, 0
+        else:
+            new = saved or step * (STEPS // 2)
+    if new != cur:
+        try:
+            with open(d + "/brightness", "w") as f:
+                f.write(str(new))
+        except OSError as e:
+            log(f"Schreiben fehlgeschlagen: {e}")
+
+
+def main():
+    devices = {}  # Pfad -> Dateideskriptor
+    last_scan = 0.0
+    log("rekindle-kbd-illum läuft, LED: %s" % (led() or "keine"))
+    while True:
+        now = time.monotonic()
+        if now - last_scan >= RESCAN:
+            last_scan = now
+            for path in glob.glob("/dev/input/event*"):
+                if path in devices or not has_illum_keys(os.path.basename(path)):
+                    continue
+                try:
+                    devices[path] = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                    log(f"lese {path}")
+                except OSError:
+                    pass
+        fds = {fd: p for p, fd in devices.items()}
+        try:
+            ready, _, _ = select.select(list(fds), [], [], RESCAN)
+        except (OSError, ValueError):
+            ready = []
+        for fd in ready:
+            try:
+                data = os.read(fd, EVENT.size * 64)
+            except BlockingIOError:
+                continue
+            except OSError:
+                data = b""
+            if not data:  # Gerät verschwunden
+                os.close(fd)
+                devices.pop(fds[fd], None)
+                continue
+            for off in range(0, len(data) - EVENT.size + 1, EVENT.size):
+                _, _, typ, code, val = EVENT.unpack_from(data, off)
+                if typ == EV_KEY and val in (1, 2) and code in (
+                        KEY_KBDILLUMUP, KEY_KBDILLUMDOWN, KEY_KBDILLUMTOGGLE):
+                    change(code)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(0)

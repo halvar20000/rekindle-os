@@ -1,0 +1,37 @@
+#!/bin/sh
+# Rekindle: Steam mit Mac-Fensterknöpfen (Skin „Adwaita for Steam“, github.com/tkashkin/Adwaita-for-Steam).
+# Läuft bei jedem Anmelden, weil Steam-Updates den Skin zurücksetzen können. Nur wenn Steam installiert ist.
+# Abschalten: touch ~/.config/rekindle/steam-skin.off   (Skin entfernen: steam-skin --uninstall)
+# Die Version ist festgelegt; eine neue kommt mit einem Rekindle-Update.
+VERSION=4.5
+REPO=https://github.com/tkashkin/Adwaita-for-Steam
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/rekindle"
+SRC="${XDG_DATA_HOME:-$HOME/.local/share}/rekindle/adwaita-for-steam-$VERSION"
+
+[ -e "$CONF/steam-skin.off" ] && [ "$1" != "--uninstall" ] && exit 0
+
+TARGETS=""
+[ -d "$HOME/.steam/steam/steamui" ] && TARGETS="default"
+[ -d "$HOME/.var/app/com.valvesoftware.Steam/.steam/steam/steamui" ] && TARGETS="$TARGETS flatpak"
+[ -n "$TARGETS" ] || exit 0
+
+if [ ! -x "$SRC/install.py" ]; then
+    command -v git >/dev/null || exit 0
+    rm -rf "$SRC.tmp"
+    git clone -q --depth 1 --branch "$VERSION" "$REPO" "$SRC.tmp" 2>/dev/null || { rm -rf "$SRC.tmp"; exit 0; }
+    rm -rf "$SRC" && mv "$SRC.tmp" "$SRC"
+    # alte Fassungen aufräumen
+    for old in "$(dirname "$SRC")"/adwaita-for-steam-*; do
+        [ "$old" = "$SRC" ] || rm -rf "$old"
+    done
+fi
+
+cd "$SRC" || exit 0
+for t in $TARGETS; do
+    if [ "$1" = "--uninstall" ]; then
+        python3 ./install.py -t "$t" --uninstall
+    else
+        python3 ./install.py -t "$t" --windowcontrols-theme macos --windowcontrols-layout macos >/dev/null 2>&1
+    fi
+done
+exit 0

@@ -1,4 +1,4 @@
-# tiny-dfr 0.3.5-2+rekindle2
+# tiny-dfr 0.3.5-2+rekindle4
 
 Debians `rust-tiny-dfr` 0.3.5-2 (trixie) mit einem Zusatzpatch für T1-MacBooks:
 `rekindle-t1-ibridge.diff` erkennt den Digitizer „Apple Inc. iBridge Touchpad“ und ergänzt die udev-Regeln
@@ -23,3 +23,10 @@ sobald libinput das Gerät meldet, und schaltet bei Code 254 auf die F-Tasten-Eb
 
 In die Bauanleitung oben gehört dann auch:
 `printf 'rekindle-keyd-fn.diff\nrekindle-keyd-fn-evdev.diff\n' >> debian/patches/series`.
+
+`rekindle-touchid-hint.diff` (ab +rekindle4): Touch-ID-Hinweis wie unter macOS. Solange
+`/run/rekindle-touchbar/touchid` existiert, zeigt die Touch Bar deren Text (z. B. „Mit Touch ID bestätigen“)
+und einen Pfeil nach rechts zum Sensor; Berührungen werden dann ignoriert, die Touch Bar wird aufgeweckt.
+Die Datei legt `rekindle-touchid-hint.service` aus `rekindle-mac-t2` an (liest das Protokoll von t2-touchid).
+Patch-Reihenfolge in `debian/patches/series`: `rekindle-t1-ibridge.diff`, `rekindle-keyd-fn.diff`,
+`rekindle-keyd-fn-evdev.diff`, `rekindle-touchid-hint.diff`.

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Phone
+Name[de]=Handy
+Comment=Connect your Android phone: files, clipboard and notifications
+Comment[de]=Android-Handy verbinden: Dateien, Zwischenablage und Mitteilungen
+Exec=rekindle-phone
+Icon=/usr/share/rekindle/phone/rekindle-phone.svg
+Terminal=false
+Categories=Settings;Network;Utility;
+Keywords=phone;android;smartphone;share;clipboard;notifications;kde connect;
+Keywords[de]=Handy;Telefon;Android;Smartphone;Teilen;Zwischenablage;Mitteilungen;KDE Connect;
+StartupNotify=true

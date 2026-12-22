@@ -14,6 +14,7 @@ Mac-Tastenkürzel mit der Cmd-Taste über [keyd](https://github.com/rvaiya/keyd)
 | ⌘← ⌘→ / ⌘↑ ⌘↓ | Pos1 / Ende, Strg+Pos1 / Strg+Ende | |
 | ⌘⇧3 / ⌘⇧4 / ⌘⇧5 | Bildschirmfoto ganz / Bereich / Aufnahmeleiste über `/usr/lib/rekindle/screenshot` → `performAction` von `org.cutefish.Shortcuts1` | mit ⌃ zusätzlich in die Zwischenablage; die eingebauten Compositor-Kürzel kamen am MacBook nicht an |
 | ⌘⌫ | Umschalt+Pos1 (Zeilenanfang markieren) | |
+| ⌃⌘← ⌃⌘→ ⌃⌘↑ ⌃⌘F | unverändert an den Compositor | Fenster links/rechts andocken, maximieren, Vollbild; eigene Ebene `[control+meta]`, sonst griffe die ⌘-Ebene |
 
 Alle anderen ⌘-Kombinationen gehen unverändert durch (Kürzel der Oberfläche).
 Auswahl bei der Installation per debconf (`rekindle-mac-keys/mode`: `mac`/`pc`, vorbelegbar per Preseed),

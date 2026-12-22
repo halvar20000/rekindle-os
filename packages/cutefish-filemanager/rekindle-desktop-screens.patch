@@ -1,0 +1,687 @@
+diff --git a/src/app/application.cpp b/src/app/application.cpp
+index 51b1bc1..c74462c 100644
+--- a/src/app/application.cpp
++++ b/src/app/application.cpp
+@@ -81,6 +81,7 @@ Application::~Application()
+     *m_alive = false;
+     m_windows.clear();
+     // Before the connection it lives on.
++    m_desktops.reset();
+     m_desktop.reset();
+ }
+ 
+@@ -184,7 +185,11 @@ bool Application::startDesktop(int socket)
+         if (!m_trustedConnection || !m_trustedConnection->hasShell())
+             return false;
+     }
+-    m_desktop = std::make_unique<DesktopWindow>(m_trustedConnection.get(), *this);
++    // Rekindle: a desktop on every screen; without a session, one window to try it in.
++    if (m_trustedConnection)
++        m_desktops = std::make_unique<DesktopScreens>(m_trustedConnection.get(), *this);
++    else
++        m_desktop = std::make_unique<DesktopWindow>(nullptr, *this);
+     return true;
+ }
+ 
+diff --git a/src/app/application.h b/src/app/application.h
+index 63eabf5..a079a51 100644
+--- a/src/app/application.h
++++ b/src/app/application.h
+@@ -25,6 +25,7 @@ namespace fm {
+ class Dialogs;
+ class PreviewService;
+ class ChooserService;
++class DesktopScreens;
+ class DesktopWindow;
+ 
+ // The file manager process: its windows, its D-Bus services
+@@ -94,6 +95,8 @@ private:
+     std::unique_ptr<ChooserService> m_chooser;
+     std::unique_ptr<ui::TrustedConnection> m_trustedConnection;
+     std::unique_ptr<DesktopWindow> m_desktop;
++    // Rekindle: with the session's connection, a desktop on every screen.
++    std::unique_ptr<DesktopScreens> m_desktops;
+     base::dbus::NameWatch m_nameWatch;
+     bool m_quitPending = false;
+     base::Timer m_heapTrim;
+diff --git a/src/desktop/desktopwindow.cpp b/src/desktop/desktopwindow.cpp
+index 43b9ce5..5017bef 100644
+--- a/src/desktop/desktopwindow.cpp
++++ b/src/desktop/desktopwindow.cpp
+@@ -26,13 +26,18 @@
+ #include "ui/trusted_connection.h"
+ #include "ui/window.h"
+ 
++#include <algorithm>
+ #include <cmath>
++#include <set>
++#include <sys/stat.h>
+ 
+ using cutefish::i18n::tr;
+ 
+ namespace fm {
+ 
+-static constexpr const char* kDisplayService = "org.cutefish.DisplayConfig1";
++// Rekindle: the compositor owns this name; the interface and path carry the 1.
++static constexpr const char* kDisplayService = "org.cutefish.DisplayConfig";
++static constexpr const char* kDisplayInterface = "org.cutefish.DisplayConfig1";
+ static constexpr const char* kDisplayPath = "/org/cutefish/DisplayConfig1";
+ 
+ static std::string desktopPath()
+@@ -72,13 +77,58 @@ DesktopWindow::DesktopWindow(ui::TrustedConnection* connection, FileManagerHost&
+     : m_connection(connection)
+     , m_host(host)
+     , m_model(std::make_unique<FolderModel>(this, true))
++{
++    init();
++    followPrimaryOutput();
++}
++
++static std::string nameOfUrl(const std::string& url)
++{
++    return fileName(base::url::toLocalFile(url).value_or(url));
++}
++
++static std::vector<std::string> namesOfUrls(const std::vector<std::string>& urls)
++{
++    std::vector<std::string> names;
++    for (const std::string& url : urls)
++        names.push_back(nameOfUrl(url));
++    return names;
++}
++
++DesktopWindow::DesktopWindow(ui::TrustedConnection* connection, FileManagerHost& host, DesktopScreens* screens,
++                             const std::string& output, bool focus)
++    : m_connection(connection)
++    , m_host(host)
++    , m_screens(screens)
++    , m_takesFocus(focus)
++    , m_model(std::make_unique<FolderModel>(this, true))
++{
++    init();
++    FolderModel& model = *m_model;
++    m_subscriptions.push_back(model.expectingFile.connect([this, output](const std::string& name) {
++        m_screens->expect(name, output);
++    }));
++    m_subscriptions.push_back(model.filesFromOtherScreen.connect([this, output](const std::vector<std::string>& names) {
++        m_screens->assign(names, output);
++    }));
++    m_subscriptions.push_back(model.renaming.connect([this, output](const std::string& from, const std::string& to) {
++        m_screens->renaming(nameOfUrl(from), nameOfUrl(to), output);
++    }));
++    m_subscriptions.push_back(model.rowsChanged.connect([this, output](const ContentsChange& change) {
++        if (!change.added.empty() || !change.removed.empty())
++            m_screens->contentsChanged(namesOfUrls(change.added), namesOfUrls(change.removed), output);
++    }));
++    placeOn(output);
++}
++
++void DesktopWindow::init()
+ {
+     FolderModel& model = *m_model;
+     // The desktop keeps the order icons came in: sorting is the positioner's.
+     model.setSortMode(-1);
+     model.setUrl(base::url::fromLocalFile(desktopPath()));
+ 
+-    m_window = connection ? std::make_unique<ui::Window>(*connection) : std::make_unique<ui::Window>();
++    m_window = m_connection ? std::make_unique<ui::Window>(*m_connection) : std::make_unique<ui::Window>();
+     m_window->setTitle(tr("Desktop"));
+     m_window->setBackgroundColor(ui::Color {0, 0, 0, 0});
+     auto root = std::make_unique<DesktopRoot>(this);
+@@ -174,8 +224,6 @@ DesktopWindow::DesktopWindow(ui::TrustedConnection* connection, FileManagerHost&
+     m_archivePassword = std::make_unique<ArchivePasswordPrompt>();
+     m_archivePassword->setModel(m_model.get(), nullptr);
+     m_subscriptions.push_back(ui::Application::instance()->languageChanged.connect([this] { retranslate(); }));
+-
+-    followPrimaryOutput();
+ }
+ 
+ DesktopWindow::~DesktopWindow()
+@@ -200,7 +248,7 @@ void DesktopWindow::followPrimaryOutput()
+         fallback();
+         return;
+     }
+-    m_display = base::dbus::Proxy(bus, kDisplayService, kDisplayPath, kDisplayService);
++    m_display = base::dbus::Proxy(bus, kDisplayService, kDisplayPath, kDisplayInterface);
+     const auto query = [this, fallback] {
+         m_displayState = m_display.callAsync("GetState", [this, fallback](const base::dbus::Reply& reply) {
+             if (reply.isError() || reply.arguments().size() < 6) {
+@@ -257,11 +305,14 @@ void DesktopWindow::placeOn(const std::string& outputName)
+         if (m_connection)
+             m_window->setDesktopRole(outputName);
+         m_window->show();
+-        if (m_connection)
+-            m_window->activateDesktop();
+-        else
+-            m_window->activate();
+-        m_view->contentView()->setFocus();
++        // Rekindle: of several desktops only the main screen's takes the keys.
++        if (m_takesFocus) {
++            if (m_connection)
++                m_window->activateDesktop();
++            else
++                m_window->activate();
++            m_view->contentView()->setFocus();
++        }
+         m_activated = true;
+     } else if (moved && m_connection) {
+         m_window->setDesktopOutput(outputName);
+@@ -466,4 +517,234 @@ void DesktopWindow::notify(const std::string&)
+ {
+ }
+ 
++// Rekindle: a desktop on every screen.
++
++DesktopScreens::DesktopScreens(ui::TrustedConnection* connection, FileManagerHost& host)
++    : m_connection(connection)
++    , m_host(host)
++{
++    load();
++    base::dbus::Connection* bus = base::dbus::Connection::session();
++    if (m_connection)
++        m_connection->onOutputsChanged = [this] { query(); };
++    if (!bus) {
++        useConnectionOutputs();
++        return;
++    }
++    m_display = base::dbus::Proxy(bus, kDisplayService, kDisplayPath, kDisplayInterface);
++    m_displayChanged = m_display.onSignal("StateChanged", [this](const base::dbus::Message&) { query(); });
++    m_displayWatch = bus->watchName(kDisplayService, [this](const std::string& owner) {
++        if (owner.empty())
++            useConnectionOutputs();
++        else
++            query();
++    });
++}
++
++DesktopScreens::~DesktopScreens()
++{
++    *m_alive = false;
++    if (m_connection)
++        m_connection->onOutputsChanged = nullptr;
++    m_windows.clear();
++}
++
++// The screens as the display service has them: the Wayland name second, primary last.
++void DesktopScreens::query()
++{
++    if (!m_display.isValid()) {
++        useConnectionOutputs();
++        return;
++    }
++    m_displayState = m_display.callAsync("GetState", [this, alive = m_alive](const base::dbus::Reply& reply) {
++        if (!*alive)
++            return;
++        if (reply.isError() || reply.arguments().size() < 6) {
++            useConnectionOutputs();
++            return;
++        }
++        // logicalDisplays: a(ssasiiiiiiiiuub); a mirrored pair is one of them.
++        std::vector<Display> displays;
++        for (const base::dbus::Variant& display : reply.arguments()[5].items()) {
++            const auto& members = display.items();
++            if (members.size() >= 14)
++                displays.push_back({members[1].value<std::string>(), members[13].value<bool>()});
++        }
++        if (displays.empty())
++            useConnectionOutputs();
++        else
++            apply(std::move(displays));
++    });
++}
++
++void DesktopScreens::useConnectionOutputs()
++{
++    std::vector<Display> displays;
++    if (m_connection) {
++        for (const auto& output : m_connection->outputs())
++            displays.push_back({output.name, false});
++    }
++    if (!displays.empty())
++        apply(std::move(displays));
++}
++
++void DesktopScreens::apply(std::vector<Display> displays)
++{
++    std::erase_if(displays, [](const Display& display) { return display.name.empty(); });
++    if (displays.empty())
++        return;
++    // The main screen first, as the menu bar finds it; without one, the first.
++    auto primary = std::find_if(displays.begin(), displays.end(), [](const Display& display) { return display.primary; });
++    if (primary == displays.end())
++        primary = displays.begin();
++    std::rotate(displays.begin(), primary, primary + 1);
++    const bool primaryChanged = displays.front().name != m_primary;
++    m_primary = displays.front().name;
++
++    std::set<std::string> names;
++    for (const Display& display : displays)
++        names.insert(display.name);
++    const size_t before = m_windows.size();
++    std::erase_if(m_windows, [&names](const auto& entry) { return !names.contains(entry.first); });
++    bool changed = primaryChanged || m_windows.size() != before;
++
++    for (const Display& display : displays) {
++        auto found = std::find_if(m_windows.begin(), m_windows.end(),
++                                  [&display](const auto& entry) { return entry.first == display.name; });
++        if (found != m_windows.end()) {
++            found->second->showOn(display.name);
++            continue;
++        }
++        const bool first = m_windows.empty();
++        m_windows.emplace_back(display.name, std::make_unique<DesktopWindow>(m_connection, m_host, this, display.name,
++                                                                            first && display.name == m_primary));
++        changed = true;
++    }
++    if (changed)
++        refilter();
++}
++
++// Every desktop lists the files that show on its screen, decided on the sorting worker
++// from a copy of where they go.
++void DesktopScreens::refilter()
++{
++    struct Snapshot
++    {
++        std::map<std::string, std::string> assigned;
++        std::map<std::string, std::string> expected;
++        std::set<std::string> outputs;
++        std::string primary;
++    };
++    auto snapshot = std::make_shared<Snapshot>();
++    snapshot->assigned = m_assigned;
++    snapshot->expected = m_expected;
++    for (const auto& entry : m_windows)
++        snapshot->outputs.insert(entry.first);
++    snapshot->primary = m_primary;
++    std::shared_ptr<const Snapshot> shared = snapshot;
++
++    for (const auto& [output, window] : m_windows) {
++        window->model().setItemFilter([shared, output](const FileItem& item) {
++            const std::string name = fileName(item.path.empty() ? base::url::toLocalFile(item.url).value_or(item.url)
++                                                                : item.path);
++            const auto connected = [&shared](const std::map<std::string, std::string>& map,
++                                             const std::string& key) -> const std::string* {
++                const auto found = map.find(key);
++                return found != map.end() && shared->outputs.contains(found->second) ? &found->second : nullptr;
++            };
++            const std::string* owner = connected(shared->expected, name);
++            if (!owner)
++                owner = connected(shared->assigned, name);
++            return (owner ? *owner : shared->primary) == output;
++        });
++    }
++}
++
++void DesktopScreens::assign(const std::vector<std::string>& names, const std::string& output)
++{
++    bool changed = false;
++    for (const std::string& name : names) {
++        if (name.empty())
++            continue;
++        m_expected.erase(name);
++        auto& slot = m_assigned[name];
++        changed |= slot != output;
++        slot = output;
++    }
++    if (!changed)
++        return;
++    save();
++    refilter();
++}
++
++void DesktopScreens::expect(const std::string& name, const std::string& output)
++{
++    if (name.empty() || output.empty())
++        return;
++    m_expected[name] = output;
++    refilter();
++}
++
++void DesktopScreens::renaming(const std::string& from, const std::string& to, const std::string& output)
++{
++    if (from.empty() || to.empty() || from == to)
++        return;
++    m_assigned.erase(from);
++    m_expected.erase(to);
++    m_assigned[to] = output;
++    save();
++    refilter();
++}
++
++void DesktopScreens::contentsChanged(const std::vector<std::string>& added, const std::vector<std::string>& removed,
++                                     const std::string& output)
++{
++    bool changed = false;
++    // An expected file has come: from now on it is kept where it is.
++    for (const std::string& name : added) {
++        const auto found = m_expected.find(name);
++        if (found == m_expected.end() || found->second != output)
++            continue;
++        m_assigned[name] = output;
++        m_expected.erase(found);
++        changed = true;
++    }
++    // A file that is gone, not only shown on another screen, is forgotten.
++    const std::string folder = desktopPath();
++    for (const std::string& name : removed) {
++        struct stat st;
++        if (m_assigned.contains(name) && !m_expected.contains(name)
++            && ::lstat((folder + '/' + name).c_str(), &st) != 0) {
++            m_assigned.erase(name);
++            changed = true;
++        }
++    }
++    if (changed)
++        save();
++}
++
++void DesktopScreens::load()
++{
++    base::Settings settings(settingsPath());
++    const std::string raw = settings.stringValue("Desktop/screens");
++    if (raw.empty())
++        return;
++    const auto stored = base::json::Value::parse(raw);
++    if (!stored || !stored->isObject())
++        return;
++    for (const auto& [name, output] : stored->toObject()) {
++        if (output.isString() && !name.empty())
++            m_assigned[name] = output.toString();
++    }
++}
++
++void DesktopScreens::save()
++{
++    base::json::Value object = base::json::Value::object();
++    for (const auto& [name, output] : m_assigned)
++        object.insert(name, base::json::Value(output));
++    base::Settings settings(settingsPath());
++    settings.setValue("Desktop/screens", object.serialize());
++}
++
+ } // namespace fm
+diff --git a/src/desktop/desktopwindow.h b/src/desktop/desktopwindow.h
+index 4069dd5..9b79c40 100644
+--- a/src/desktop/desktopwindow.h
++++ b/src/desktop/desktopwindow.h
+@@ -10,6 +10,7 @@
+ #include "base/timer.h"
+ #include "ui/geometry.h"
+ 
++#include <map>
+ #include <memory>
+ #include <string>
+ #include <vector>
+@@ -25,6 +26,7 @@ namespace fm {
+ 
+ class DesktopGridView;
+ class DesktopRoot;
++class DesktopScreens;
+ class FileManagerHost;
+ class PreviewClient;
+ 
+@@ -37,8 +39,17 @@ public:
+     // Without a connection, an ordinary window of the output's size, for
+     // trying the desktop out in a session that has one already.
+     DesktopWindow(ui::TrustedConnection* connection, FileManagerHost& host);
++    // Rekindle: the desktop of one screen, kept on that output; the screens
++    // say which of ~/Desktop's files it shows. focus: it takes the keys when
++    // first shown, as the main screen's does.
++    DesktopWindow(ui::TrustedConnection* connection, FileManagerHost& host, DesktopScreens* screens,
++                  const std::string& output, bool focus);
+     ~DesktopWindow() override;
+ 
++    const std::string& output() const { return m_output; }
++    // Rekindle: the output's size may have changed; shown there again.
++    void showOn(const std::string& outputName) { placeOn(outputName); }
++
+     ui::Window* window() const { return m_window.get(); }
+     DesktopGridView* view() const { return m_view; }
+     FolderModel& model() { return *m_model; }
+@@ -56,6 +67,7 @@ public:
+ private:
+     friend class DesktopRoot;
+ 
++    void init();
+     void followPrimaryOutput();
+     void placeOn(const std::string& outputName);
+     void retranslate();
+@@ -68,6 +80,8 @@ private:
+ 
+     ui::TrustedConnection* m_connection;
+     FileManagerHost& m_host;
++    DesktopScreens* m_screens = nullptr;
++    bool m_takesFocus = true;
+     std::unique_ptr<FolderModel> m_model;
+     // The menu bar's File and Edit menus while the desktop is active.
+     std::unique_ptr<ui::Menu> m_mainMenu;
+@@ -92,4 +106,57 @@ private:
+     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
+ };
+ 
++// Rekindle: a desktop on every screen, as on a Mac. One window per output,
++// all showing ~/Desktop; each file shows on one of them. Where is kept by
++// name in the settings (Desktop/screens): a file goes to the screen it was
++// made, pasted or dropped on, or dragged to, and else to the main screen (the
++// one with the menu bar). A file of a screen that is not connected shows on
++// the main screen until it is back.
++class DesktopScreens
++{
++public:
++    DesktopScreens(ui::TrustedConnection* connection, FileManagerHost& host);
++    ~DesktopScreens();
++
++    DesktopScreens(const DesktopScreens&) = delete;
++    DesktopScreens& operator=(const DesktopScreens&) = delete;
++
++    // Files of these names show on output from now on.
++    void assign(const std::vector<std::string>& names, const std::string& output);
++    // A file of this name is about to appear on output's desktop.
++    void expect(const std::string& name, const std::string& output);
++    // A file on output is being renamed: it stays there under its new name.
++    void renaming(const std::string& from, const std::string& to, const std::string& output);
++    // Rows came and went on output's desktop.
++    void contentsChanged(const std::vector<std::string>& added, const std::vector<std::string>& removed,
++                         const std::string& output);
++
++private:
++    struct Display
++    {
++        std::string name;
++        bool primary = false;
++    };
++
++    void query();
++    void useConnectionOutputs();
++    void apply(std::vector<Display> displays);
++    void refilter();
++    void load();
++    void save();
++
++    ui::TrustedConnection* m_connection;
++    FileManagerHost& m_host;
++    std::vector<std::pair<std::string, std::unique_ptr<DesktopWindow>>> m_windows;
++    std::string m_primary;
++    // File name -> output, saved; and names about to appear -> output.
++    std::map<std::string, std::string> m_assigned;
++    std::map<std::string, std::string> m_expected;
++    base::dbus::Proxy m_display;
++    base::dbus::Match m_displayChanged;
++    base::dbus::PendingCall m_displayState;
++    base::dbus::NameWatch m_displayWatch;
++    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
++};
++
+ } // namespace fm
+diff --git a/src/model/foldermodel.cpp b/src/model/foldermodel.cpp
+index d5c73cc..478f52b 100644
+--- a/src/model/foldermodel.cpp
++++ b/src/model/foldermodel.cpp
+@@ -27,6 +27,7 @@
+ #include "cutefish/files/url.h"
+ 
+ #include <algorithm>
++#include <chrono>
+ #include <fcntl.h>
+ #include <functional>
+ #include <regex>
+@@ -180,6 +181,34 @@ static bool isDropBetweenSharedViews(const std::vector<std::string>& urls, const
+     return true;
+ }
+ 
++// Rekindle: the icons a drag on a desktop carries, for the desktops of the
++// other screens in this process. Kept a moment after the drag ends: the drop
++// can reach the other desktop after the dragging one heard it finished.
++namespace {
++struct DesktopDrag
++{
++    std::set<std::string> urls;
++    bool active = false;
++    std::chrono::steady_clock::time_point ended;
++};
++}
++
++static DesktopDrag& desktopDrag()
++{
++    static DesktopDrag drag;
++    return drag;
++}
++
++static bool isDesktopDrag(const std::vector<std::string>& urls)
++{
++    const DesktopDrag& drag = desktopDrag();
++    if (urls.empty() || drag.urls.empty())
++        return false;
++    if (!drag.active && std::chrono::steady_clock::now() - drag.ended > std::chrono::seconds(3))
++        return false;
++    return std::all_of(urls.begin(), urls.end(), [&drag](const std::string& url) { return drag.urls.contains(url); });
++}
++
+ FolderModel::FolderModel(FolderModelHost* host, bool desktop)
+     : m_host(host)
+     , m_isDesktop(desktop)
+@@ -1015,8 +1044,15 @@ std::string FolderModel::rootUrl() const
+     return root.url.empty() ? resolvedUrl() : root.url;
+ }
+ 
++void FolderModel::expectHere(const std::string& name)
++{
++    if (m_isDesktop && !name.empty())
++        expectingFile.emit(name);
++}
++
+ void FolderModel::rememberNewDocumentPosition(const std::string& name)
+ {
++    expectHere(name);
+     if (m_newDocumentX < 0 || m_newDocumentY < 0)
+         return;
+     m_dropTargetPositions[name] = {m_newDocumentX, m_newDocumentY};
+@@ -1227,8 +1263,11 @@ void FolderModel::pasteTo(const std::string& destination, const std::string& sel
+         if (urls.empty())
+             return;
+         if (!selectIn.empty()) {
+-            for (const std::string& url : urls)
++            for (const std::string& url : urls) {
+                 m_needSelectUrls.push_back(base::url::fromLocalFile(selectIn + '/' + fileName(localPathOf(url))));
++                if (selectIn == rootItem().path)
++                    expectHere(fileName(localPathOf(url)));
++            }
+         }
+         if (!cut) {
+             OperationsClient::instance().copy(urls, destination);
+@@ -1674,7 +1713,7 @@ bool FolderModel::canDropUrls(const std::vector<std::string>& urls, int row, uin
+             return false;
+     }
+ 
+-    if (m_isDesktop && m_dragging && row == -1 && isDropBetweenSharedViews(urls, targetUrl))
++    if (m_isDesktop && (m_dragging || isDesktopDrag(urls)) && row == -1 && isDropBetweenSharedViews(urls, targetUrl))
+         return true;
+ 
+     const bool moving = action == ui::MoveAction;
+@@ -1742,10 +1781,25 @@ void FolderModel::drop(const std::vector<std::string>& urls, int row, uint32_t a
+         return;
+     }
+ 
++    // Rekindle: icons from the desktop of another screen. The files are in
++    // this folder already; they only change screens, landing where dropped.
++    if (m_isDesktop && row == -1 && isDesktopDrag(urls) && isDropBetweenSharedViews(urls, targetUrl)) {
++        std::vector<std::string> names;
++        for (const std::string& url : urls) {
++            names.push_back(fileName(localPathOf(url)));
++            m_dropTargetPositions[names.back()] = {x, y};
++        }
++        m_dropTargetPositionsCleanup.start();
++        filesFromOtherScreen.emit(names);
++        return;
++    }
++
+     if (!isDropBetweenSharedViews(urls, targetUrl)) {
+         if (m_isDesktop && row == -1) {
+-            for (const std::string& url : urls)
++            for (const std::string& url : urls) {
+                 m_dropTargetPositions[fileName(localPathOf(url))] = {x, y};
++                expectHere(fileName(localPathOf(url)));
++            }
+             // The first file takes the cell itself; the rest spread out from it.
+             reserveCell(fileName(localPathOf(urls.front())), cell);
+             m_dropTargetPositionsCleanup.start();
+@@ -1803,6 +1857,8 @@ std::vector<std::string> FolderModel::makeAliases(const std::vector<std::string>
+         if (source.empty())
+             continue;
+         const std::string alias = aliasPath(source, directory);
++        if (directory == cleanPath(rootItem().path))
++            expectHere(fileName(alias));
+         if (::symlink(source.c_str(), alias.c_str()) == 0) {
+             made.push_back(alias);
+             m_needSelectUrls.push_back(base::url::fromLocalFile(alias));
+@@ -1922,6 +1978,13 @@ void FolderModel::setDragging(bool dragging)
+         m_dragUrls = m_selection;
+     else
+         m_dragUrls.clear();
++    if (m_isDesktop) {
++        DesktopDrag& drag = desktopDrag();
++        if (dragging)
++            drag.urls = m_selection;
++        drag.active = dragging;
++        drag.ended = std::chrono::steady_clock::now();
++    }
+     draggingChanged.emit();
+ }
+ 
+diff --git a/src/model/foldermodel.h b/src/model/foldermodel.h
+index e74cf96..b4e69f0 100644
+--- a/src/model/foldermodel.h
++++ b/src/model/foldermodel.h
+@@ -257,6 +257,10 @@ public:
+     // The rows a running drag carries, blank on the desktop while it lasts.
+     bool isBlank(int row) const;
+ 
++    // Rekindle: which of the folder's files the model lists, asked on the
++    // sorting worker; the desktop of each screen shows only its own.
++    void setItemFilter(FolderContents::Filter filter) { m_contents.setFilter(std::move(filter)); }
++
+     // The desktop: where a new folder, file or drop should land.
+     void setNewDocumentPosition(int x, int y, int cell = -1);
+     int newDocumentCell(const std::string& name) const;
+@@ -291,6 +295,12 @@ public:
+     base::Signal<int, int, std::vector<std::string>> move;
+     // The desktop: a file arrived where a drop or new document wanted it.
+     base::Signal<int, int, std::vector<std::string>> placeArrived;
++    // Rekindle, the desktop: a file of this name is about to appear here (a
++    // new folder, a paste, a drop), so it shows on this screen.
++    base::Signal<std::string> expectingFile;
++    // Rekindle, the desktop: icons dragged from the desktop of another screen
++    // were dropped here; the files stay in the folder and show here now.
++    base::Signal<std::vector<std::string>> filesFromOtherScreen;
+ 
+ private:
+     // Rekindle: one alias per URL in directory; the paths made.
+@@ -306,6 +316,7 @@ private:
+     void contentsChanged(const ContentsChange& change);
+     void updateNeedSelectUrls();
+     void rememberNewDocumentPosition(const std::string& name);
++    void expectHere(const std::string& name);
+     void extractArchive(const FileItem& file);
+     void startArchive(OperationTaskPtr task, const std::string& operation, const std::string& outputPath);
+     void archiveFinished(bool success, bool canceled, const std::string& outputPath);

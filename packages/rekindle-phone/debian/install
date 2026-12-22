@@ -1,0 +1,5 @@
+files/rekindle-phone usr/bin/
+files/rekindle-phone.desktop usr/share/applications/
+files/rekindle-phone-send.desktop usr/share/applications/
+files/rekindle-phone.svg usr/share/rekindle/phone/
+files/autostart/rekindle-phone-watch.desktop etc/xdg/autostart/

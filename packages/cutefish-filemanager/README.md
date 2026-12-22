@@ -75,6 +75,7 @@ Löschen des Alias löscht nur den Link. Files und Schreibtisch zeigen ihn mit k
   in der Symbolansicht beginnt jede Gruppe in einer neuen Zeile.
 - Ausnahmen: Ordner mit eigener Anordnung aus einer `.DS_Store` (Symbolansicht) und „Zuletzt benutzt“.
 
+<<<<<<< HEAD
 **Vorschau mit der Leertaste** (`rekindle-quicklook.patch`)
 
 - Cutefish Files hat schon eine Vorschau wie Quick Look: Datei auswählen, **Leertaste** (auch auf dem Schreibtisch).
@@ -90,6 +91,22 @@ Löschen des Alias löscht nur den Link. Files und Schreibtisch zeigen ihn mit k
 - Grenzen: Bild wird per Software gezeichnet (ruhig, aber auf alten Macs bei 4K-Filmen ruckelig; dann
   **Öffnen mit …**). Ohne `libmpv2` zeigt die Vorschau einen Hinweis statt abzuspielen. Office-Dateien (Word, Excel,
   Pages) zeigen weiter nur die Karte mit Symbol und Größe.
+=======
+**Schreibtisch auf allen Bildschirmen** (`rekindle-desktop-screens.patch`)
+
+- Jeder angeschlossene Bildschirm hat seinen eigenen Schreibtisch mit Symbolen, wie am Mac. Alle zeigen den Ordner
+  `~/Schreibtisch` (`~/Desktop`), jede Datei aber nur auf einem Bildschirm.
+- Neue Ordner, Einfügen, Ablegen aus Files und Aliasse landen auf dem Bildschirm, auf dem man es gemacht hat.
+  Dateien, die sonst entstehen (Downloads, Bildschirmfotos), und alles von vorher kommen auf den Hauptbildschirm,
+  also den mit der Menüleiste (Einstellungen › Bildschirme).
+- Symbole lassen sich von einem Bildschirm auf einen anderen ziehen; die Datei bleibt im Ordner, sie zeigt sich nur
+  woanders. Gemerkt wird das pro Dateiname in den Files-Einstellungen (Schlüssel `Desktop/screens`).
+- Wird ein Bildschirm abgesteckt, erscheinen seine Symbole auf dem Hauptbildschirm und gehen zurück, wenn er wieder da ist.
+- Fehler behoben: Files fragte den Bildschirmdienst unter einem falschen D-Bus-Namen (`org.cutefish.DisplayConfig1`
+  statt `org.cutefish.DisplayConfig`) und nahm darum den ersten angeschlossenen statt des Hauptbildschirms.
+- Grenze: Die Menüleiste zeigt Ablage/Bearbeiten des Schreibtischs, auf dem Files beim Anmelden zuerst war;
+  „Neuer Ordner“ dort legt ihn auf diesen Bildschirm. Wer den Hauptbildschirm wechselt, meldet sich einmal neu an.
+>>>>>>> origin/main
 
 Wie das Ziehen die Tasten erfährt: Sind sie beim Start des Ziehens gedrückt, sieht Files sie selbst und markiert
 den Zug (Typ `application/x-rekindle-alias`). Während des Ziehens bekommt nur der Compositor die Tasten mit; ab

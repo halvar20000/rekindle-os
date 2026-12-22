@@ -1,0 +1,23 @@
+Source: rekindle-mac-t2
+Section: admin
+Priority: optional
+Maintainer: Rekindle OS <190751654+halvar20000@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/halvar20000/rekindle-os
+
+Package: rekindle-mac-t2
+Architecture: all
+Depends: ${misc:Depends}, systemd, kmod, sudo, python3, libpam-runtime
+Recommends: linux-t2, apple-t2-audio-config, apple-firmware-script, tiny-dfr (>= 0.3.5-2+rekindle4),
+ t2-touchid, fprintd, libpam-fprintd
+Conflicts: rekindle-touchbar-t1
+Suggests: t2-dsp
+Description: Systemeinstellungen für Macs mit T2-Chip (2018–2020)
+ Trägt die Paketquellen von t2linux ein (Kernel linux-t2 mit dem
+ t2bce-Treiber für Tastatur, Trackpad, Touch Bar, Kamera und Ton),
+ setzt die empfohlenen Kernelparameter, lädt t2bce_vhci beim Start und
+ holt nach dem ersten Start mit T2-Kernel die WLAN- und
+ Bluetooth-Firmware aus macOS.
+ Richtet Touch ID ein: Finger aus macOS gelten über t2-touchid für
+ sudo, Sperrbildschirm und Admin-Dialoge (10 s, dann Passwort).
